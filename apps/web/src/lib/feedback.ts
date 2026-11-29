@@ -80,7 +80,7 @@ export function buildGitHubIssueUrl(data: FeedbackData): string {
       `**Platform:** ${surface} (${osInfo})\n` +
       `**Version:** ${version}\n`
     );
-    return `${GITHUB_DISCUSSIONS_URL}/new?category=show-and-tell&title=${praiseTitle}&body=${praiseBody}`;
+    return `${GITHUB_DISCUSSIONS_URL}/new?category=general&title=${praiseTitle}&body=${praiseBody}`;
   }
 
   if (data.category === 'performance') {
@@ -101,16 +101,18 @@ export function buildGitHubIssueUrl(data: FeedbackData): string {
   }
 
   if (data.category === 'feature') {
-    const params = new URLSearchParams();
-    params.set('template', 'feature_request.yml');
-    params.set('title', `[FEATURE]: ${data.title.trim()}`);
-    params.set('subcategory', data.subcategory || '💡 New Tool Request');
-    if (data.affectedTool) params.set('tool', data.affectedTool);
-    params.set('problem', data.description || '');
-    params.set('proposed_solution', data.proposedSolution || data.description || '');
-    params.set('target_surfaces', surface.includes('Desktop') ? 'Desktop App (Tauri)' : 'Browser WASM (Zero-install web)');
-    if (data.consideredAlternatives) params.set('alternatives', data.consideredAlternatives);
-    return `${GITHUB_ISSUES_NEW}?${params.toString()}`;
+    const featureTitle = encodeURIComponent(data.title.trim() ? `[FEATURE]: ${data.title.trim()}` : '[FEATURE]: Feature Request');
+    const targetSurface = surface.includes('Desktop') ? 'Desktop App (Tauri)' : 'Browser WASM (Zero-install web)';
+    const parts = [
+      `### Category\n${data.subcategory || '💡 New Tool Request'}`,
+      data.affectedTool ? `### Affected Tool\n${data.affectedTool}` : '',
+      `### Problem / Use Case\n${data.description || ''}`,
+      `### Proposed Solution\n${data.proposedSolution || data.description || ''}`,
+      data.consideredAlternatives ? `### Alternatives Considered\n${data.consideredAlternatives}` : '',
+      `**Target Surface:** ${targetSurface}\n**Platform:** ${surface} (${osInfo})\n**Version:** ${version}`,
+    ].filter(Boolean);
+    const featureBody = encodeURIComponent(parts.join('\n\n') + '\n');
+    return `${GITHUB_DISCUSSIONS_URL}/new?category=ideas&title=${featureTitle}&body=${featureBody}`;
   }
 
   // Default: Bug Report
