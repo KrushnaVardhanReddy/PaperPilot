@@ -81,12 +81,13 @@ describe('GitHub Feedback & Issue Reporting URL Builder', () => {
     };
 
     const url = buildGitHubIssueUrl(data);
+    expect(url).toContain('https://github.com/KrushnaVardhanReddy/PaperPilot/discussions/new?');
     const parsed = new URL(url);
-    expect(parsed.searchParams.get('template')).toBe('feature_request.yml');
+    expect(parsed.searchParams.get('category')).toBe('ideas');
     expect(parsed.searchParams.get('title')).toBe('[FEATURE]: Bates Numbering for Legal Filings');
-    expect(parsed.searchParams.get('subcategory')).toBe('💡 New Tool Request');
-    expect(parsed.searchParams.get('proposed_solution')).toBe('Add pdf_bates tool with configurable digits and placement.');
-    expect(parsed.searchParams.get('alternatives')).toBe('Adobe Acrobat Pro');
+    expect(parsed.searchParams.get('body')).toContain('💡 New Tool Request');
+    expect(parsed.searchParams.get('body')).toContain('Add pdf_bates tool with configurable digits and placement.');
+    expect(parsed.searchParams.get('body')).toContain('Adobe Acrobat Pro');
   });
 
   it('builds valid GitHub Discussions URL for praise/testimonials', () => {
@@ -101,7 +102,7 @@ describe('GitHub Feedback & Issue Reporting URL Builder', () => {
 
     const url = buildGitHubIssueUrl(data);
     expect(url).toContain('https://github.com/KrushnaVardhanReddy/PaperPilot/discussions/new?');
-    expect(url).toContain('category=show-and-tell');
+    expect(url).toContain('category=general');
     expect(url).toContain('Replaced%20Adobe%20Acrobat');
   });
 });
