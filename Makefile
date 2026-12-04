@@ -12,6 +12,9 @@ else
   export PATH := $(HOME)/.nvm/versions/node/v26.12.1/bin:$(HOME)/.cargo/bin:$(PATH)
 endif
 
+# Cap Cargo parallel jobs globally so local builds/tests don't OOM or crash the IDE
+export CARGO_BUILD_JOBS ?= 4
+
 # Default target
 all: format lint test-all build
 
