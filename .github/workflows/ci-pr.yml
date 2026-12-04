@@ -13,8 +13,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: swatinem/rust-cache@v2
+      - name: Install Linux GTK/GLib system deps
+        run: sudo apt-get update && sudo apt-get install -y libglib2.0-dev libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
       - name: Run Rust workspace lib tests
-        run: cargo test --workspace --exclude paperpilot-desktop --lib -j 4
+        run: cargo test --workspace --lib -j 4
       - name: Run paperpilot-py unit tests
         run: cargo test -p paperpilot-py -j 4
 
