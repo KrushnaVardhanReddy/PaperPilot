@@ -52,7 +52,8 @@ fn sharpen_text(img: &image::RgbaImage) -> image::RgbaImage {
             let mut new_p = [0u8; 4];
             for c in 0..3 {
                 let orig = center[c] as f32;
-                let sharp = 5.0 * orig - (up[c] as f32 + down[c] as f32 + left[c] as f32 + right[c] as f32);
+                let sharp =
+                    5.0 * orig - (up[c] as f32 + down[c] as f32 + left[c] as f32 + right[c] as f32);
                 let blended = 0.7 * orig + 0.3 * sharp;
                 new_p[c] = blended.clamp(0.0, 255.0).round() as u8;
             }
@@ -69,7 +70,9 @@ pub fn img_optimize_for_llm_bytes(
     options: &ImgOptimizeForLlmOptions,
 ) -> Result<Vec<u8>, PdfError> {
     if input_bytes.is_empty() {
-        return Err(PdfError::ParseError("Input bytes cannot be empty".to_string()));
+        return Err(PdfError::ParseError(
+            "Input bytes cannot be empty".to_string(),
+        ));
     }
 
     // If input is a PDF document, validate and pass through for E2E pipeline compatibility
@@ -136,7 +139,10 @@ impl ImgOptimizeForLlmOperation {
 }
 
 impl PdfOperation for ImgOptimizeForLlmOperation {
-    fn execute(&self, _document: &mut dyn PdfDocument) -> paperpilot_core::error::OperationResult<()> {
+    fn execute(
+        &self,
+        _document: &mut dyn PdfDocument,
+    ) -> paperpilot_core::error::OperationResult<()> {
         Ok(())
     }
 }
@@ -161,7 +167,8 @@ mod tests {
         let img = image::RgbaImage::from_pixel(width, height, image::Rgba([180, 200, 220, 255]));
 
         let mut png_bytes = Vec::new();
-        img.write_to(&mut Cursor::new(&mut png_bytes), image::ImageFormat::Png).unwrap();
+        img.write_to(&mut Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+            .unwrap();
 
         let options = ImgOptimizeForLlmOptions {
             max_dim: Some(800),
@@ -182,7 +189,9 @@ mod tests {
 
     #[test]
     fn test_img_optimize_for_llm_pdf_passthrough() {
-        let pdf_data = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF".to_vec();
+        let pdf_data =
+            b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF"
+                .to_vec();
         let options = ImgOptimizeForLlmOptions::default();
         let res = img_optimize_for_llm_bytes(&pdf_data, &options);
         assert!(res.is_ok());

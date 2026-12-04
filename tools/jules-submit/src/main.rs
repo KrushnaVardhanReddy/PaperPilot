@@ -8,7 +8,12 @@ use anyhow::{Context, Result};
 use clap::Parser;
 use std::path::Path;
 
-fn prepare_prompt(raw_prompt: &str, is_local_agent: bool, force_include: bool, force_exclude: bool) -> String {
+fn prepare_prompt(
+    raw_prompt: &str,
+    is_local_agent: bool,
+    force_include: bool,
+    force_exclude: bool,
+) -> String {
     // Determine whether to prepend SYSTEM_PROMPT.md
     // - If force_exclude is true: do not prepend
     // - If force_include is true: prepend
@@ -176,4 +181,3 @@ fn main() -> Result<()> {
 
     Ok(())
 }
-

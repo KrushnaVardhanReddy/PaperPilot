@@ -3,11 +3,23 @@ use serde::{Deserialize, Serialize};
 /// Structural elements of a document AST.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DocElement {
-    Heading { level: usize, text: String },
+    Heading {
+        level: usize,
+        text: String,
+    },
     Paragraph(String),
-    ListItem { ordered: bool, text: String },
-    CodeBlock { language: Option<String>, code: String },
-    Table { headers: Vec<String>, rows: Vec<Vec<String>> },
+    ListItem {
+        ordered: bool,
+        text: String,
+    },
+    CodeBlock {
+        language: Option<String>,
+        code: String,
+    },
+    Table {
+        headers: Vec<String>,
+        rows: Vec<Vec<String>>,
+    },
     Divider,
 }
 
@@ -61,7 +73,8 @@ impl DocElement {
                     h
                 };
 
-                let clean_cell = |c: &str| c.replace('|', "\\|").replace('\n', " ").trim().to_string();
+                let clean_cell =
+                    |c: &str| c.replace('|', "\\|").replace('\n', " ").trim().to_string();
 
                 out.push_str("| ");
                 out.push_str(
@@ -74,9 +87,7 @@ impl DocElement {
                 out.push_str(" |\n");
 
                 out.push_str("| ");
-                out.push_str(
-                    &vec!["---"; num_cols].join(" | "),
-                );
+                out.push_str(&vec!["---"; num_cols].join(" | "));
                 out.push_str(" |\n");
 
                 for row in rows {
@@ -218,9 +229,15 @@ impl LayoutExtractor {
                     }
                     line_buf.push('•');
                     idx += 1;
-                } else if ch.is_ascii_digit() && idx + 1 < chars.len() && (chars[idx + 1] == '.' || chars[idx + 1] == ')') {
+                } else if ch.is_ascii_digit()
+                    && idx + 1 < chars.len()
+                    && (chars[idx + 1] == '.' || chars[idx + 1] == ')')
+                {
                     // Check if this digit is a new list item or section header preceded by text without newline
-                    if !line_buf.trim().is_empty() && (line_buf.ends_with(' ') || line_buf.ends_with(|c: char| c.is_alphabetic())) {
+                    if !line_buf.trim().is_empty()
+                        && (line_buf.ends_with(' ')
+                            || line_buf.ends_with(|c: char| c.is_alphabetic()))
+                    {
                         preprocessed.push_str(&line_buf);
                         preprocessed.push('\n');
                         line_buf.clear();
@@ -323,7 +340,10 @@ impl LayoutExtractor {
             // 3. Markdown Table detection
             if Self::is_table_row(line) {
                 let mut table_lines = Vec::new();
-                while i < lines.len() && (Self::is_table_row(lines[i].trim()) || Self::is_table_delimiter(lines[i].trim())) {
+                while i < lines.len()
+                    && (Self::is_table_row(lines[i].trim())
+                        || Self::is_table_delimiter(lines[i].trim()))
+                {
                     table_lines.push(lines[i].trim());
                     i += 1;
                 }
@@ -334,7 +354,10 @@ impl LayoutExtractor {
             }
 
             // 4. Tabular text detection (multiple columns separated by 2+ spaces or tabs)
-            if Self::is_aligned_tabular_row(line) && i + 1 < lines.len() && Self::is_aligned_tabular_row(lines[i + 1].trim()) {
+            if Self::is_aligned_tabular_row(line)
+                && i + 1 < lines.len()
+                && Self::is_aligned_tabular_row(lines[i + 1].trim())
+            {
                 let mut table_lines = Vec::new();
                 while i < lines.len() && Self::is_aligned_tabular_row(lines[i].trim()) {
                     table_lines.push(lines[i].trim());
@@ -348,10 +371,7 @@ impl LayoutExtractor {
 
             // 5. Explicit Markdown headings (# Heading)
             if let Some((level, htext)) = Self::parse_explicit_heading(line) {
-                ast.push(DocElement::Heading {
-                    level,
-                    text: htext,
-                });
+                ast.push(DocElement::Heading { level, text: htext });
                 i += 1;
                 continue;
             }
@@ -369,11 +389,12 @@ impl LayoutExtractor {
             // 7. Heuristic Heading Detection
             // Short isolated line (< 80 chars, not ending in period/comma/colon/semicolon)
             // or all-caps short title, or numbered heading like "1.2 Introduction"
-            if let Some((level, htext)) = Self::detect_heuristic_heading(line, lines.get(i.wrapping_sub(1)).copied(), lines.get(i + 1).copied()) {
-                ast.push(DocElement::Heading {
-                    level,
-                    text: htext,
-                });
+            if let Some((level, htext)) = Self::detect_heuristic_heading(
+                line,
+                lines.get(i.wrapping_sub(1)).copied(),
+                lines.get(i + 1).copied(),
+            ) {
+                ast.push(DocElement::Heading { level, text: htext });
                 i += 1;
                 continue;
             }
@@ -390,7 +411,12 @@ impl LayoutExtractor {
                     || Self::is_table_row(next_line)
                     || Self::parse_explicit_heading(next_line).is_some()
                     || Self::parse_list_item(next_line).is_some()
-                    || Self::detect_heuristic_heading(next_line, Some(para_lines.last().copied().unwrap_or("")), lines.get(i + 1).copied()).is_some()
+                    || Self::detect_heuristic_heading(
+                        next_line,
+                        Some(para_lines.last().copied().unwrap_or("")),
+                        lines.get(i + 1).copied(),
+                    )
+                    .is_some()
                 {
                     break;
                 }
@@ -438,7 +464,11 @@ impl LayoutExtractor {
         None
     }
 
-    fn detect_heuristic_heading(line: &str, prev_line: Option<&str>, next_line: Option<&str>) -> Option<(usize, String)> {
+    fn detect_heuristic_heading(
+        line: &str,
+        prev_line: Option<&str>,
+        next_line: Option<&str>,
+    ) -> Option<(usize, String)> {
         let trimmed = line.trim();
         let len = trimmed.chars().count();
 
@@ -457,7 +487,10 @@ impl LayoutExtractor {
             return Some((level, title));
         }
 
-        let is_all_caps = len >= 3 && trimmed.chars().all(|c| !c.is_alphabetic() || c.is_uppercase());
+        let is_all_caps = len >= 3
+            && trimmed
+                .chars()
+                .all(|c| !c.is_alphabetic() || c.is_uppercase());
         let has_isolated_spacing = prev_line.map_or(true, |l| l.trim().is_empty())
             && next_line.map_or(true, |l| l.trim().is_empty());
 
@@ -496,7 +529,10 @@ impl LayoutExtractor {
         if parts.len() == 2 {
             let num_part = parts[0].trim_end_matches('.');
             let segments: Vec<&str> = num_part.split('.').collect();
-            if segments.iter().all(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit())) {
+            if segments
+                .iter()
+                .all(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()))
+            {
                 let level = segments.len().clamp(1, 4);
                 return Some((parts[0].len() + 1, level));
             }
@@ -513,7 +549,10 @@ impl LayoutExtractor {
 
             if !title.is_empty() {
                 let segments: Vec<&str> = num_part.split('.').collect();
-                if segments.iter().all(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit())) {
+                if segments
+                    .iter()
+                    .all(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()))
+                {
                     let level = segments.len().clamp(1, 4);
                     return Some((level, line.to_string()));
                 }
@@ -529,7 +568,9 @@ impl LayoutExtractor {
     fn is_table_delimiter(line: &str) -> bool {
         line.starts_with('|')
             && line.ends_with('|')
-            && line.chars().all(|c| c == '|' || c == '-' || c == ':' || c == ' ')
+            && line
+                .chars()
+                .all(|c| c == '|' || c == '-' || c == ':' || c == ' ')
     }
 
     fn parse_markdown_table(lines: &[&str]) -> Option<DocElement> {

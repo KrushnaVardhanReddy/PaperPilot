@@ -2,14 +2,14 @@ pub mod document;
 pub mod operations;
 pub mod validation;
 
-pub use paperpilot_core::document_source::{
-    DEFAULT_MMAP_THRESHOLD_BYTES, DocumentSource, PageBatchIterator,
-};
-pub use operations::repair::RepairOperation;
 pub use operations::docast::{DocAst, DocElement, LayoutExtractor};
 pub use operations::pdf_chunk::{
-    chunk_pdf_bytes, chunk_pdf_path, chunk_pdf_source, pdf_chunk_bytes, ChunkOptions, ChunkResult,
-    DocumentChunk, PdfChunkOperation,
+    ChunkOptions, ChunkResult, DocumentChunk, PdfChunkOperation, chunk_pdf_bytes, chunk_pdf_path,
+    chunk_pdf_source, pdf_chunk_bytes,
+};
+pub use operations::repair::RepairOperation;
+pub use paperpilot_core::document_source::{
+    DEFAULT_MMAP_THRESHOLD_BYTES, DocumentSource, PageBatchIterator,
 };
 
 pub fn add(left: u64, right: u64) -> u64 {

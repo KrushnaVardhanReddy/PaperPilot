@@ -40,10 +40,14 @@ pub fn run(json: bool) -> Result<(), Box<dyn std::error::Error>> {
             println!("\x1b[32mResult: All system diagnostics passed. PaperPilot is ready.\x1b[0m");
         }
         HealthStatus::Degraded => {
-            println!("\x1b[33mResult: Some non-critical warnings or optional dependencies are missing.\x1b[0m");
+            println!(
+                "\x1b[33mResult: Some non-critical warnings or optional dependencies are missing.\x1b[0m"
+            );
         }
         HealthStatus::Unhealthy => {
-            println!("\x1b[31mResult: Critical issues detected that may prevent PaperPilot from operating.\x1b[0m");
+            println!(
+                "\x1b[31mResult: Critical issues detected that may prevent PaperPilot from operating.\x1b[0m"
+            );
         }
     }
 

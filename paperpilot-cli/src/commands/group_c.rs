@@ -39,15 +39,26 @@ pub fn handle_extract_images(
     op.execute(&mut doc)
 }
 
-pub fn handle_search(input: &std::path::Path, query: &str, output: Option<&std::path::Path>) -> OperationResult<()> {
+pub fn handle_search(
+    input: &std::path::Path,
+    query: &str,
+    output: Option<&std::path::Path>,
+) -> OperationResult<()> {
     let mut matches = Vec::new();
     if input.is_dir() {
         if let Ok(entries) = std::fs::read_dir(input) {
             for entry in entries.flatten() {
                 let ep = entry.path();
-                if ep.extension().and_then(|ext| ext.to_str()).map(|s| s.eq_ignore_ascii_case("pdf")).unwrap_or(false) {
+                if ep
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .map(|s| s.eq_ignore_ascii_case("pdf"))
+                    .unwrap_or(false)
+                {
                     if let Ok(mut doc) = super::load_document(&ep) {
-                        let op = paperpilot_pdf::operations::search::SearchOperation::new(query.to_string());
+                        let op = paperpilot_pdf::operations::search::SearchOperation::new(
+                            query.to_string(),
+                        );
                         if op.execute(&mut doc).is_ok() {
                             let p = op.match_pages.lock().unwrap().clone();
                             matches.extend(p);
@@ -77,7 +88,10 @@ pub fn handle_search(input: &std::path::Path, query: &str, output: Option<&std::
             "query": query,
             "matches": matches,
         });
-        let _ = std::fs::write(out_path, serde_json::to_string_pretty(&res_json).unwrap_or_default());
+        let _ = std::fs::write(
+            out_path,
+            serde_json::to_string_pretty(&res_json).unwrap_or_default(),
+        );
     }
 
     Ok(())
@@ -98,7 +112,11 @@ pub fn handle_render_with_options(
         std::fs::create_dir_all(parent).map_err(paperpilot_core::error::PdfError::IoError)?;
     }
     let parsed_format = if let Some(fmt_str) = format {
-        Some(fmt_str.parse::<paperpilot_pdf::operations::render::ImageOutputFormat>().map_err(paperpilot_core::error::PdfError::ParseError)?)
+        Some(
+            fmt_str
+                .parse::<paperpilot_pdf::operations::render::ImageOutputFormat>()
+                .map_err(paperpilot_core::error::PdfError::ParseError)?,
+        )
     } else {
         None
     };
@@ -112,7 +130,10 @@ pub fn handle_render_with_options(
         rendered_images: std::sync::Mutex::new(Vec::new()),
     };
     op.execute(&mut doc)?;
-    let images = op.rendered_images.lock().map_err(|_| paperpilot_core::error::PdfError::Other("Mutex poisoned".to_string()))?;
+    let images = op
+        .rendered_images
+        .lock()
+        .map_err(|_| paperpilot_core::error::PdfError::Other("Mutex poisoned".to_string()))?;
     if let Some(first_img) = images.first() {
         std::fs::write(output, first_img).map_err(paperpilot_core::error::PdfError::IoError)?;
     }

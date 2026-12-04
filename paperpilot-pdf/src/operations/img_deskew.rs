@@ -48,7 +48,12 @@ pub fn detect_skew_angle(img: &image::RgbaImage) -> f32 {
     };
 
     let sample_img = if (target_w, target_h) != (width, height) {
-        image::imageops::resize(img, target_w, target_h, image::imageops::FilterType::Triangle)
+        image::imageops::resize(
+            img,
+            target_w,
+            target_h,
+            image::imageops::FilterType::Triangle,
+        )
     } else {
         img.clone()
     };
@@ -71,7 +76,11 @@ pub fn detect_skew_angle(img: &image::RgbaImage) -> f32 {
 
     let mean_lum = (lum_sum / (sw * sh) as u64) as u8;
     // Anything significantly darker than mean or below standard threshold is considered text/stroke
-    let threshold = if mean_lum > 150 { (mean_lum as f32 * 0.8) as u8 } else { 128 };
+    let threshold = if mean_lum > 150 {
+        (mean_lum as f32 * 0.8) as u8
+    } else {
+        128
+    };
 
     // Foreground points (x, y)
     let mut fg_points = Vec::new();
@@ -109,8 +118,12 @@ pub fn detect_skew_angle(img: &image::RgbaImage) -> f32 {
 
         for &(x, y) in &fg_points {
             let yp = -x * sin_a + y * cos_a;
-            if yp < min_yp { min_yp = yp; }
-            if yp > max_yp { max_yp = yp; }
+            if yp < min_yp {
+                min_yp = yp;
+            }
+            if yp > max_yp {
+                max_yp = yp;
+            }
         }
 
         let range = max_yp - min_yp;
@@ -299,7 +312,9 @@ pub fn img_deskew_bytes(
     options: &ImgDeskewOptions,
 ) -> Result<Vec<u8>, PdfError> {
     if input_bytes.is_empty() {
-        return Err(PdfError::ParseError("Input bytes cannot be empty".to_string()));
+        return Err(PdfError::ParseError(
+            "Input bytes cannot be empty".to_string(),
+        ));
     }
 
     // If input is a PDF document, deskew first page rendered or pass through PDF-compatible wrapper
@@ -371,7 +386,10 @@ impl ImgDeskewOperation {
 }
 
 impl PdfOperation for ImgDeskewOperation {
-    fn execute(&self, _document: &mut dyn PdfDocument) -> paperpilot_core::error::OperationResult<()> {
+    fn execute(
+        &self,
+        _document: &mut dyn PdfDocument,
+    ) -> paperpilot_core::error::OperationResult<()> {
         Ok(())
     }
 }
@@ -393,7 +411,8 @@ mod tests {
         // Create a synthetic image with horizontal text lines tilted at ~10 degrees
         let width = 300u32;
         let height = 200u32;
-        let mut img = image::RgbaImage::from_pixel(width, height, image::Rgba([255, 255, 255, 255]));
+        let mut img =
+            image::RgbaImage::from_pixel(width, height, image::Rgba([255, 255, 255, 255]));
 
         // Draw horizontal black stripes
         for y in 0..height {
@@ -408,7 +427,9 @@ mod tests {
         let skewed = rotate_and_deskew_image(&img, 10.0, [255, 255, 255, 255]);
 
         let mut png_bytes = Vec::new();
-        skewed.write_to(&mut Cursor::new(&mut png_bytes), image::ImageFormat::Png).unwrap();
+        skewed
+            .write_to(&mut Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+            .unwrap();
 
         // Run auto-detect deskew
         let options = ImgDeskewOptions {
@@ -435,7 +456,9 @@ mod tests {
 
     #[test]
     fn test_img_deskew_pdf_passthrough() {
-        let pdf_data = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF".to_vec();
+        let pdf_data =
+            b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF"
+                .to_vec();
         let options = ImgDeskewOptions::default();
         let res = img_deskew_bytes(&pdf_data, &options);
         assert!(res.is_ok());

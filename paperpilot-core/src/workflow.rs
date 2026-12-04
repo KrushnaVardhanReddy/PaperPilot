@@ -30,7 +30,9 @@ pub enum NumericOp {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(untagged)]
 pub enum NumericComparator {
-    Between { between: [u64; 2] },
+    Between {
+        between: [u64; 2],
+    },
     Comparison {
         #[serde(default)]
         eq: Option<u64>,

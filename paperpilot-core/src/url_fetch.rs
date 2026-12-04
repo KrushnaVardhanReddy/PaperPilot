@@ -42,9 +42,10 @@ pub fn resolve_url_to_bytes(url: &str) -> OperationResult<Vec<u8>> {
             if let Ok(addrs) = (host_str, port).to_socket_addrs() {
                 for addr in addrs {
                     if is_private_ip(addr.ip()) {
-                        return Err(PdfError::InvalidInput(
-                            format!("SSRF blocked: host resolved to private IP {}", addr.ip()),
-                        ));
+                        return Err(PdfError::InvalidInput(format!(
+                            "SSRF blocked: host resolved to private IP {}",
+                            addr.ip()
+                        )));
                     }
                 }
             }

@@ -12,8 +12,16 @@ fn test_cli_logging_flags_and_stderr() {
     let stderr_str = String::from_utf8_lossy(&output.stderr);
 
     // Stderr should contain structured NDJSON log line
-    assert!(stderr_str.contains("Dispatching CLI subcommand"), "Stderr missing debug log line: {}", stderr_str);
-    assert!(stderr_str.contains("\"level\":\"DEBUG\""), "Stderr missing DEBUG level JSON: {}", stderr_str);
+    assert!(
+        stderr_str.contains("Dispatching CLI subcommand"),
+        "Stderr missing debug log line: {}",
+        stderr_str
+    );
+    assert!(
+        stderr_str.contains("\"level\":\"DEBUG\""),
+        "Stderr missing DEBUG level JSON: {}",
+        stderr_str
+    );
 
     // Parse one JSON log line from stderr to verify valid JSON
     let first_json_line = stderr_str

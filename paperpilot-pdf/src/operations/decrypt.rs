@@ -27,7 +27,12 @@ impl PdfOperation for DecryptOperation {
             .trailer
             .get(b"Encrypt")
             .ok()
-            .and_then(|obj| lopdf_doc.inner.get_object(obj.as_reference().unwrap_or((0, 0))).ok())
+            .and_then(|obj| {
+                lopdf_doc
+                    .inner
+                    .get_object(obj.as_reference().unwrap_or((0, 0)))
+                    .ok()
+            })
             .and_then(|obj| obj.as_dict().ok())
             .and_then(|d| d.get(b"Filter").ok())
             .and_then(|f| f.as_name().ok())

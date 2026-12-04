@@ -2,7 +2,10 @@
 use paperpilot_core::error::OperationResult;
 use paperpilot_core::traits::{PdfDocument, PdfOperation};
 
-pub fn handle_validate(input: &std::path::Path, output: Option<std::path::PathBuf>) -> OperationResult<()> {
+pub fn handle_validate(
+    input: &std::path::Path,
+    output: Option<std::path::PathBuf>,
+) -> OperationResult<()> {
     let mut doc = super::load_document(input)?;
     let op = paperpilot_pdf::operations::validate::ValidateOperation::new();
     let res = op.execute(&mut doc);
@@ -19,7 +22,10 @@ pub fn handle_validate(input: &std::path::Path, output: Option<std::path::PathBu
             "page_count": page_count,
             "status": if is_valid { "VALID_PDF_STRUCTURE" } else { "CORRUPTED_OR_INVALID" }
         });
-        let _ = std::fs::write(&out_path, serde_json::to_string_pretty(&report).unwrap_or_default());
+        let _ = std::fs::write(
+            &out_path,
+            serde_json::to_string_pretty(&report).unwrap_or_default(),
+        );
     }
 
     if is_valid {
@@ -30,7 +36,10 @@ pub fn handle_validate(input: &std::path::Path, output: Option<std::path::PathBu
     }
 }
 
-pub fn handle_hash(input: &std::path::Path, output: Option<std::path::PathBuf>) -> OperationResult<()> {
+pub fn handle_hash(
+    input: &std::path::Path,
+    output: Option<std::path::PathBuf>,
+) -> OperationResult<()> {
     use sha2::{Digest, Sha256};
     use std::fs;
 
@@ -46,7 +55,9 @@ pub fn handle_hash(input: &std::path::Path, output: Option<std::path::PathBuf>) 
         }
         let content = format!(
             "Algorithm: SHA-256\nFile: {}\nHash: {}\nSize: {} bytes\n",
-            input.display(), hash_hex, data.len()
+            input.display(),
+            hash_hex,
+            data.len()
         );
         let _ = fs::write(&out_path, content);
     }

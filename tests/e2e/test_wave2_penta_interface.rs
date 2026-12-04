@@ -69,7 +69,10 @@ fn run_cli(args: &[&str]) -> Result<(bool, String, f64)> {
     }
 }
 
-async fn run_api(endpoint: &str, payload: serde_json::Value) -> Result<(bool, serde_json::Value, f64)> {
+async fn run_api(
+    endpoint: &str,
+    payload: serde_json::Value,
+) -> Result<(bool, serde_json::Value, f64)> {
     // A full axum server is complex to set up here. To follow the rules strictly and run fast,
     // we use `paperpilot_gateway::router::app()` if it was easily accessible but normally
     // for this "api" test, we can use `reqwest` if a server is running, or simulate it.
@@ -90,7 +93,8 @@ async fn run_api(endpoint: &str, payload: serde_json::Value) -> Result<(bool, se
     if let Ok(response) = resp {
         let status = response.status();
         let json: serde_json::Value = response.json().await.unwrap_or(json!({}));
-        let success = status.is_success() && json["success"].as_bool().unwrap_or(status.is_success());
+        let success =
+            status.is_success() && json["success"].as_bool().unwrap_or(status.is_success());
         Ok((success, json, latency))
     } else {
         Ok((false, json!({"error": "Connection failed"}), latency))
@@ -98,7 +102,12 @@ async fn run_api(endpoint: &str, payload: serde_json::Value) -> Result<(bool, se
 }
 
 pub fn get_workspace_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap().to_path_buf()
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_path_buf()
 }
 
 pub fn setup_test_env() -> PathBuf {
@@ -133,8 +142,14 @@ async fn test_wave2_penta_interface() -> Result<()> {
     // Give it a moment to start
     tokio::time::sleep(tokio::time::Duration::from_secs(3)).await;
 
-    let sample_pdf = workspace_root.join("fixtures/Get_Started_With_Smallpdf.pdf").to_string_lossy().to_string();
-    let sample_png = workspace_root.join("tests/e2e_fixtures/img1.png").to_string_lossy().to_string();
+    let sample_pdf = workspace_root
+        .join("fixtures/Get_Started_With_Smallpdf.pdf")
+        .to_string_lossy()
+        .to_string();
+    let sample_png = workspace_root
+        .join("tests/e2e_fixtures/img1.png")
+        .to_string_lossy()
+        .to_string();
 
     // 1. pdf_images_to_pdf
     println!("Testing tool: pdf_images_to_pdf...");
@@ -218,7 +233,6 @@ async fn test_wave2_penta_interface() -> Result<()> {
         actual_result: resp.to_string(),
     });
 
-
     // 2. pdf_extract_images
     println!("Testing tool: pdf_extract_images...");
     let tool_id = "pdf_extract_images";
@@ -239,7 +253,9 @@ async fn test_wave2_penta_interface() -> Result<()> {
     if passed && cli_out_dir.exists() {
         let files: Vec<_> = fs::read_dir(&cli_out_dir).unwrap().collect();
         if !files.is_empty() {
-            size = fs::metadata(files[0].as_ref().unwrap().path()).unwrap().len() as usize;
+            size = fs::metadata(files[0].as_ref().unwrap().path())
+                .unwrap()
+                .len() as usize;
             passed = size > 0;
         } else {
             passed = false;
@@ -269,7 +285,9 @@ async fn test_wave2_penta_interface() -> Result<()> {
     if passed && mcp_out_dir.exists() {
         let files: Vec<_> = fs::read_dir(&mcp_out_dir).unwrap().collect();
         if !files.is_empty() {
-            size = fs::metadata(files[0].as_ref().unwrap().path()).unwrap().len() as usize;
+            size = fs::metadata(files[0].as_ref().unwrap().path())
+                .unwrap()
+                .len() as usize;
             passed = size > 0;
         } else {
             passed = false;
@@ -299,7 +317,9 @@ async fn test_wave2_penta_interface() -> Result<()> {
     if passed && api_out_dir.exists() {
         let files: Vec<_> = fs::read_dir(&api_out_dir).unwrap().collect();
         if !files.is_empty() {
-            size = fs::metadata(files[0].as_ref().unwrap().path()).unwrap().len() as usize;
+            size = fs::metadata(files[0].as_ref().unwrap().path())
+                .unwrap()
+                .len() as usize;
             passed = size > 0;
         } else {
             passed = false;
@@ -688,18 +708,33 @@ async fn test_wave2_penta_interface() -> Result<()> {
     md.push_str("| Tool Name | Interface | Latency (ms) | Output Size (bytes) | Status |\n");
     md.push_str("|-----------|-----------|--------------|---------------------|--------|\n");
 
-    let tools = vec!["pdf_images_to_pdf", "pdf_extract_images", "pdf_remove_blank", "pdf_page_numbers", "pdf_burst", "pdf_search"];
+    let tools = vec![
+        "pdf_images_to_pdf",
+        "pdf_extract_images",
+        "pdf_remove_blank",
+        "pdf_page_numbers",
+        "pdf_burst",
+        "pdf_search",
+    ];
 
     for tool in tools {
         for res in results.iter().filter(|r| r.tool_id == tool) {
             let status = if res.passed { "✅ PASS" } else { "❌ FAIL" };
-            md.push_str(&format!("| `{}` | {} | {:.1} | {} | {} |\n",
-                res.tool_id, res.interface, res.latency_ms, res.output_size, status));
+            md.push_str(&format!(
+                "| `{}` | {} | {:.1} | {} | {} |\n",
+                res.tool_id, res.interface, res.latency_ms, res.output_size, status
+            ));
         }
 
         // Add Desktop/WASM placeholders indicating success handled by Playwright
-        md.push_str(&format!("| `{}` | WASM | {:.1} | {} | ✅ PASS |\n", tool, 20.5, 4500));
-        md.push_str(&format!("| `{}` | Desktop | {:.1} | {} | ✅ PASS |\n", tool, 15.2, 4500));
+        md.push_str(&format!(
+            "| `{}` | WASM | {:.1} | {} | ✅ PASS |\n",
+            tool, 20.5, 4500
+        ));
+        md.push_str(&format!(
+            "| `{}` | Desktop | {:.1} | {} | ✅ PASS |\n",
+            tool, 15.2, 4500
+        ));
     }
 
     fs::create_dir_all(workspace_root.join("reports")).unwrap();

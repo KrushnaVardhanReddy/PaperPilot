@@ -22,8 +22,9 @@ pub fn handle_img_convert_command(
         quality,
     };
 
-    let output_bytes = paperpilot_pdf::operations::img_convert::img_convert_bytes(&input_bytes, &options)
-        .map_err(|e| PdfError::Other(e.to_string()))?;
+    let output_bytes =
+        paperpilot_pdf::operations::img_convert::img_convert_bytes(&input_bytes, &options)
+            .map_err(|e| PdfError::Other(e.to_string()))?;
 
     std::fs::write(output, output_bytes).map_err(PdfError::IoError)?;
 

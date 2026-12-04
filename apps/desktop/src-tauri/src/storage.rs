@@ -101,7 +101,8 @@ pub(crate) mod tests {
     }
 }
 
-pub async fn get_database_port() -> Result<std::sync::Arc<dyn paperpilot_core::storage::DatabasePort>, String> {
+pub async fn get_database_port(
+) -> Result<std::sync::Arc<dyn paperpilot_core::storage::DatabasePort>, String> {
     let engine = get_storage_engine().await?;
     Ok(std::sync::Arc::new(engine))
 }

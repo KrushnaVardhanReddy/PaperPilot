@@ -139,7 +139,9 @@ pub fn handle_redact(
             d.to_string()
         };
 
-        if let Ok(rules) = serde_json::from_str::<Vec<paperpilot_pdf::operations::redact::RedactRule>>(&json_content) {
+        if let Ok(rules) = serde_json::from_str::<Vec<paperpilot_pdf::operations::redact::RedactRule>>(
+            &json_content,
+        ) {
             paperpilot_pdf::operations::redact::RedactOperation::from_rules(rules)
         } else if let Ok(wrapper) = serde_json::from_str::<serde_json::Value>(&json_content) {
             if let Some(rules_val) = wrapper.get("rules") {

@@ -58,22 +58,26 @@ pub fn run_diagnostics() -> DiagnosticReport {
     });
 
     // 2. Gateway port 7823 availability probe
-    let (port_passed, port_message, port_suggestion) =
-        match std::net::TcpListener::bind("127.0.0.1:7823") {
-            Ok(_) => (true, "Port 7823 is available.".to_string(), None),
-            Err(_) => {
-                if let Ok(addr) = "127.0.0.1:7823".parse() {
-                    if std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(150))
-                        .is_ok()
-                    {
-                        (
-                            true,
-                            "Port 7823 is active (PaperPilot Gateway or local service responding)."
-                                .to_string(),
-                            None,
-                        )
-                    } else {
-                        (
+    let (port_passed, port_message, port_suggestion) = match std::net::TcpListener::bind(
+        "127.0.0.1:7823",
+    ) {
+        Ok(_) => (true, "Port 7823 is available.".to_string(), None),
+        Err(_) => {
+            if let Ok(addr) = "127.0.0.1:7823".parse() {
+                if std::net::TcpStream::connect_timeout(
+                    &addr,
+                    std::time::Duration::from_millis(150),
+                )
+                .is_ok()
+                {
+                    (
+                        true,
+                        "Port 7823 is active (PaperPilot Gateway or local service responding)."
+                            .to_string(),
+                        None,
+                    )
+                } else {
+                    (
                             false,
                             "Port 7823 is occupied and not responding.".to_string(),
                             Some(
@@ -81,16 +85,16 @@ pub fn run_diagnostics() -> DiagnosticReport {
                                     .to_string(),
                             ),
                         )
-                    }
-                } else {
-                    (
-                        false,
-                        "Failed to resolve gateway address 127.0.0.1:7823.".to_string(),
-                        Some("Check local network configuration.".to_string()),
-                    )
                 }
+            } else {
+                (
+                    false,
+                    "Failed to resolve gateway address 127.0.0.1:7823.".to_string(),
+                    Some("Check local network configuration.".to_string()),
+                )
             }
-        };
+        }
+    };
     checks.push(CheckResult {
         name: "Gateway Port: 7823 available".to_string(),
         passed: port_passed,

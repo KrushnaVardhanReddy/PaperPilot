@@ -1,5 +1,5 @@
-use std::path::Path;
 use std::io::{Error, ErrorKind};
+use std::path::Path;
 
 pub fn workspace_search(path_str: &str, _query: &str) -> Result<Vec<String>, Error> {
     let path = Path::new(path_str);

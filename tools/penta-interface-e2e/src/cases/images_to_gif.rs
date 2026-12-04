@@ -59,7 +59,10 @@ pub async fn run_images_to_gif_suite() -> anyhow::Result<Vec<TestExecutionResult
             tool_id: tool.into(),
             interface: InterfaceType::Cli,
             tier,
-            data_sent: format!("paperpilot images-to-gif --input {:?} --output {:?}", img1_str, out_path),
+            data_sent: format!(
+                "paperpilot images-to-gif --input {:?} --output {:?}",
+                img1_str, out_path
+            ),
             expected_result: if tier == ComplexityTier::Negative {
                 "Fail/Error".into()
             } else {

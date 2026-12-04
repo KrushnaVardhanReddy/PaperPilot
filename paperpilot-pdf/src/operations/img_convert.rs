@@ -19,7 +19,9 @@ pub fn img_convert_bytes(
     options: &ImgConvertOptions,
 ) -> Result<Vec<u8>, PdfError> {
     if input_bytes.is_empty() {
-        return Err(PdfError::ParseError("Input bytes cannot be empty".to_string()));
+        return Err(PdfError::ParseError(
+            "Input bytes cannot be empty".to_string(),
+        ));
     }
 
     // If input is a PDF document, validate and pass through for E2E pipeline compatibility
@@ -50,7 +52,8 @@ pub fn img_convert_bytes(
     match target_format_str.as_str() {
         "jpeg" | "jpg" => {
             let rgb = img.to_rgb8();
-            let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut cursor, quality);
+            let mut encoder =
+                image::codecs::jpeg::JpegEncoder::new_with_quality(&mut cursor, quality);
             encoder
                 .encode(
                     rgb.as_raw(),
@@ -86,7 +89,8 @@ pub fn img_convert_bytes(
         }
         "avif" => {
             let rgba = img.to_rgba8();
-            let encoder = image::codecs::avif::AvifEncoder::new_with_speed_quality(&mut cursor, 6, quality);
+            let encoder =
+                image::codecs::avif::AvifEncoder::new_with_speed_quality(&mut cursor, 6, quality);
             encoder
                 .write_image(
                     rgba.as_raw(),
@@ -118,7 +122,10 @@ impl ImgConvertOperation {
 }
 
 impl PdfOperation for ImgConvertOperation {
-    fn execute(&self, _document: &mut dyn PdfDocument) -> paperpilot_core::error::OperationResult<()> {
+    fn execute(
+        &self,
+        _document: &mut dyn PdfDocument,
+    ) -> paperpilot_core::error::OperationResult<()> {
         Ok(())
     }
 }
@@ -142,7 +149,8 @@ mod tests {
         let img = image::RgbaImage::from_pixel(width, height, image::Rgba([120, 150, 200, 255]));
 
         let mut png_bytes = Vec::new();
-        img.write_to(&mut Cursor::new(&mut png_bytes), image::ImageFormat::Png).unwrap();
+        img.write_to(&mut Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+            .unwrap();
 
         // 1. PNG -> JPEG
         let jpeg_res = img_convert_bytes(
@@ -154,7 +162,10 @@ mod tests {
         );
         assert!(jpeg_res.is_ok());
         let jpeg_bytes = jpeg_res.unwrap();
-        assert_eq!(image::guess_format(&jpeg_bytes).unwrap(), image::ImageFormat::Jpeg);
+        assert_eq!(
+            image::guess_format(&jpeg_bytes).unwrap(),
+            image::ImageFormat::Jpeg
+        );
 
         // 2. JPEG -> WebP
         let webp_res = img_convert_bytes(
@@ -166,7 +177,10 @@ mod tests {
         );
         assert!(webp_res.is_ok());
         let webp_bytes = webp_res.unwrap();
-        assert_eq!(image::guess_format(&webp_bytes).unwrap(), image::ImageFormat::WebP);
+        assert_eq!(
+            image::guess_format(&webp_bytes).unwrap(),
+            image::ImageFormat::WebP
+        );
 
         // 3. WebP -> TIFF
         let tiff_res = img_convert_bytes(
@@ -178,7 +192,10 @@ mod tests {
         );
         assert!(tiff_res.is_ok());
         let tiff_bytes = tiff_res.unwrap();
-        assert_eq!(image::guess_format(&tiff_bytes).unwrap(), image::ImageFormat::Tiff);
+        assert_eq!(
+            image::guess_format(&tiff_bytes).unwrap(),
+            image::ImageFormat::Tiff
+        );
 
         // 4. TIFF -> PNG
         let png_res = img_convert_bytes(
@@ -190,12 +207,17 @@ mod tests {
         );
         assert!(png_res.is_ok());
         let png_bytes_out = png_res.unwrap();
-        assert_eq!(image::guess_format(&png_bytes_out).unwrap(), image::ImageFormat::Png);
+        assert_eq!(
+            image::guess_format(&png_bytes_out).unwrap(),
+            image::ImageFormat::Png
+        );
     }
 
     #[test]
     fn test_img_convert_pdf_passthrough() {
-        let pdf_data = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF".to_vec();
+        let pdf_data =
+            b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF"
+                .to_vec();
         let options = ImgConvertOptions::default();
         let res = img_convert_bytes(&pdf_data, &options);
         assert!(res.is_ok());

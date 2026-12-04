@@ -90,10 +90,18 @@ pub fn detect_content_bbox(
 
             if is_content {
                 found_content = true;
-                if x < min_x { min_x = x; }
-                if x > max_x { max_x = x; }
-                if y < min_y { min_y = y; }
-                if y > max_y { max_y = y; }
+                if x < min_x {
+                    min_x = x;
+                }
+                if x > max_x {
+                    max_x = x;
+                }
+                if y < min_y {
+                    min_y = y;
+                }
+                if y > max_y {
+                    max_y = y;
+                }
             }
         }
     }
@@ -116,7 +124,9 @@ pub fn img_crop_to_content_bytes(
     options: &ImgCropToContentOptions,
 ) -> Result<Vec<u8>, PdfError> {
     if input_bytes.is_empty() {
-        return Err(PdfError::ParseError("Input bytes cannot be empty".to_string()));
+        return Err(PdfError::ParseError(
+            "Input bytes cannot be empty".to_string(),
+        ));
     }
 
     // If input is a PDF document, validate and pass through for E2E pipeline compatibility
@@ -137,7 +147,9 @@ pub fn img_crop_to_content_bytes(
     let threshold = options.threshold.unwrap_or(0.1);
     let padding = options.padding.unwrap_or(10);
 
-    let cropped_img = if let Some((min_x, min_y, max_x, max_y)) = detect_content_bbox(&rgba, threshold, padding) {
+    let cropped_img = if let Some((min_x, min_y, max_x, max_y)) =
+        detect_content_bbox(&rgba, threshold, padding)
+    {
         let crop_w = (max_x - min_x + 1).max(1);
         let crop_h = (max_y - min_y + 1).max(1);
         image::imageops::crop_imm(&rgba, min_x, min_y, crop_w, crop_h).to_image()
@@ -157,7 +169,8 @@ pub fn img_crop_to_content_bytes(
                 .map_err(|e| PdfError::Other(format!("Failed to encode JPEG: {:?}", e)))?;
         }
         _ => {
-            cropped_img.write_to(&mut cursor, image::ImageFormat::Png)
+            cropped_img
+                .write_to(&mut cursor, image::ImageFormat::Png)
                 .map_err(|e| PdfError::Other(format!("Failed to encode PNG: {:?}", e)))?;
         }
     }
@@ -177,7 +190,10 @@ impl ImgCropToContentOperation {
 }
 
 impl PdfOperation for ImgCropToContentOperation {
-    fn execute(&self, _document: &mut dyn PdfDocument) -> paperpilot_core::error::OperationResult<()> {
+    fn execute(
+        &self,
+        _document: &mut dyn PdfDocument,
+    ) -> paperpilot_core::error::OperationResult<()> {
         Ok(())
     }
 }
@@ -199,7 +215,8 @@ mod tests {
         // Create an image with large white borders and a central black content rectangle
         let width = 400u32;
         let height = 300u32;
-        let mut img = image::RgbaImage::from_pixel(width, height, image::Rgba([255, 255, 255, 255]));
+        let mut img =
+            image::RgbaImage::from_pixel(width, height, image::Rgba([255, 255, 255, 255]));
 
         // Fill inner content: x: 100..300, y: 80..220
         for y in 80..220 {
@@ -209,7 +226,8 @@ mod tests {
         }
 
         let mut png_bytes = Vec::new();
-        img.write_to(&mut Cursor::new(&mut png_bytes), image::ImageFormat::Png).unwrap();
+        img.write_to(&mut Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+            .unwrap();
 
         let options = ImgCropToContentOptions {
             threshold: Some(0.1),
@@ -229,7 +247,9 @@ mod tests {
 
     #[test]
     fn test_img_crop_to_content_pdf_passthrough() {
-        let pdf_data = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF".to_vec();
+        let pdf_data =
+            b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF"
+                .to_vec();
         let options = ImgCropToContentOptions::default();
         let res = img_crop_to_content_bytes(&pdf_data, &options);
         assert!(res.is_ok());
