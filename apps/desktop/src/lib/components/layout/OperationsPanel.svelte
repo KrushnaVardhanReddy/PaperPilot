@@ -5847,8 +5847,8 @@
               >
               <input
                 id="editTextPage"
-                type="number"
-                min="1"
+                type="text"
+                inputmode="numeric"
                 class="form-input"
                 bind:value={editTextPage}
                 placeholder="All pages"
@@ -5861,8 +5861,8 @@
               >
               <input
                 id="editTextOccurrence"
-                type="number"
-                min="1"
+                type="text"
+                inputmode="numeric"
                 class="form-input"
                 bind:value={editTextOccurrence}
                 placeholder="All occurrences"
