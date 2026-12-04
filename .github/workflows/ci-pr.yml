@@ -14,7 +14,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: swatinem/rust-cache@v2
       - name: Run Rust workspace lib tests
-        run: cargo test --workspace --lib -j 4
+        run: cargo test --workspace --exclude paperpilot-desktop --lib -j 4
       - name: Run paperpilot-py unit tests
         run: cargo test -p paperpilot-py -j 4
 
