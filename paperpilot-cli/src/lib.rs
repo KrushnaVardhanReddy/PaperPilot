@@ -299,7 +299,17 @@ fn run_impl() {
         };
 
         if should_fire {
-            let client = Client::new();
+            let is_loopback = webhook_url.contains("://127.0.0.1")
+                || webhook_url.contains("://localhost")
+                || webhook_url.contains("://[::1]");
+            let client = if is_loopback {
+                Client::builder()
+                    .no_proxy()
+                    .build()
+                    .unwrap_or_else(|_| Client::new())
+            } else {
+                Client::new()
+            };
             let mut request = client.post(&webhook_url).json(&payload);
 
             if let Some(secret) = cli.webhook_secret {

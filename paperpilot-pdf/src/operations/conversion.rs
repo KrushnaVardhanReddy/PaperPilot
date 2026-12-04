@@ -2746,7 +2746,7 @@ mod tests {
 
     #[test]
     fn test_pdf_to_markdown_structured_elements() {
-        let content = "BT /F1 12 Tf 0 0 Td (1 Introduction\nThis is an introduction paragraph.\n• Feature A\n• Feature B) Tj ET";
+        let content = "BT /F1 18 Tf 0 100 Td (1 Introduction) Tj ET BT /F1 12 Tf 0 60 Td (This is an introduction paragraph.) Tj 0 -20 Td (• Feature A) Tj 0 -20 Td (• Feature B) Tj ET";
         let mut doc = create_dummy_doc(1, Some(content));
         let op = PdfToMarkdownOperation::new();
         assert!(op.execute(&mut doc).is_ok());
@@ -2755,7 +2755,7 @@ mod tests {
         assert!(text.is_some());
         let extracted = text.as_ref().unwrap();
         assert!(extracted.contains("# Page 1"));
-        assert!(extracted.contains("# 1 Introduction"));
+        assert!(extracted.contains("# 1 Introduction"), "extracted was:\n{extracted}");
         assert!(extracted.contains("- Feature A"));
         assert!(extracted.contains("- Feature B"));
     }
