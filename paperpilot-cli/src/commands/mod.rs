@@ -250,15 +250,36 @@ pub fn execute_command(command: &Commands) -> OperationResult<()> {
             page,
             occurrence,
             match_case,
-        } => pdf_edit_text::handle_pdf_edit_text_command(
-            &resolve_input_path(input)?,
-            output,
-            find,
-            replace,
-            *page,
-            *occurrence,
-            *match_case,
-        ),
+        } => {
+            if let Some(s) = input.to_str()
+                && paperpilot_core::url_fetch::is_url(s)
+            {
+                let bytes = paperpilot_core::url_fetch::resolve_url_to_bytes(s)?;
+                let mut tmp = tempfile::NamedTempFile::new()
+                    .map_err(paperpilot_core::error::PdfError::IoError)?;
+                std::io::Write::write_all(&mut tmp, &bytes)
+                    .map_err(paperpilot_core::error::PdfError::IoError)?;
+                pdf_edit_text::handle_pdf_edit_text_command(
+                    &tmp.path().to_path_buf(),
+                    output,
+                    find,
+                    replace,
+                    *page,
+                    *occurrence,
+                    *match_case,
+                )
+            } else {
+                pdf_edit_text::handle_pdf_edit_text_command(
+                    input,
+                    output,
+                    find,
+                    replace,
+                    *page,
+                    *occurrence,
+                    *match_case,
+                )
+            }
+        }
         Commands::ListTools => {
             println!("PaperPilot Available Tools (52 Core & Conversion Engines):\n");
             println!("{:<4} {:<24} {:<12} DESCRIPTION", "#", "TOOL ID", "STATUS");

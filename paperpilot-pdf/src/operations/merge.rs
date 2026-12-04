@@ -13,6 +13,75 @@ impl MergeOperation {
     pub fn new(paths: Vec<PathBuf>) -> Self {
         Self { paths }
     }
+
+    /// Merge an in-memory `lopdf::Document` into `base`, returning the number of pages added.
+    pub fn merge_document(base: &mut Document, mut other_doc: Document) -> OperationResult<usize> {
+        other_doc.renumber_objects();
+
+        let max_id = base.max_id;
+
+        let mut new_objects = BTreeMap::new();
+        for (old_id, mut object) in other_doc.objects.clone() {
+            let new_id = (old_id.0 + max_id, old_id.1);
+
+            Self::adjust_references(&mut object, max_id);
+            new_objects.insert(new_id, object);
+        }
+
+        base.objects.extend(new_objects);
+        base.max_id = base.objects.keys().map(|k| k.0).max().unwrap_or(0);
+
+        let pages = other_doc.get_pages();
+        let pages_id = if let Some(id) = base
+            .catalog()
+            .ok()
+            .and_then(|c| c.get(b"Pages").ok())
+            .and_then(|p| p.as_reference().ok())
+        {
+            id
+        } else {
+            let new_pages_id = base.add_object(Object::Dictionary(lopdf::Dictionary::from_iter(
+                vec![
+                    (b"Type".to_vec(), Object::Name(b"Pages".to_vec())),
+                    (b"Kids".to_vec(), Object::Array(vec![])),
+                    (b"Count".to_vec(), Object::Integer(0)),
+                ],
+            )));
+            if let Ok(catalog) = base.catalog_mut() {
+                catalog.set("Pages", Object::Reference(new_pages_id));
+            } else {
+                let new_catalog_id =
+                    base.add_object(Object::Dictionary(lopdf::Dictionary::from_iter(vec![
+                        (b"Type".to_vec(), Object::Name(b"Catalog".to_vec())),
+                        (b"Pages".to_vec(), Object::Reference(new_pages_id)),
+                    ])));
+                base.trailer
+                    .set("Root", Object::Reference(new_catalog_id));
+            }
+            new_pages_id
+        };
+
+        let mut added = 0;
+        for (_, page_id) in pages {
+            added += 1;
+            let adjusted_page_id = (page_id.0 + max_id, page_id.1);
+
+            if let Ok(Object::Dictionary(dict)) = base.get_object_mut(pages_id) {
+                if let Ok(Object::Array(kids)) = dict.get_mut(b"Kids") {
+                    kids.push(Object::Reference(adjusted_page_id));
+                }
+                if let Ok(Object::Integer(count)) = dict.get_mut(b"Count") {
+                    *count += 1;
+                }
+            }
+
+            if let Ok(Object::Dictionary(dict)) = base.get_object_mut(adjusted_page_id) {
+                dict.set("Parent", Object::Reference(pages_id));
+            }
+        }
+
+        Ok(added)
+    }
 }
 
 impl PdfOperation for MergeOperation {

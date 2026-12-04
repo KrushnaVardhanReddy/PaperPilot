@@ -270,14 +270,14 @@ impl LayoutExtractor {
                         let words: Vec<&str> = rest.split_whitespace().collect();
                         if words.len() >= 2 {
                             // first word is title (e.g. Introduction), rest is body
-                            rest.find(words[1]).map(|p| p.saturating_sub(1))
+                            rest.find(words[1]).map(|p| rest[..p].trim_end().len())
                         } else {
                             None
                         }
                     });
                     if let Some(pos) = end_pos {
                         let heading_cand = &trimmed[..section_len + pos];
-                        let body_cand = &rest[pos..].trim_start_matches(|c| c == '.' || c == ' ');
+                        let body_cand = rest[pos..].trim_start_matches(|c: char| c == '.' || c.is_whitespace());
                         if heading_cand.chars().count() < 60 && !body_cand.trim().is_empty() {
                             normalized_text.push_str(heading_cand);
                             normalized_text.push('\n');
