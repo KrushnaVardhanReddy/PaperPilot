@@ -2,7 +2,7 @@ use crate::document::LopdfDocument;
 use lopdf::{Document, Object};
 use paperpilot_core::error::{OperationResult, PdfError};
 use paperpilot_core::traits::{PdfDocument, PdfOperation};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 
 pub struct MergeOperation {
@@ -12,6 +12,95 @@ pub struct MergeOperation {
 impl MergeOperation {
     pub fn new(paths: Vec<PathBuf>) -> Self {
         Self { paths }
+    }
+
+    fn materialize_inherited_page_attributes(
+        doc: &mut Document,
+        page_id: lopdf::ObjectId,
+    ) -> OperationResult<()> {
+        let mut media_box: Option<Object> = None;
+        let mut crop_box: Option<Object> = None;
+        let mut rotate: Option<Object> = None;
+        let mut resources: Option<Object> = None;
+        let mut next_parent: Option<lopdf::ObjectId> = None;
+
+        if let Ok(Object::Dictionary(page_dict)) = doc.get_object(page_id) {
+            media_box = page_dict.get(b"MediaBox").ok().cloned();
+            crop_box = page_dict.get(b"CropBox").ok().cloned();
+            rotate = page_dict.get(b"Rotate").ok().cloned();
+            resources = page_dict.get(b"Resources").ok().cloned();
+            next_parent = page_dict
+                .get(b"Parent")
+                .ok()
+                .and_then(|o| o.as_reference().ok());
+        }
+
+        let mut visited = HashSet::new();
+        visited.insert(page_id);
+
+        while let Some(parent_id) = next_parent {
+            if !visited.insert(parent_id) {
+                return Err(PdfError::ParseError(format!(
+                    "Cycle detected in /Parent chain at object {:?}",
+                    parent_id
+                )));
+            }
+
+            if let Ok(Object::Dictionary(parent_dict)) = doc.get_object(parent_id) {
+                if media_box.is_none() {
+                    media_box = parent_dict.get(b"MediaBox").ok().cloned();
+                }
+                if crop_box.is_none() {
+                    crop_box = parent_dict.get(b"CropBox").ok().cloned();
+                }
+                if rotate.is_none() {
+                    rotate = parent_dict.get(b"Rotate").ok().cloned();
+                }
+                if resources.is_none() {
+                    resources = parent_dict.get(b"Resources").ok().cloned();
+                }
+                next_parent = parent_dict
+                    .get(b"Parent")
+                    .ok()
+                    .and_then(|o| o.as_reference().ok());
+            } else {
+                break;
+            }
+        }
+
+        if rotate.is_none() {
+            rotate = Some(Object::Integer(0));
+        }
+        if crop_box.is_none() {
+            if let Some(ref mb) = media_box {
+                crop_box = Some(mb.clone());
+            }
+        }
+
+        if let Ok(Object::Dictionary(page_dict)) = doc.get_object_mut(page_id) {
+            if !page_dict.has(b"MediaBox") {
+                if let Some(val) = media_box {
+                    page_dict.set("MediaBox", val);
+                }
+            }
+            if !page_dict.has(b"CropBox") {
+                if let Some(val) = crop_box {
+                    page_dict.set("CropBox", val);
+                }
+            }
+            if !page_dict.has(b"Rotate") {
+                if let Some(val) = rotate {
+                    page_dict.set("Rotate", val);
+                }
+            }
+            if !page_dict.has(b"Resources") {
+                if let Some(val) = resources {
+                    page_dict.set("Resources", val);
+                }
+            }
+        }
+
+        Ok(())
     }
 
     /// Merge an in-memory `lopdf::Document` into `base`, returning the number of pages added.
@@ -126,6 +215,8 @@ impl MergeOperation {
                     *count += 1;
                 }
             }
+
+            Self::materialize_inherited_page_attributes(base, adjusted_page_id)?;
 
             if let Ok(Object::Dictionary(dict)) = base.get_object_mut(adjusted_page_id) {
                 for (k, v) in inherited {
@@ -242,6 +333,8 @@ impl PdfOperation for MergeOperation {
             for (_, page_id) in pages {
                 total_combined_pages += 1;
                 let adjusted_page_id = (page_id.0 + max_id, page_id.1);
+
+                Self::materialize_inherited_page_attributes(&mut lopdf_doc.inner, adjusted_page_id)?;
 
                 let pages_obj = lopdf_doc.inner.get_object_mut(pages_id).unwrap();
                 if let Object::Dictionary(dict) = pages_obj {

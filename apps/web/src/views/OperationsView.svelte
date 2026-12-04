@@ -2884,11 +2884,11 @@ let metadataFile: File | null = $state(null);
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: end;">
                 <div class="input-group">
                     <label for="webEditTextPage">Page Number (optional):</label>
-                    <input id="webEditTextPage" type="number" min="1" placeholder="All pages" bind:value={editTextPage} style="width: 100%; padding: 8px; border-radius: var(--border-radius-sm); border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-primary);" />
+                    <input id="webEditTextPage" type="text" inputmode="numeric" placeholder="All pages" bind:value={editTextPage} style="width: 100%; padding: 8px; border-radius: var(--border-radius-sm); border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-primary);" />
                 </div>
                 <div class="input-group">
                     <label for="webEditTextOccurrence">Occurrence (1-indexed, optional):</label>
-                    <input id="webEditTextOccurrence" type="number" min="1" placeholder="All occurrences" bind:value={editTextOccurrence} style="width: 100%; padding: 8px; border-radius: var(--border-radius-sm); border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-primary);" />
+                    <input id="webEditTextOccurrence" type="text" inputmode="numeric" placeholder="All occurrences" bind:value={editTextOccurrence} style="width: 100%; padding: 8px; border-radius: var(--border-radius-sm); border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-primary);" />
                 </div>
             </div>
             <div class="input-group" style="display: flex; align-items: center; gap: 8px; margin-bottom: 16px;">
