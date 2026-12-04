@@ -1,4 +1,3 @@
-use std::io::Write;
 use std::path::PathBuf;
 
 use paperpilot_core::error::PdfError;
@@ -55,21 +54,10 @@ fn merge<'py>(py: Python<'py>, pdfs: Vec<Vec<u8>>) -> PyResult<Bound<'py, PyByte
     }
 
     let out_bytes = py.allow_threads(|| -> Result<Vec<u8>, PdfError> {
-        let mut temp_files = Vec::with_capacity(pdfs.len());
-        let mut paths = Vec::with_capacity(pdfs.len());
-
-        // Write all inputs to temp files (skipping the first which is loaded as base doc)
         let mut base_doc = LopdfDocument::from_bytes(&pdfs[0])?;
         for pdf_bytes in pdfs.iter().skip(1) {
-            let mut tf = tempfile::NamedTempFile::new().map_err(PdfError::IoError)?;
-            tf.write_all(pdf_bytes).map_err(PdfError::IoError)?;
-            paths.push(tf.path().to_path_buf());
-            temp_files.push(tf);
-        }
-
-        if !paths.is_empty() {
-            let op = MergeOperation::new(paths);
-            op.execute(&mut base_doc)?;
+            let other_doc = LopdfDocument::from_bytes(pdf_bytes)?;
+            MergeOperation::merge_document(&mut base_doc.inner, other_doc.inner)?;
         }
 
         let mut out = Vec::new();
@@ -598,8 +586,9 @@ fn list_tools(py: Python<'_>) -> PyResult<Py<PyList>> {
 /// Run a PaperPilot tool by ID with a JSON parameter string.
 #[pyfunction]
 #[pyo3(signature = (tool_id, params_json = "{}"))]
-fn run_tool(tool_id: &str, params_json: &str) -> PyResult<String> {
-    run_tool_impl(tool_id, params_json).map_err(map_pdf_err)
+fn run_tool(py: Python<'_>, tool_id: &str, params_json: &str) -> PyResult<String> {
+    py.allow_threads(|| run_tool_impl(tool_id, params_json))
+        .map_err(map_pdf_err)
 }
 
 /// Native Python bindings for PaperPilot.
@@ -634,6 +623,7 @@ fn paperpilot(m: &Bound<'_, PyModule>) -> PyResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
 
     fn make_minimal_pdf(text: &str) -> Vec<u8> {
         let stream = format!("BT /F1 12 Tf 72 720 Td ({text}) Tj ET");

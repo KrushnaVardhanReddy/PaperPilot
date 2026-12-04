@@ -1914,6 +1914,11 @@
       guides: posterGuides ?? true,
       input_a: compareDocA || appState.documentPaths[0] || docPath,
       input_b: compareDocB || appState.documentPaths[1] || docPath,
+      find: editTextFind || "",
+      replace: editTextReplace ?? "",
+      page: editTextPage,
+      occurrence: editTextOccurrence,
+      match_case: editTextMatchCase,
     };
 
     const isImgCombineTool =

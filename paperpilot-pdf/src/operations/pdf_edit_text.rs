@@ -39,12 +39,11 @@ impl PdfOperation for PdfEditTextOperation {
                 PdfError::UnsupportedOperation("Document is not a LopdfDocument".to_string())
             })?;
 
-        let modified = edit_pdf_text_in_doc(&mut lopdf_doc.inner, &self.options)?;
-        if modified {
-            // In-place content stream mutation invalidates cached pre-edit backing bytes.
-            lopdf_doc.original_bytes = None;
-            lopdf_doc.source = None;
-        }
+        // Invalidate cached pre-edit backing bytes before in-place mutation so a
+        // partial edit failure never leaves modified streams paired with stale bytes.
+        lopdf_doc.original_bytes = None;
+        lopdf_doc.source = None;
+        let _modified = edit_pdf_text_in_doc(&mut lopdf_doc.inner, &self.options)?;
         Ok(())
     }
 }
