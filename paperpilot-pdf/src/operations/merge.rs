@@ -61,12 +61,64 @@ impl MergeOperation {
             new_pages_id
         };
 
+        let inheritable_keys: [&[u8]; 4] = [b"MediaBox", b"CropBox", b"Resources", b"Rotate"];
+
         let mut added = 0;
         for (_, page_id) in pages {
             added += 1;
             let adjusted_page_id = (page_id.0 + max_id, page_id.1);
 
-            if let Ok(Object::Dictionary(dict)) = base.get_object_mut(pages_id) {
+            // Copy inherited page attributes from the source Pages tree before reparenting
+            let mut inherited: Vec<(&[u8], Object)> = Vec::new();
+            if let Ok(Object::Dictionary(page_dict)) = base.get_object(adjusted_page_id) {
+                let mut missing: Vec<&[u8]> = inheritable_keys
+                    .iter()
+                    .copied()
+                    .filter(|k| !page_dict.has(*k))
+                    .collect();
+                let mut parent_ref = page_dict
+                    .get(b"Parent")
+                    .ok()
+                    .and_then(|o| o.as_reference().ok());
+                while !missing.is_empty() {
+                    let Some(pid) = parent_ref else {
+                        break;
+                    };
+                    let Ok(Object::Dictionary(parent_dict)) = base.get_object(pid) else {
+                        break;
+                    };
+                    missing.retain(|&k| {
+                        if let Ok(val) = parent_dict.get(k) {
+                            inherited.push((k, val.clone()));
+                            false
+                        } else {
+                            true
+                        }
+                    });
+                    parent_ref = parent_dict
+                        .get(b"Parent")
+                        .ok()
+                        .and_then(|o| o.as_reference().ok());
+                }
+            }
+
+            let kids_ref = base
+                .get_object(pages_id)
+                .ok()
+                .and_then(|o| o.as_dict().ok())
+                .and_then(|d| d.get(b"Kids").ok())
+                .and_then(|k| k.as_reference().ok());
+
+            if let Some(kids_id) = kids_ref {
+                if let Ok(Object::Array(kids)) = base.get_object_mut(kids_id) {
+                    kids.push(Object::Reference(adjusted_page_id));
+                }
+                if let Ok(Object::Dictionary(dict)) = base.get_object_mut(pages_id) {
+                    if let Ok(Object::Integer(count)) = dict.get_mut(b"Count") {
+                        *count += 1;
+                    }
+                }
+            } else if let Ok(Object::Dictionary(dict)) = base.get_object_mut(pages_id) {
                 if let Ok(Object::Array(kids)) = dict.get_mut(b"Kids") {
                     kids.push(Object::Reference(adjusted_page_id));
                 }
@@ -76,6 +128,9 @@ impl MergeOperation {
             }
 
             if let Ok(Object::Dictionary(dict)) = base.get_object_mut(adjusted_page_id) {
+                for (k, v) in inherited {
+                    dict.set(k, v);
+                }
                 dict.set("Parent", Object::Reference(pages_id));
             }
         }

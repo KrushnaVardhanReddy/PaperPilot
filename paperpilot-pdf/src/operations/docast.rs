@@ -215,7 +215,19 @@ impl LayoutExtractor {
     pub fn parse_text(text: &str) -> DocAst {
         // Normalize text that might contain embedded '\n', bullet markers, or merged numbered items
         let mut preprocessed = String::new();
+        let mut in_code_fence = false;
         for orig_line in text.lines() {
+            if orig_line.trim_start().starts_with("```") {
+                in_code_fence = !in_code_fence;
+                preprocessed.push_str(orig_line);
+                preprocessed.push('\n');
+                continue;
+            }
+            if in_code_fence {
+                preprocessed.push_str(orig_line);
+                preprocessed.push('\n');
+                continue;
+            }
             let mut line_buf = String::new();
             let chars: Vec<char> = orig_line.chars().collect();
             let mut idx = 0;
@@ -249,32 +261,33 @@ impl LayoutExtractor {
                     idx += 1;
                 }
             }
-            if !line_buf.is_empty() {
-                preprocessed.push_str(&line_buf);
-                preprocessed.push('\n');
-            }
+            preprocessed.push_str(&line_buf);
+            preprocessed.push('\n');
         }
 
         // Additional heuristic: split numbered headings if glued to following sentences,
-        // e.g. "1 Introduction This is an introduction paragraph."
-        // or section like "1.1 Overview This is..."
+        // e.g. "1 Introduction. This is an introduction paragraph."
+        // or section like "1.1 Overview. This is..."
         let mut normalized_text = String::new();
+        let mut in_code_fence = false;
         for l in preprocessed.lines() {
+            if l.trim_start().starts_with("```") {
+                in_code_fence = !in_code_fence;
+                normalized_text.push_str(l);
+                normalized_text.push('\n');
+                continue;
+            }
+            if in_code_fence {
+                normalized_text.push_str(l);
+                normalized_text.push('\n');
+                continue;
+            }
             let trimmed = l.trim();
             if Self::parse_list_item(trimmed).is_none() {
                 if let Some((section_len, _)) = Self::find_leading_numbered_section(trimmed) {
                     let rest = &trimmed[section_len..];
-                    // Check if rest starts with a capital letter sentence after a space or has a period
-                    let end_pos = rest.find(". ").or_else(|| {
-                        // or e.g. "Introduction This is..." -> find word boundary where next word starts with uppercase
-                        let words: Vec<&str> = rest.split_whitespace().collect();
-                        if words.len() >= 2 {
-                            // first word is title (e.g. Introduction), rest is body
-                            rest.find(words[1]).map(|p| rest[..p].trim_end().len())
-                        } else {
-                            None
-                        }
-                    });
+                    // Split only when there is an explicit sentence boundary (". ")
+                    let end_pos = rest.find(". ");
                     if let Some(pos) = end_pos {
                         let heading_cand = &trimmed[..section_len + pos];
                         let body_cand = rest[pos..].trim_start_matches(|c: char| c == '.' || c.is_whitespace());
@@ -580,7 +593,22 @@ impl LayoutExtractor {
 
         let split_row = |l: &str| -> Vec<String> {
             let trimmed = l.trim().trim_start_matches('|').trim_end_matches('|');
-            trimmed.split('|').map(|s| s.trim().to_string()).collect()
+            let mut cells = Vec::new();
+            let mut current = String::new();
+            let mut chars = trimmed.chars().peekable();
+            while let Some(ch) = chars.next() {
+                if ch == '\\' && chars.peek() == Some(&'|') {
+                    chars.next();
+                    current.push('|');
+                } else if ch == '|' {
+                    cells.push(current.trim().to_string());
+                    current.clear();
+                } else {
+                    current.push(ch);
+                }
+            }
+            cells.push(current.trim().to_string());
+            cells
         };
 
         let mut data_rows = Vec::new();

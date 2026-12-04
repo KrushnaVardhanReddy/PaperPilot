@@ -1256,10 +1256,10 @@
             editTextMatchCase,
           };
 
-          const args = await buildOperationArgs(activeTool.id, context);
-          if (!args) continue;
-
           try {
+            const args = await buildOperationArgs(activeTool.id, context);
+            if (!args) continue;
+
             let result: any;
             if (appState.isMobile) {
               // Extract params for mobile
@@ -1562,10 +1562,10 @@
           editTextMatchCase,
         };
 
-        const args = await buildOperationArgs(activeTool.id, context);
-        if (!args) return; // User cancelled file picker
-
         try {
+          const args = await buildOperationArgs(activeTool.id, context);
+          if (!args) return; // User cancelled file picker
+
           let result: any;
           if (appState.isMobile) {
             // Extract params for mobile

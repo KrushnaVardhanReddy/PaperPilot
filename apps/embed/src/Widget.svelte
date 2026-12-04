@@ -65,7 +65,6 @@
     { id: 'pdf_auto_rotate', name: 'Auto Upright', description: 'Automatically detect and upright landscape or skewed pages', category: 'pages' },
     { id: 'pdf_stamp', name: 'Image Stamp', description: 'Stamp coordinate-exact PNG/JPEG logos and badges', category: 'edit' },
     { id: 'pdf_overlay_underlay', name: 'Stationery Overlay', description: 'Apply letterheads and stationery background/foreground', category: 'edit' },
-    { id: 'pdf_edit_text', name: 'Edit PDF Text', description: 'Find and replace text typos in-place', category: 'edit' },
     { id: 'pdf_validate_signatures', name: 'Validate Signatures', description: 'Verify digital signatures and baseline tamper detection', category: 'security' },
     { id: 'pdf_remove_signatures', name: 'Strip Signatures', description: 'Remove signature fields and cryptographic locks', category: 'security' }
   ];

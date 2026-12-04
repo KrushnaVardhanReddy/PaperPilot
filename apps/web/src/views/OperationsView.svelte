@@ -1280,9 +1280,10 @@ let metadataFile: File | null = $state(null);
       alert(e instanceof Error ? e.message : String(e));
       return;
     }
+    const file = editTextFile;
     isProcessing = true;
     try {
-      const buffer = await readAsUint8Array(editTextFile);
+      const buffer = await readAsUint8Array(file);
       const options: Record<string, any> = {
         find: editTextFind,
         replace: editTextReplace,
@@ -1295,7 +1296,7 @@ let metadataFile: File | null = $state(null);
         options.occurrence = parsedOccurrence;
       }
       const res = await wasmPdfClient.pdf_edit_text(buffer, options);
-      downloadBlob(res, `${editTextFile.name.replace(/\.pdf$/i, '')}_edited.pdf`);
+      downloadBlob(res, `${file.name.replace(/\.pdf$/i, '')}_edited.pdf`);
     } catch (e) {
       alert(`Error editing PDF text: ${e}`);
     } finally {
