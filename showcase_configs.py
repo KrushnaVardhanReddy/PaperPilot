@@ -1417,10 +1417,10 @@ C[27] = {
     "mcp_summary_2": "0 LLM tokens spent on document parsing; completed in 4.2ms.",
     "cli_cmd1": "pip install usepaperpilot",
     "cli_res1": "✓ Installed usepaperpilot (Native PyO3 Rust wheels, zero system deps)",
-    "cli_cmd2": "python -c \"import usepaperpilot as pp; print(len(pp.chunk_rag('contract.pdf')))\"",
+    "cli_cmd2": "python -c \"import paperpilot as pp; print(len(pp.chunk_rag('contract.pdf')))\"",
     "cli_res2": "✓ 18 semantic RAG chunks generated in 4.2ms (GIL released)",
     "api_code": [
-        "import usepaperpilot as pp",
+        "import paperpilot as pp",
         "",
         "md = pp.to_markdown('contract.pdf')",
         "chunks = pp.chunk_rag('contract.pdf', max_tokens=512)",
