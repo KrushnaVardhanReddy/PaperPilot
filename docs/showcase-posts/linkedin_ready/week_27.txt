@@ -14,11 +14,11 @@ With usepaperpilot, you get PaperPilot's native Rust document engine directly in
 ⠀
 pip install usepaperpilot
 ⠀
-import usepaperpilot as pp
+import paperpilot as pp
 ⠀
 # File-based zero-token RAG & redaction
-md = pp.to_markdown("contract.pdf")
-chunks = pp.chunk_rag("contract.pdf", max_tokens=512)
+md = pp.to_markdown(open("contract.pdf", "rb").read())
+chunks = pp.chunk_rag(open("contract.pdf", "rb").read(), max_tokens=512)
 pp.redact("contract.pdf", "contract_redacted.pdf")
 ⠀
 # In-memory & GIL-released for async/multi-threaded pipelines
