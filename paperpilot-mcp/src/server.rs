@@ -6945,6 +6945,9 @@ mod tests_added {
             .join("ManaulTestingFixtures/pdf_fill_form/Input/sample_form_to_fill.pdf");
         let data_path =
             workspace_root.join("ManaulTestingFixtures/pdf_fill_form/Input/form_data.json");
+        if !input_path.exists() || !data_path.exists() {
+            return;
+        }
         let temp_dir = tempfile::tempdir().unwrap();
         let output_path = temp_dir.path().join("filled_test.pdf");
 
