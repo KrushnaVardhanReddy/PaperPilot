@@ -70,7 +70,10 @@ pub fn parse_page_indices(pages_str: &str, total_pages: Option<u32>) -> Vec<u32>
             continue;
         }
         if let Some((start_str, end_str)) = part.split_once('-') {
-            if let (Ok(start), Ok(end)) = (start_str.trim().parse::<u32>(), end_str.trim().parse::<u32>()) {
+            if let (Ok(start), Ok(end)) = (
+                start_str.trim().parse::<u32>(),
+                end_str.trim().parse::<u32>(),
+            ) {
                 if start <= end {
                     for p in start..=end {
                         if !result.contains(&p) {

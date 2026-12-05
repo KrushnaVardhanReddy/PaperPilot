@@ -19,8 +19,9 @@ pub fn handle_pdf_to_gif_command(
         width,
     };
 
-    let output_bytes = paperpilot_pdf::operations::pdf_to_gif::pdf_to_gif_bytes(&input_bytes, &options)
-        .map_err(|e| PdfError::Other(e.to_string()))?;
+    let output_bytes =
+        paperpilot_pdf::operations::pdf_to_gif::pdf_to_gif_bytes(&input_bytes, &options)
+            .map_err(|e| PdfError::Other(e.to_string()))?;
 
     if let Some(parent) = output.parent() {
         if !parent.as_os_str().is_empty() {
@@ -30,6 +31,9 @@ pub fn handle_pdf_to_gif_command(
 
     std::fs::write(output, output_bytes).map_err(PdfError::IoError)?;
 
-    println!("Converted PDF to animated GIF successfully: {}", output.display());
+    println!(
+        "Converted PDF to animated GIF successfully: {}",
+        output.display()
+    );
     Ok(())
 }

@@ -15,7 +15,16 @@ pub fn execute(command: &Commands, json: bool) -> (OperationResult<()>, Option<V
             input,
             output,
             name_template,
-        } => return run_workflow(input, output, None, Some(recipe), json, name_template.as_deref()),
+        } => {
+            return run_workflow(
+                input,
+                output,
+                None,
+                Some(recipe),
+                json,
+                name_template.as_deref(),
+            );
+        }
         Commands::Workflow {
             subcommand,
             input,

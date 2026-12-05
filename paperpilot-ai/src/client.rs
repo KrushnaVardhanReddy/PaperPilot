@@ -84,10 +84,18 @@ pub struct UniversalLlmClient {
 
 impl UniversalLlmClient {
     pub fn new(config: LlmConfig) -> Self {
-        Self {
-            config,
-            http: Client::new(),
-        }
+        let is_loopback = config.endpoint_url.contains("://127.0.0.1")
+            || config.endpoint_url.contains("://localhost")
+            || config.endpoint_url.contains("://[::1]");
+        let http = if is_loopback {
+            Client::builder()
+                .no_proxy()
+                .build()
+                .unwrap_or_else(|_| Client::new())
+        } else {
+            Client::new()
+        };
+        Self { config, http }
     }
 
     pub async fn chat_completion(

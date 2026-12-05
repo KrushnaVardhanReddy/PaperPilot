@@ -15,8 +15,7 @@ pub fn handle_form_read(input: &Path, output: Option<&Path>) -> OperationResult<
 
     let map = op.extracted_fields.lock().unwrap();
     let json = if let Some(ref fields) = *map {
-        serde_json::to_string_pretty(fields)
-            .map_err(|e| PdfError::InvalidInput(e.to_string()))?
+        serde_json::to_string_pretty(fields).map_err(|e| PdfError::InvalidInput(e.to_string()))?
     } else {
         "{}".to_string()
     };

@@ -96,12 +96,20 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn test_get_storage_engine() {
+        let _guard = ENV_LOCK.lock().unwrap();
+        let test_dir = std::env::temp_dir().join("paperpilot_test_storage_engine");
+        std::env::set_var("PAPERPILOT_DATA_DIR", &test_dir);
+
         let engine = get_storage_engine().await;
-        assert!(engine.is_ok());
+        std::env::remove_var("PAPERPILOT_DATA_DIR");
+        let _ = std::fs::remove_dir_all(&test_dir);
+
+        assert!(engine.is_ok(), "get_storage_engine failed: {:?}", engine.err());
     }
 }
 
-pub async fn get_database_port() -> Result<std::sync::Arc<dyn paperpilot_core::storage::DatabasePort>, String> {
+pub async fn get_database_port(
+) -> Result<std::sync::Arc<dyn paperpilot_core::storage::DatabasePort>, String> {
     let engine = get_storage_engine().await?;
     Ok(std::sync::Arc::new(engine))
 }

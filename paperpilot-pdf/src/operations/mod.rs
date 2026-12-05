@@ -1,5 +1,5 @@
-pub mod batch_fill;
 pub mod annotate;
+pub mod batch_fill;
 pub mod bates;
 pub mod bookmarks;
 pub mod burst;
@@ -8,10 +8,10 @@ pub mod cleanup;
 pub mod compare;
 pub mod compress;
 pub mod conversion;
-pub mod docast;
 pub mod crop;
 pub mod decrypt;
 pub mod delete;
+pub mod docast;
 pub mod document_inspection;
 pub mod encrypt;
 pub mod extract;
@@ -31,6 +31,7 @@ pub mod metadata;
 pub mod ocr;
 #[cfg(feature = "office")]
 pub mod office;
+pub mod output_naming;
 pub mod page_numbers;
 pub mod pdf_a;
 pub mod pdf_attachments;
@@ -49,11 +50,10 @@ pub mod pdf_timestamp;
 pub mod pdf_validate_signatures;
 pub mod pii;
 pub mod rag_chunks;
+pub mod receipts;
 pub mod redact;
 pub mod render;
 pub mod reorder;
-pub mod receipts;
-pub mod output_naming;
 pub mod repair;
 pub mod rotate;
 pub mod sanitize;
@@ -65,6 +65,7 @@ pub mod validate;
 pub mod watermark;
 pub mod workflow;
 
+pub use docast::{DocAst, DocElement, LayoutExtractor};
 pub use pdf_extract_patterns::{
     extract_patterns, extract_patterns_path, extract_patterns_source, pdf_extract_patterns_path,
     pdf_extract_patterns_source,
@@ -73,7 +74,6 @@ pub use pii::{scan_pii, scan_pii_path, scan_pii_source};
 pub use sanitize::sanitize_pdf;
 pub use search::{search_pdf_bytes, search_pdf_path, search_pdf_source};
 pub use table::extract_tables_bytes;
-pub use docast::{DocAst, DocElement, LayoutExtractor};
 pub use workflow::run_workflow_bytes;
 pub mod pdf_dedup_streams;
 pub mod pdf_invert_colors;
@@ -83,20 +83,20 @@ pub mod pdf_split_by_outline;
 pub mod pdf_to_epub;
 pub use pdf_invert_colors::{InvertColorsOptions, InvertMode, invert_pdf_colors};
 
-#[cfg(not(target_arch = "wasm32"))]
-pub mod watch;
-pub mod pdf_extract_patterns;
-pub mod pdf_chunk;
-pub mod pdf_to_gif;
-pub mod showcase_gif;
 pub mod images_to_gif;
-pub mod img_optimize_for_llm;
-pub mod img_deskew;
 pub mod img_convert;
 pub mod img_crop_to_content;
+pub mod img_deskew;
+pub mod img_optimize_for_llm;
 pub mod img_redact;
+pub mod pdf_chunk;
 pub mod pdf_edit_text;
+pub mod pdf_extract_patterns;
+pub mod pdf_to_gif;
+pub mod showcase_gif;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod watch;
 pub use pdf_chunk::{
-    chunk_pdf_bytes, chunk_pdf_path, chunk_pdf_source, pdf_chunk_bytes, ChunkOptions, ChunkResult,
-    DocumentChunk, PdfChunkOperation,
+    ChunkOptions, ChunkResult, DocumentChunk, PdfChunkOperation, chunk_pdf_bytes, chunk_pdf_path,
+    chunk_pdf_source, pdf_chunk_bytes,
 };

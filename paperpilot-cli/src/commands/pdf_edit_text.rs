@@ -119,7 +119,12 @@ mod tests {
         .unwrap();
 
         let edited = Document::load(&out_path).unwrap();
-        assert!(edited.extract_text(&[1]).unwrap().contains("CLI Typoo page 1"));
+        assert!(
+            edited
+                .extract_text(&[1])
+                .unwrap()
+                .contains("CLI Typoo page 1")
+        );
         assert!(
             edited
                 .extract_text(&[2])

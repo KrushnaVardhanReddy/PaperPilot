@@ -108,7 +108,8 @@ pub fn handle_convert_with_orientation(
             })?;
             return Ok(());
         }
-        "html_to_pdf" | "html-to-pdf" | "pdf_convert_html" | "pdf-convert-html" | "convert-html" => {
+        "html_to_pdf" | "html-to-pdf" | "pdf_convert_html" | "pdf-convert-html"
+        | "convert-html" => {
             let out_path = output.unwrap_or(Path::new("output.pdf"));
             let input_str = std::fs::read_to_string(input).map_err(|e| {
                 paperpilot_core::error::PdfError::Other(format!("Failed to read input file: {}", e))
@@ -121,7 +122,11 @@ pub fn handle_convert_with_orientation(
             op.render()?;
             return Ok(());
         }
-        "md_to_pdf" | "md-to-pdf" | "pdf_convert_markdown" | "pdf-convert-markdown" | "convert-markdown" => {
+        "md_to_pdf"
+        | "md-to-pdf"
+        | "pdf_convert_markdown"
+        | "pdf-convert-markdown"
+        | "convert-markdown" => {
             let out_path = output.unwrap_or(Path::new("output.pdf"));
             let input_str = std::fs::read_to_string(input).map_err(|e| {
                 paperpilot_core::error::PdfError::Other(format!("Failed to read input file: {}", e))
@@ -134,7 +139,8 @@ pub fn handle_convert_with_orientation(
             op.render()?;
             return Ok(());
         }
-        "excel_to_pdf" | "excel-to-pdf" | "pdf_convert_excel" | "pdf-convert-excel" | "convert-excel" | "convert_excel" => {
+        "excel_to_pdf" | "excel-to-pdf" | "pdf_convert_excel" | "pdf-convert-excel"
+        | "convert-excel" | "convert_excel" => {
             let out_path = output.unwrap_or(Path::new("output.pdf"));
             let op = paperpilot_pdf::operations::conversion::ExcelToStyledHtmlOperation::new(
                 input.to_path_buf(),
@@ -266,7 +272,8 @@ pub fn handle_classify(input: &Path, output: Option<&Path>) -> OperationResult<(
         serde_json::to_string_pretty(&serde_json::json!({
             "type": "unknown",
             "confidence": 0.0
-        })).unwrap_or_default()
+        }))
+        .unwrap_or_default()
     };
     println!("{}", json);
 

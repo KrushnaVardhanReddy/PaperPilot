@@ -16,7 +16,9 @@ pub fn handle_img_redact_command(
             let parsed = paperpilot_pdf::operations::img_redact::parse_rects_str(item);
             if !parsed.is_empty() {
                 rects.extend(parsed);
-            } else if let Some(single) = paperpilot_pdf::operations::img_redact::parse_rect_str(item) {
+            } else if let Some(single) =
+                paperpilot_pdf::operations::img_redact::parse_rect_str(item)
+            {
                 rects.push(single);
             }
         }
@@ -28,8 +30,9 @@ pub fn handle_img_redact_command(
         options.color = Some(c.clone());
     }
 
-    let output_bytes = paperpilot_pdf::operations::img_redact::img_redact_bytes(&input_bytes, &options)
-        .map_err(|e| PdfError::Other(e.to_string()))?;
+    let output_bytes =
+        paperpilot_pdf::operations::img_redact::img_redact_bytes(&input_bytes, &options)
+            .map_err(|e| PdfError::Other(e.to_string()))?;
 
     std::fs::write(output, output_bytes).map_err(PdfError::IoError)?;
 

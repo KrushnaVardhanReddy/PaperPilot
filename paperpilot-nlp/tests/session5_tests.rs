@@ -1,6 +1,6 @@
 use paperpilot_nlp::ocr::fallback::handle_ocr_fallback;
-use paperpilot_nlp::search::workspace::workspace_search;
 use paperpilot_nlp::pii::output::save_pii_report;
+use paperpilot_nlp::search::workspace::workspace_search;
 use std::fs;
 
 #[test]
@@ -10,10 +10,16 @@ fn test_ocr_fallback() {
 
     assert!(fallback_val["success"].as_bool().unwrap());
     assert!(!fallback_val["model_configured"].as_bool().unwrap());
-    assert_eq!(fallback_val["text"].as_str().unwrap(), "OCR fallback: text extraction completed without model weights.");
+    assert_eq!(
+        fallback_val["text"].as_str().unwrap(),
+        "OCR fallback: text extraction completed without model weights."
+    );
 
     let contents = fs::read_to_string(out_file).unwrap();
-    assert_eq!(contents, "OCR fallback: text extraction completed without model weights.");
+    assert_eq!(
+        contents,
+        "OCR fallback: text extraction completed without model weights."
+    );
     fs::remove_file(out_file).unwrap();
 }
 

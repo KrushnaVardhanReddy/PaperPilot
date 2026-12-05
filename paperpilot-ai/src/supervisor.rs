@@ -40,6 +40,7 @@ impl LlamafileSupervisor {
             child: Arc::new(Mutex::new(None)),
             http_client: reqwest::Client::builder()
                 .timeout(Duration::from_secs(2))
+                .no_proxy()
                 .build()
                 .unwrap_or_else(|_| reqwest::Client::new()),
         }

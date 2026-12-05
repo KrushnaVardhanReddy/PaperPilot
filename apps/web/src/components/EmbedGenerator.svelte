@@ -7,7 +7,7 @@
 
   const availableTools = [
     'merge', 'split', 'compress', 'encrypt', 'decrypt', 'watermark',
-    'ocr', 'extract', 'reorder', 'rotate', 'metadata', 'pdf_edit_text'
+    'ocr', 'extract', 'reorder', 'rotate', 'metadata'
   ];
 
   function toggleTool(tool: string) {

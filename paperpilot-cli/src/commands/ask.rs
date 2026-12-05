@@ -30,7 +30,10 @@ pub fn handle_ask(
     }
 
     if dry_run {
-        let plan_text = format!("📋 Interpreted Plan:\n  • Intent: {:?}\n  • Inputs: {:?}\n", plan.intent, plan.input_files);
+        let plan_text = format!(
+            "📋 Interpreted Plan:\n  • Intent: {:?}\n  • Inputs: {:?}\n",
+            plan.intent, plan.input_files
+        );
         if let Some(out) = &plan.output_file {
             let _ = std::fs::write(out, &plan_text);
         }
@@ -321,7 +324,12 @@ pub fn handle_ask(
                 ));
             }
             let out = output_path.unwrap_or_else(|| std::path::PathBuf::from("hf_out.pdf"));
-            crate::commands::group_b::handle_header_footer(&inputs_paths[0], "Header", "header", &out)
+            crate::commands::group_b::handle_header_footer(
+                &inputs_paths[0],
+                "Header",
+                "header",
+                &out,
+            )
         }
         Intent::Bates => {
             if inputs_paths.is_empty() {
@@ -330,7 +338,13 @@ pub fn handle_ask(
                 ));
             }
             let out = output_path.unwrap_or_else(|| std::path::PathBuf::from("bates_out.pdf"));
-            crate::commands::group_b::handle_bates(&inputs_paths[0], "PREFIX-", 1, "bottom-right", &out)
+            crate::commands::group_b::handle_bates(
+                &inputs_paths[0],
+                "PREFIX-",
+                1,
+                "bottom-right",
+                &out,
+            )
         }
         Intent::ExtractText => {
             if inputs_paths.is_empty() {
@@ -356,7 +370,11 @@ pub fn handle_ask(
                     "Search requires an input file".into(),
                 ));
             }
-            crate::commands::group_c::handle_search(&inputs_paths[0], "query", output_path.as_deref())
+            crate::commands::group_c::handle_search(
+                &inputs_paths[0],
+                "query",
+                output_path.as_deref(),
+            )
         }
         Intent::Render => {
             if inputs_paths.is_empty() {

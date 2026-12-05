@@ -121,12 +121,12 @@ impl LopdfDocument {
 
     pub fn from_source(source: &DocumentSource) -> OperationResult<Self> {
         if source.is_mmap() {
-            let doc = crate::operations::repair::RepairOperation::load_document_resilient(
-                source.as_slice(),
-            )?;
+            let bytes = source.as_slice().to_vec();
+            let doc =
+                crate::operations::repair::RepairOperation::load_document_resilient(&bytes)?;
             Ok(Self {
                 inner: doc,
-                original_bytes: None,
+                original_bytes: Some(bytes),
                 source: None,
             })
         } else {

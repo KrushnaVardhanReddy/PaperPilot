@@ -26,7 +26,10 @@ pub fn extract_lopdf_pages_parallel(
             .par_iter()
             .map(|&page_id| {
                 inner.extract_text(&[page_id]).map_err(|e| {
-                    PdfError::Other(format!("Failed to extract text from page {}: {}", page_id, e))
+                    PdfError::Other(format!(
+                        "Failed to extract text from page {}: {}",
+                        page_id, e
+                    ))
                 })
             })
             .collect()
@@ -37,7 +40,10 @@ pub fn extract_lopdf_pages_parallel(
             .iter()
             .map(|&page_id| {
                 inner.extract_text(&[page_id]).map_err(|e| {
-                    PdfError::Other(format!("Failed to extract text from page {}: {}", page_id, e))
+                    PdfError::Other(format!(
+                        "Failed to extract text from page {}: {}",
+                        page_id, e
+                    ))
                 })
             })
             .collect()

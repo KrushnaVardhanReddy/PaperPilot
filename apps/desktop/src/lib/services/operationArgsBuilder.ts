@@ -1389,12 +1389,19 @@ export async function buildOperationArgs(toolId: string, context: OperationConte
         }
         case 'edit_text':
         case 'pdf_edit_text': {
-            const parsePositiveInt = (val?: number | string | null): number | undefined => {
+            const parsePositiveInt = (val: number | string | null | undefined, label: string): number | undefined => {
                 if (val === undefined || val === null || String(val).trim() === '') {
                     return undefined;
                 }
-                const parsed = Number(val);
-                return Number.isFinite(parsed) && parsed >= 1 ? Math.trunc(parsed) : undefined;
+                const trimmed = String(val).trim();
+                if (!/^\d+$/.test(trimmed)) {
+                    throw new Error(`${label} must be a positive integer (1 or greater).`);
+                }
+                const parsed = Number(trimmed);
+                if (!Number.isSafeInteger(parsed) || parsed < 1) {
+                    throw new Error(`${label} must be a positive integer (1 or greater).`);
+                }
+                return parsed;
             };
             const editArgs: Record<string, any> = {
                 input: docPath,
@@ -1402,11 +1409,11 @@ export async function buildOperationArgs(toolId: string, context: OperationConte
                 find: context.editTextFind ?? '',
                 replace: context.editTextReplace ?? ''
             };
-            const parsedPage = parsePositiveInt(context.editTextPage);
+            const parsedPage = parsePositiveInt(context.editTextPage, 'Page');
             if (parsedPage !== undefined) {
                 editArgs.page = parsedPage;
             }
-            const parsedOccurrence = parsePositiveInt(context.editTextOccurrence);
+            const parsedOccurrence = parsePositiveInt(context.editTextOccurrence, 'Occurrence');
             if (parsedOccurrence !== undefined) {
                 editArgs.occurrence = parsedOccurrence;
             }

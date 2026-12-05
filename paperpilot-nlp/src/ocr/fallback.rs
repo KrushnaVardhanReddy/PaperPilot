@@ -26,7 +26,10 @@ pub fn check_ocr_models() -> bool {
     for base in base_paths.iter() {
         if base.exists() && base.is_dir() {
             // Check if key model files exist in this directory
-            if base.join("ppocrv4").exists() || base.join("ppocrv6").exists() || base.join("text_detection.rten").exists() {
+            if base.join("ppocrv4").exists()
+                || base.join("ppocrv6").exists()
+                || base.join("text_detection.rten").exists()
+            {
                 return true;
             }
         }

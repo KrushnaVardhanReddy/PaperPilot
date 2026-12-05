@@ -39,12 +39,11 @@ impl PdfOperation for PdfEditTextOperation {
                 PdfError::UnsupportedOperation("Document is not a LopdfDocument".to_string())
             })?;
 
-        let modified = edit_pdf_text_in_doc(&mut lopdf_doc.inner, &self.options)?;
-        if modified {
-            // In-place content stream mutation invalidates cached pre-edit backing bytes.
-            lopdf_doc.original_bytes = None;
-            lopdf_doc.source = None;
-        }
+        // Invalidate cached pre-edit backing bytes before in-place mutation so a
+        // partial edit failure never leaves modified streams paired with stale bytes.
+        lopdf_doc.original_bytes = None;
+        lopdf_doc.source = None;
+        let _modified = edit_pdf_text_in_doc(&mut lopdf_doc.inner, &self.options)?;
         Ok(())
     }
 }
@@ -428,7 +427,11 @@ fn replace_in_tj_run(
 
     let mut drop_kern_after = vec![false; segments.len()];
     for &(m_start, m_end) in &ranges {
-        for (seg_idx, seg) in segments.iter().enumerate().take(segments.len().saturating_sub(1)) {
+        for (seg_idx, seg) in segments
+            .iter()
+            .enumerate()
+            .take(segments.len().saturating_sub(1))
+        {
             if m_start < seg.end && m_end > seg.end {
                 drop_kern_after[seg_idx] = true;
             }
@@ -503,7 +506,10 @@ fn replace_in_tj_run(
     }
 
     if out.is_empty() {
-        let fmt = segments.first().map(|s| s.format).unwrap_or(StringFormat::Literal);
+        let fmt = segments
+            .first()
+            .map(|s| s.format)
+            .unwrap_or(StringFormat::Literal);
         out.push(Object::String(Vec::new(), fmt));
     }
 
@@ -575,10 +581,7 @@ fn find_utf8_match_ranges(haystack: &str, needle: &str, match_case: bool) -> Vec
     }
 
     let h_chars: Vec<(usize, char)> = haystack.char_indices().collect();
-    let n_lower: Vec<Vec<char>> = needle
-        .chars()
-        .map(|c| c.to_lowercase().collect())
-        .collect();
+    let n_lower: Vec<Vec<char>> = needle.chars().map(|c| c.to_lowercase().collect()).collect();
     if h_chars.len() < n_lower.len() || n_lower.is_empty() {
         return Vec::new();
     }
@@ -676,7 +679,9 @@ mod tests {
                 Operation::new("Td", vec![Object::Real(72.0), Object::Real(720.0)]),
                 Operation::new(
                     "Tj",
-                    vec![Object::string_literal("Untouched appendix with PaperPiot note.")],
+                    vec![Object::string_literal(
+                        "Untouched appendix with PaperPiot note.",
+                    )],
                 ),
                 Operation::new("ET", vec![]),
             ],
@@ -797,7 +802,12 @@ mod tests {
         assert!(p3_text.contains("PaperPilot"), "Page 3 text: {p3_text}");
 
         // Verify metadata and page MediaBox structure preserved
-        let info_ref = edited_lopdf.trailer.get(b"Info").unwrap().as_reference().unwrap();
+        let info_ref = edited_lopdf
+            .trailer
+            .get(b"Info")
+            .unwrap()
+            .as_reference()
+            .unwrap();
         let info_dict = edited_lopdf.get_dictionary(info_ref).unwrap();
         assert_eq!(
             String::from_utf8_lossy(info_dict.get(b"Title").unwrap().as_str().unwrap()),
@@ -814,9 +824,18 @@ mod tests {
         let oxide_p1 = oxide_pdf.to_markdown(0).unwrap();
         let oxide_p2 = oxide_pdf.to_markdown(1).unwrap();
         let oxide_p3 = oxide_pdf.to_markdown(2).unwrap();
-        assert!(oxide_p1.contains("PaperPilot"), "pdf_oxide page 1: {oxide_p1}");
-        assert!(oxide_p2.contains("PaperPilot"), "pdf_oxide page 2: {oxide_p2}");
-        assert!(oxide_p3.contains("PaperPilot"), "pdf_oxide page 3: {oxide_p3}");
+        assert!(
+            oxide_p1.contains("PaperPilot"),
+            "pdf_oxide page 1: {oxide_p1}"
+        );
+        assert!(
+            oxide_p2.contains("PaperPilot"),
+            "pdf_oxide page 2: {oxide_p2}"
+        );
+        assert!(
+            oxide_p3.contains("PaperPilot"),
+            "pdf_oxide page 3: {oxide_p3}"
+        );
         assert!(!oxide_p1.contains("PaperPiot"));
     }
 
@@ -824,9 +843,19 @@ mod tests {
     fn test_pdf_edit_text_single_page_preserves_other_pages() {
         let doc = build_multipage_text_pdf();
         let orig_p1_id = *doc.get_pages().get(&1).unwrap();
-        let orig_p1_contents = doc.get_dictionary(orig_p1_id).unwrap().get(b"Contents").unwrap().clone();
+        let orig_p1_contents = doc
+            .get_dictionary(orig_p1_id)
+            .unwrap()
+            .get(b"Contents")
+            .unwrap()
+            .clone();
         let orig_p3_id = *doc.get_pages().get(&3).unwrap();
-        let orig_p3_contents = doc.get_dictionary(orig_p3_id).unwrap().get(b"Contents").unwrap().clone();
+        let orig_p3_contents = doc
+            .get_dictionary(orig_p3_id)
+            .unwrap()
+            .get(b"Contents")
+            .unwrap()
+            .clone();
 
         let mut lopdf_doc = LopdfDocument::from_inner_with_bytes(doc, vec![1, 2, 3]);
         let op = PdfEditTextOperation::new(PdfEditTextOptions {
@@ -840,18 +869,46 @@ mod tests {
         assert!(lopdf_doc.source_bytes().is_none());
 
         let edited = &mut lopdf_doc.inner;
-        let new_p1_contents = edited.get_dictionary(orig_p1_id).unwrap().get(b"Contents").unwrap().clone();
-        let new_p3_contents = edited.get_dictionary(orig_p3_id).unwrap().get(b"Contents").unwrap().clone();
-        assert_eq!(orig_p1_contents, new_p1_contents, "Untouched page 1 Contents ref changed");
-        assert_eq!(orig_p3_contents, new_p3_contents, "Untouched page 3 Contents ref changed");
+        let new_p1_contents = edited
+            .get_dictionary(orig_p1_id)
+            .unwrap()
+            .get(b"Contents")
+            .unwrap()
+            .clone();
+        let new_p3_contents = edited
+            .get_dictionary(orig_p3_id)
+            .unwrap()
+            .get(b"Contents")
+            .unwrap()
+            .clone();
+        assert_eq!(
+            orig_p1_contents, new_p1_contents,
+            "Untouched page 1 Contents ref changed"
+        );
+        assert_eq!(
+            orig_p3_contents, new_p3_contents,
+            "Untouched page 3 Contents ref changed"
+        );
 
         let p1_text = edited.extract_text(&[1]).unwrap();
         let p2_text = edited.extract_text(&[2]).unwrap();
         let p3_text = edited.extract_text(&[3]).unwrap();
-        assert!(p1_text.contains("PaperPiot"), "Page 1 should remain unchanged: {p1_text}");
-        assert!(p2_text.contains("PaperPilot"), "Page 2 should be replaced: {p2_text}");
-        assert!(!p2_text.to_lowercase().contains("paperpiot"), "Case-insensitive should replace both occurrences on page 2: {p2_text}");
-        assert!(p3_text.contains("PaperPiot"), "Page 3 should remain unchanged: {p3_text}");
+        assert!(
+            p1_text.contains("PaperPiot"),
+            "Page 1 should remain unchanged: {p1_text}"
+        );
+        assert!(
+            p2_text.contains("PaperPilot"),
+            "Page 2 should be replaced: {p2_text}"
+        );
+        assert!(
+            !p2_text.to_lowercase().contains("paperpiot"),
+            "Case-insensitive should replace both occurrences on page 2: {p2_text}"
+        );
+        assert!(
+            p3_text.contains("PaperPiot"),
+            "Page 3 should remain unchanged: {p3_text}"
+        );
 
         let saved = doc_to_bytes(edited);
         let mut oxide = pdf_oxide::api::Pdf::from_bytes(saved).unwrap();
@@ -913,7 +970,10 @@ mod tests {
                 // Hex literal string
                 Operation::new(
                     "Tj",
-                    vec![Object::String(b"Helo hex".to_vec(), StringFormat::Hexadecimal)],
+                    vec![Object::String(
+                        b"Helo hex".to_vec(),
+                        StringFormat::Hexadecimal,
+                    )],
                 ),
                 // WinAnsi 0xE9 ('e' with acute) + typo
                 Operation::new(
@@ -1106,7 +1166,10 @@ mod tests {
         );
         let mut oxide = pdf_oxide::api::Pdf::from_bytes(out_first).unwrap();
         let md = oxide.to_markdown(0).unwrap();
-        assert!(md.contains("First bar and second foo here."), "pdf_oxide md: {md}");
+        assert!(
+            md.contains("First bar and second foo here."),
+            "pdf_oxide md: {md}"
+        );
         assert!(md.contains("Third foo end"), "pdf_oxide md: {md}");
 
         // occurrence: Some(2) replaces ONLY the 2nd "foo", leaving 1st and 3rd untouched

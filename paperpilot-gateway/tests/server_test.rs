@@ -533,7 +533,11 @@ async fn test_image_and_office_route_aliases() {
 
 #[tokio::test]
 async fn test_pdf_edit_text_endpoint() {
-    use lopdf::{Dictionary, Document, Object, Stream, content::{Content, Operation}, dictionary};
+    use lopdf::{
+        Dictionary, Document, Object, Stream,
+        content::{Content, Operation},
+        dictionary,
+    };
 
     let app = build_app().await;
 
@@ -553,7 +557,9 @@ async fn test_pdf_edit_text_endpoint() {
             Operation::new("Tf", vec![Object::Name(b"F1".to_vec()), Object::Real(12.0)]),
             Operation::new(
                 "Tj",
-                vec![Object::string_literal("Gateway Typoo first and Typoo second check")],
+                vec![Object::string_literal(
+                    "Gateway Typoo first and Typoo second check",
+                )],
             ),
             Operation::new("ET", vec![]),
         ],

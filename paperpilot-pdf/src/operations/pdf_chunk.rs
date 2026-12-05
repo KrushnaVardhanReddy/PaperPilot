@@ -279,7 +279,10 @@ fn strip_boilerplate_from_pages(pages: &mut Vec<(u32, String)>) {
         if !stripped.is_empty() && stripped.chars().all(|c| c.is_ascii_digit()) {
             return true;
         }
-        if let Some((a, b)) = stripped.split_once(" of ").or_else(|| stripped.split_once('/')) {
+        if let Some((a, b)) = stripped
+            .split_once(" of ")
+            .or_else(|| stripped.split_once('/'))
+        {
             if !a.trim().is_empty()
                 && !b.trim().is_empty()
                 && a.trim().chars().all(|c| c.is_ascii_digit())
@@ -446,7 +449,12 @@ fn parse_page_blocks(page: u32, content: &str) -> Vec<ParsedBlock> {
         let mut para_lines = Vec::new();
         while i < lines.len() {
             let cur = lines[i].trim();
-            if cur.is_empty() || is_table_row(cur) || (cur.starts_with('#') && cur.chars().take_while(|&c| c == '#').count() <= 6 && cur[cur.chars().take_while(|&c| c == '#').count()..].starts_with(' ')) {
+            if cur.is_empty()
+                || is_table_row(cur)
+                || (cur.starts_with('#')
+                    && cur.chars().take_while(|&c| c == '#').count() <= 6
+                    && cur[cur.chars().take_while(|&c| c == '#').count()..].starts_with(' '))
+            {
                 break;
             }
             para_lines.push(lines[i]);
@@ -692,8 +700,7 @@ pub fn chunk_pages(mut pages: Vec<(u32, String)>, mut options: ChunkOptions) -> 
                     }
 
                     if block.tokens > options.target_tokens {
-                        let sub_chunks =
-                            split_table_to_chunks(&block.text, options.target_tokens);
+                        let sub_chunks = split_table_to_chunks(&block.text, options.target_tokens);
                         for sub in sub_chunks {
                             let mut chunk_text = sub;
                             if let Some(ref ov) = overlap_text {
@@ -744,8 +751,7 @@ pub fn chunk_pages(mut pages: Vec<(u32, String)>, mut options: ChunkOptions) -> 
                     }
 
                     if block.tokens > options.target_tokens {
-                        let sub_chunks =
-                            split_table_to_chunks(&block.text, options.target_tokens);
+                        let sub_chunks = split_table_to_chunks(&block.text, options.target_tokens);
                         for sub in sub_chunks {
                             let mut chunk_text = sub;
                             if let Some(ref ov) = overlap_text {
@@ -1046,7 +1052,10 @@ mod tests {
         assert_eq!(estimate_tokens(""), 0);
         assert_eq!(estimate_tokens("   "), 0);
         assert_eq!(estimate_tokens("hello"), 2); // 5 chars -> 8/4 = 2
-        assert_eq!(estimate_tokens("The quick brown fox jumps over the lazy dog."), 11);
+        assert_eq!(
+            estimate_tokens("The quick brown fox jumps over the lazy dog."),
+            11
+        );
     }
 
     #[test]
@@ -1110,9 +1119,18 @@ mod tests {
     #[test]
     fn test_boilerplate_suppression() {
         let pages = vec![
-            (1, "Header Notice\n\nReal content on page 1.\n\nFooter 2026".to_string()),
-            (2, "Header Notice\n\nReal content on page 2.\n\nFooter 2026".to_string()),
-            (3, "Header Notice\n\nReal content on page 3.\n\nFooter 2026".to_string()),
+            (
+                1,
+                "Header Notice\n\nReal content on page 1.\n\nFooter 2026".to_string(),
+            ),
+            (
+                2,
+                "Header Notice\n\nReal content on page 2.\n\nFooter 2026".to_string(),
+            ),
+            (
+                3,
+                "Header Notice\n\nReal content on page 3.\n\nFooter 2026".to_string(),
+            ),
         ];
         let options = ChunkOptions {
             target_tokens: 500,

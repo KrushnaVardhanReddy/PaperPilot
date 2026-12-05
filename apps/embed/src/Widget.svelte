@@ -65,7 +65,6 @@
     { id: 'pdf_auto_rotate', name: 'Auto Upright', description: 'Automatically detect and upright landscape or skewed pages', category: 'pages' },
     { id: 'pdf_stamp', name: 'Image Stamp', description: 'Stamp coordinate-exact PNG/JPEG logos and badges', category: 'edit' },
     { id: 'pdf_overlay_underlay', name: 'Stationery Overlay', description: 'Apply letterheads and stationery background/foreground', category: 'edit' },
-    { id: 'pdf_edit_text', name: 'Edit PDF Text', description: 'Find and replace text typos in-place', category: 'edit' },
     { id: 'pdf_validate_signatures', name: 'Validate Signatures', description: 'Verify digital signatures and baseline tamper detection', category: 'security' },
     { id: 'pdf_remove_signatures', name: 'Strip Signatures', description: 'Remove signature fields and cryptographic locks', category: 'security' }
   ];
@@ -414,14 +413,14 @@
           let finalBytes: Uint8Array;
           let outName: string;
 
-          // For the new tools that only need to be sent through the mock API (if they don't do real manipulation)
-          if (['pdf_nup', 'pdf_booklet', 'pdf_scale_pages', 'pdf_auto_rotate', 'pdf_stamp', 'pdf_overlay_underlay', 'pdf_edit_text', 'pdf_validate_signatures', 'pdf_remove_signatures'].includes(toolId)) {
+          if (toolId === 'pdf_edit_text') {
+            throw new Error('pdf_edit_text is not supported in the embed widget.');
+          } else if (['pdf_nup', 'pdf_booklet', 'pdf_scale_pages', 'pdf_auto_rotate', 'pdf_stamp', 'pdf_overlay_underlay', 'pdf_validate_signatures', 'pdf_remove_signatures'].includes(toolId)) {
             // Extract the parameters from state based on the tool
             let params = {};
             if (toolId === 'pdf_nup') params = { grid: parseInt(nupGrid, 10) };
             if (toolId === 'pdf_scale_pages') params = { target: scaleFormat };
             if (toolId === 'pdf_auto_rotate') params = { target_orientation: autoRotateOrientation };
-            if (toolId === 'pdf_edit_text') params = { find: editTextFind, replace: editTextReplace };
 
             console.log(`Executing ${toolId} in-browser with params:`, params);
 

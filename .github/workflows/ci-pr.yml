@@ -1,0 +1,37 @@
+name: PR CI Check
+
+on:
+  pull_request:
+    branches:
+      - main
+      - feature/dev
+
+jobs:
+  rust-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+      - name: Install Linux GTK/GLib system deps
+        run: sudo apt-get update && sudo apt-get install -y libglib2.0-dev libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: Run Rust workspace lib tests
+        run: cargo test --workspace --lib -j 4
+      - name: Run paperpilot-py unit tests
+        run: cargo test -p paperpilot-py -j 4
+
+  web-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+      - name: Install and build apps/web
+        working-directory: apps/web
+        run: pnpm install --frozen-lockfile && npx vite build

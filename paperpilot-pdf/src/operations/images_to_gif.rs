@@ -68,7 +68,9 @@ fn encode_rgba_frames_to_gif(
     options: &ImagesToGifOptions,
 ) -> Result<Vec<u8>, PdfError> {
     if frames.is_empty() {
-        return Err(PdfError::ParseError("No frames to encode into GIF".to_string()));
+        return Err(PdfError::ParseError(
+            "No frames to encode into GIF".to_string(),
+        ));
     }
 
     let delay_centisecs = get_delay_centisecs(options);
@@ -105,21 +107,11 @@ fn encode_rgba_frames_to_gif(
 
         for mut frame in frames {
             if frame.width() != target_w || frame.height() != target_h {
-                frame = image::imageops::resize(
-                    &frame,
-                    target_w,
-                    target_h,
-                    FilterType::Triangle,
-                );
+                frame = image::imageops::resize(&frame, target_w, target_h, FilterType::Triangle);
             }
 
             // High-quality NeuQuant palette quantization (speed = 10 for balanced quality and performance)
-            let mut gif_frame = gif::Frame::from_rgba_speed(
-                gif_w,
-                gif_h,
-                frame.as_mut(),
-                10,
-            );
+            let mut gif_frame = gif::Frame::from_rgba_speed(gif_w, gif_h, frame.as_mut(), 10);
             gif_frame.delay = delay_centisecs;
 
             encoder
@@ -137,14 +129,20 @@ pub fn images_to_gif_from_paths<P: AsRef<Path>>(
     options: &ImagesToGifOptions,
 ) -> Result<Vec<u8>, PdfError> {
     if paths.is_empty() {
-        return Err(PdfError::ParseError("No input image paths provided".to_string()));
+        return Err(PdfError::ParseError(
+            "No input image paths provided".to_string(),
+        ));
     }
 
     let mut buffers = Vec::with_capacity(paths.len());
     for p in paths {
         let p_ref = p.as_ref();
-        let bytes = std::fs::read(p_ref)
-            .map_err(|e| PdfError::IoError(std::io::Error::new(e.kind(), format!("Failed reading {:?}: {}", p_ref, e))))?;
+        let bytes = std::fs::read(p_ref).map_err(|e| {
+            PdfError::IoError(std::io::Error::new(
+                e.kind(),
+                format!("Failed reading {:?}: {}", p_ref, e),
+            ))
+        })?;
         if bytes.is_empty() {
             return Err(PdfError::ParseError(format!("File {:?} is empty", p_ref)));
         }
@@ -162,7 +160,9 @@ pub fn images_to_gif_bytes(
     options: &ImagesToGifOptions,
 ) -> Result<Vec<u8>, PdfError> {
     if input_bytes.is_empty() {
-        return Err(PdfError::ParseError("Input image bytes cannot be empty".to_string()));
+        return Err(PdfError::ParseError(
+            "Input image bytes cannot be empty".to_string(),
+        ));
     }
 
     images_to_gif_bytes_multi(&[input_bytes], options)
@@ -176,13 +176,21 @@ pub struct ImagesToGifOperation {
 
 impl ImagesToGifOperation {
     pub fn new(image_paths: Vec<PathBuf>, options: ImagesToGifOptions) -> Self {
-        Self { image_paths, options }
+        Self {
+            image_paths,
+            options,
+        }
     }
 }
 
 impl PdfOperation for ImagesToGifOperation {
-    fn execute(&self, _document: &mut dyn PdfDocument) -> paperpilot_core::error::OperationResult<()> {
-        Err(PdfError::UnsupportedOperation("ImagesToGifOperation operates standalone via images_to_gif_from_paths".to_string()))
+    fn execute(
+        &self,
+        _document: &mut dyn PdfDocument,
+    ) -> paperpilot_core::error::OperationResult<()> {
+        Err(PdfError::UnsupportedOperation(
+            "ImagesToGifOperation operates standalone via images_to_gif_from_paths".to_string(),
+        ))
     }
 }
 
@@ -195,7 +203,8 @@ mod tests {
     fn create_test_png(w: u32, h: u32, color: [u8; 4]) -> Vec<u8> {
         let img: ImageBuffer<Rgba<u8>, Vec<u8>> = ImageBuffer::from_pixel(w, h, Rgba(color));
         let mut bytes = Vec::new();
-        img.write_to(&mut Cursor::new(&mut bytes), image::ImageFormat::Png).unwrap();
+        img.write_to(&mut Cursor::new(&mut bytes), image::ImageFormat::Png)
+            .unwrap();
         bytes
     }
 
@@ -221,7 +230,8 @@ mod tests {
         let frame3 = create_test_png(80, 80, [0, 0, 255, 255]);
 
         let frames = [&frame1[..], &frame2[..], &frame3[..]];
-        let gif_result = images_to_gif_bytes_multi(&frames, &options).expect("Failed to encode GIF");
+        let gif_result =
+            images_to_gif_bytes_multi(&frames, &options).expect("Failed to encode GIF");
 
         assert!(!gif_result.is_empty());
         assert_eq!(&gif_result[0..3], b"GIF");

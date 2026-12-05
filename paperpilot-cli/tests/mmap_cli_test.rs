@@ -21,7 +21,10 @@ fn make_pdf_bytes(page_count: u32, payload_comment_bytes: usize) -> Vec<u8> {
 
     let mut kids = Vec::with_capacity(page_count as usize);
     for page in 1..=page_count {
-        let text = format!("BT /F1 14 Tf 40 720 Td (CLI Mmap Page {} Keyword) Tj ET", page);
+        let text = format!(
+            "BT /F1 14 Tf 40 720 Td (CLI Mmap Page {} Keyword) Tj ET",
+            page
+        );
         let content_id = doc.add_object(lopdf::Stream::new(dictionary! {}, text.into_bytes()));
         let page_id = doc.add_object(dictionary! {
             "Type" => "Page",
@@ -83,8 +86,7 @@ fn test_cli_mmap_flag_info_extract_convert_repair() {
         .assert()
         .success();
 
-    let info_json: Value =
-        serde_json::from_str(&fs::read_to_string(&info_out).unwrap()).unwrap();
+    let info_json: Value = serde_json::from_str(&fs::read_to_string(&info_out).unwrap()).unwrap();
     assert_eq!(info_json["page_count"], 5);
     #[cfg(not(target_arch = "wasm32"))]
     assert_eq!(info_json["mmap"], true);
@@ -189,8 +191,7 @@ fn test_cli_auto_detects_mmap_over_10mb_threshold() {
         .assert()
         .success();
 
-    let info_json: Value =
-        serde_json::from_str(&fs::read_to_string(&info_out).unwrap()).unwrap();
+    let info_json: Value = serde_json::from_str(&fs::read_to_string(&info_out).unwrap()).unwrap();
     assert_eq!(info_json["page_count"], 2);
     assert_eq!(
         info_json["mmap"], true,

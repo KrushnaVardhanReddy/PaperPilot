@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 fn command(directory: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_paperpilot"));
     command
+        .env("NO_PROXY", "127.0.0.1,localhost")
         .arg("watch")
         .arg("--directory")
         .arg(directory)

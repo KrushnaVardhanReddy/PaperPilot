@@ -1,3 +1,5 @@
+use crate::document::LopdfDocument;
+use crate::operations::render::RenderOperation;
 use paperpilot_core::error::PdfError;
 use paperpilot_core::traits::{PdfDocument, PdfOperation};
 use serde::{Deserialize, Serialize};
@@ -5,10 +7,8 @@ use std::cmp::Ordering;
 use std::fs;
 use std::io::{Cursor, Write};
 use std::path::Path;
-use zip::write::FileOptions;
 use zip::CompressionMethod;
-use crate::document::LopdfDocument;
-use crate::operations::render::RenderOperation;
+use zip::write::FileOptions;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PdfComicArchiveOptions {
@@ -88,11 +88,11 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
     }
 }
 
-pub fn images_to_comic_archive_bytes(
-    images: &[(String, Vec<u8>)],
-) -> Result<Vec<u8>, PdfError> {
+pub fn images_to_comic_archive_bytes(images: &[(String, Vec<u8>)]) -> Result<Vec<u8>, PdfError> {
     if images.is_empty() {
-        return Err(PdfError::ParseError("No images found to pack into comic archive".to_string()));
+        return Err(PdfError::ParseError(
+            "No images found to pack into comic archive".to_string(),
+        ));
     }
 
     let mut sorted_images = images.to_vec();
@@ -230,7 +230,9 @@ pub fn pdf_comic_archive_bytes(
 
         render_op.execute(&mut doc)?;
 
-        let rendered_images = render_op.rendered_images.lock()
+        let rendered_images = render_op
+            .rendered_images
+            .lock()
             .map_err(|_| PdfError::Other("Mutex lock poisoned".to_string()))?;
 
         if rendered_images.is_empty() {
@@ -255,7 +257,9 @@ pub fn pdf_comic_archive_bytes(
 
                 render_op.execute(&mut doc)?;
 
-                let rendered_images = render_op.rendered_images.lock()
+                let rendered_images = render_op
+                    .rendered_images
+                    .lock()
                     .map_err(|_| PdfError::Other("Mutex lock poisoned".to_string()))?;
 
                 if rendered_images.is_empty() {
@@ -274,7 +278,9 @@ pub fn pdf_comic_archive_bytes(
                 // If it's a single loose image file bytes (PNG, JPEG, WEBP)
                 let is_png = input_bytes.starts_with(b"\x89PNG\r\n\x1a\n");
                 let is_jpg = input_bytes.starts_with(b"\xFF\xD8\xFF");
-                let is_webp = input_bytes.len() > 12 && &input_bytes[0..4] == b"RIFF" && &input_bytes[8..12] == b"WEBP";
+                let is_webp = input_bytes.len() > 12
+                    && &input_bytes[0..4] == b"RIFF"
+                    && &input_bytes[8..12] == b"WEBP";
 
                 if is_png || is_jpg || is_webp {
                     let ext = if is_png {
@@ -336,9 +342,9 @@ impl PdfOperation for PdfComicArchiveOperation {
 mod tests {
     use super::*;
     use lopdf::Document as LopdfInnerDocument;
+    use lopdf::dictionary;
     use std::path::PathBuf;
     use tempfile::tempdir;
-    use lopdf::dictionary;
 
     fn create_test_pdf(path: &PathBuf, text_content: &str) {
         let mut inner = LopdfInnerDocument::with_version("1.5");
@@ -458,9 +464,18 @@ mod tests {
         let mut archive = zip::ZipArchive::new(cursor).unwrap();
         assert_eq!(archive.len(), 3);
 
-        assert_eq!(archive.by_index(0).unwrap().name().unwrap(), "photo_scan_1.png");
-        assert_eq!(archive.by_index(1).unwrap().name().unwrap(), "photo_scan_2.png");
-        assert_eq!(archive.by_index(2).unwrap().name().unwrap(), "photo_scan_10.png");
+        assert_eq!(
+            archive.by_index(0).unwrap().name().unwrap(),
+            "photo_scan_1.png"
+        );
+        assert_eq!(
+            archive.by_index(1).unwrap().name().unwrap(),
+            "photo_scan_2.png"
+        );
+        assert_eq!(
+            archive.by_index(2).unwrap().name().unwrap(),
+            "photo_scan_10.png"
+        );
     }
 
     #[test]

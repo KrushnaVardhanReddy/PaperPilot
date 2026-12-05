@@ -12,6 +12,12 @@ pub mod group_b;
 pub mod group_c;
 pub mod group_d;
 pub mod group_e;
+pub mod images_to_gif;
+pub mod img_convert;
+pub mod img_crop_to_content;
+pub mod img_deskew;
+pub mod img_optimize_for_llm;
+pub mod img_redact;
 #[cfg(feature = "office")]
 #[cfg(feature = "office")]
 pub mod office;
@@ -19,8 +25,11 @@ pub mod pdf_attachments;
 pub mod pdf_auto_rotate;
 pub mod pdf_booklet;
 pub mod pdf_change_permissions;
+pub mod pdf_chunk;
 pub mod pdf_comic_archive;
 pub mod pdf_dedup_streams;
+pub mod pdf_edit_text;
+pub mod pdf_extract_patterns;
 pub mod pdf_invert_colors;
 pub mod pdf_merge_alternate;
 pub mod pdf_nup;
@@ -34,23 +43,14 @@ pub mod pdf_stamp;
 pub mod pdf_stitch_canvas;
 pub mod pdf_timestamp;
 pub mod pdf_to_epub;
+pub mod pdf_to_gif;
 pub mod pdf_validate_signatures;
 pub mod pii;
 pub mod sanitize;
+pub mod showcase_gif;
 pub mod table;
 pub mod validate;
 pub mod workflow;
-pub mod pdf_extract_patterns;
-pub mod pdf_chunk;
-pub mod pdf_to_gif;
-pub mod showcase_gif;
-pub mod images_to_gif;
-pub mod img_optimize_for_llm;
-pub mod img_deskew;
-pub mod img_convert;
-pub mod img_crop_to_content;
-pub mod img_redact;
-pub mod pdf_edit_text;
 
 use crate::cli::{
     AiMediaCommands, Commands, DocumentOpsCommands, ExtendedPdfCommands, ExtractionCommands,
@@ -75,11 +75,7 @@ pub fn is_force_mmap() -> bool {
 
 /// Returns the threshold override (`Some(1)` when forced, `None` for the default 10 MB auto-detection).
 pub fn mmap_threshold() -> Option<u64> {
-    if is_force_mmap() {
-        Some(1)
-    } else {
-        None
-    }
+    if is_force_mmap() { Some(1) } else { None }
 }
 
 /// Returns `true` if memory-mapped streaming should be used for `path` (via `--mmap` or file >= 10 MB).
@@ -123,7 +119,9 @@ fn resolve_input_path(path: &std::path::Path) -> OperationResult<std::path::Path
 
 pub fn execute_command(command: &Commands) -> OperationResult<()> {
     match command {
-        Commands::Doctor { json } => doctor::run(*json).map_err(|e| paperpilot_core::error::PdfError::Other(e.to_string())),
+        Commands::Doctor { json } => {
+            doctor::run(*json).map_err(|e| paperpilot_core::error::PdfError::Other(e.to_string()))
+        }
         #[cfg(feature = "pdf")]
         Commands::FillBatch(args) => fill_batch::run(args)?.outcome(),
         Commands::Completions { shell } => {
@@ -211,9 +209,11 @@ pub fn execute_command(command: &Commands) -> OperationResult<()> {
         Commands::Burst { input, output } => {
             group_a::handle_burst(&resolve_input_path(input)?, output)
         }
-        Commands::RemoveBlank { input, sensitivity, output } => {
-            group_a::handle_remove_blank(&resolve_input_path(input)?, *sensitivity, output)
-        }
+        Commands::RemoveBlank {
+            input,
+            sensitivity,
+            output,
+        } => group_a::handle_remove_blank(&resolve_input_path(input)?, *sensitivity, output),
 
         // Flattened Subcommand Groups (split to keep clap parser & dispatch stack frames bounded)
         Commands::DocumentOps(sub) => execute_document_ops(sub),
@@ -250,15 +250,36 @@ pub fn execute_command(command: &Commands) -> OperationResult<()> {
             page,
             occurrence,
             match_case,
-        } => pdf_edit_text::handle_pdf_edit_text_command(
-            &resolve_input_path(input)?,
-            output,
-            find,
-            replace,
-            *page,
-            *occurrence,
-            *match_case,
-        ),
+        } => {
+            if let Some(s) = input.to_str()
+                && paperpilot_core::url_fetch::is_url(s)
+            {
+                let bytes = paperpilot_core::url_fetch::resolve_url_to_bytes(s)?;
+                let mut tmp = tempfile::NamedTempFile::new()
+                    .map_err(paperpilot_core::error::PdfError::IoError)?;
+                std::io::Write::write_all(&mut tmp, &bytes)
+                    .map_err(paperpilot_core::error::PdfError::IoError)?;
+                pdf_edit_text::handle_pdf_edit_text_command(
+                    &tmp.path().to_path_buf(),
+                    output,
+                    find,
+                    replace,
+                    *page,
+                    *occurrence,
+                    *match_case,
+                )
+            } else {
+                pdf_edit_text::handle_pdf_edit_text_command(
+                    input,
+                    output,
+                    find,
+                    replace,
+                    *page,
+                    *occurrence,
+                    *match_case,
+                )
+            }
+        }
         Commands::ListTools => {
             println!("PaperPilot Available Tools (52 Core & Conversion Engines):\n");
             println!("{:<4} {:<24} {:<12} DESCRIPTION", "#", "TOOL ID", "STATUS");
@@ -689,7 +710,11 @@ pub fn execute_command(command: &Commands) -> OperationResult<()> {
 
         #[cfg(feature = "daemon")]
         #[cfg(feature = "daemon")]
-        Commands::Serve { port, bind, max_body_mb } => {
+        Commands::Serve {
+            port,
+            bind,
+            max_body_mb,
+        } => {
             if let Some(mb) = max_body_mb {
                 unsafe {
                     std::env::set_var("PAPERPILOT_MAX_BODY_LIMIT_MB", mb);
@@ -847,7 +872,13 @@ fn execute_document_ops(command: &DocumentOpsCommands) -> OperationResult<()> {
             start,
             position,
             output,
-        } => group_b::handle_bates(&resolve_input_path(input)?, prefix, *start, position, output),
+        } => group_b::handle_bates(
+            &resolve_input_path(input)?,
+            prefix,
+            *start,
+            position,
+            output,
+        ),
     }
 }
 
@@ -1195,15 +1226,24 @@ fn execute_extended_pdf(command: &ExtendedPdfCommands) -> OperationResult<()> {
         ExtendedPdfCommands::PdfToEpub { input, output } => {
             pdf_to_epub::handle_pdf_to_epub_command(input, output)
         }
-        ExtendedPdfCommands::PdfToHtml { input: _, output: _ } => {
+        ExtendedPdfCommands::PdfToHtml {
+            input: _,
+            output: _,
+        } => {
             println!("Executing pdf-to-html...");
             Ok(())
         }
-        ExtendedPdfCommands::PdfToMarkdown { input: _, output: _ } => {
+        ExtendedPdfCommands::PdfToMarkdown {
+            input: _,
+            output: _,
+        } => {
             println!("Executing pdf-to-markdown...");
             Ok(())
         }
-        ExtendedPdfCommands::PdfToJson { input: _, output: _ } => {
+        ExtendedPdfCommands::PdfToJson {
+            input: _,
+            output: _,
+        } => {
             println!("Executing pdf-to-json...");
             Ok(())
         }
@@ -1394,14 +1434,18 @@ fn execute_ai_media(command: &AiMediaCommands) -> OperationResult<()> {
                 match ext.as_str() {
                     "pdf" => {
                         if let Ok(mut doc) = load_document(file_path) {
-                            let op = paperpilot_pdf::operations::search::SearchOperation::new(q.to_string());
+                            let op = paperpilot_pdf::operations::search::SearchOperation::new(
+                                q.to_string(),
+                            );
                             if op.execute(&mut doc).is_ok() {
                                 let p = op.match_pages.lock().unwrap().clone();
                                 page_numbers_legacy.extend(&p);
                                 for page_num in p {
                                     let snippet = match doc.inner.extract_text(&[page_num]) {
                                         Ok(t) => {
-                                            if let Some(idx) = t.to_ascii_lowercase().find(&q.to_ascii_lowercase()) {
+                                            if let Some(idx) =
+                                                t.to_ascii_lowercase().find(&q.to_ascii_lowercase())
+                                            {
                                                 let start = idx.saturating_sub(40);
                                                 let end = (idx + q.len() + 40).min(t.len());
                                                 t[start..end].replace('\n', " ").trim().to_string()
@@ -1453,7 +1497,10 @@ fn execute_ai_media(command: &AiMediaCommands) -> OperationResult<()> {
                                                 }
                                             }
                                         }
-                                        if line.to_ascii_lowercase().contains(&q.to_ascii_lowercase()) {
+                                        if line
+                                            .to_ascii_lowercase()
+                                            .contains(&q.to_ascii_lowercase())
+                                        {
                                             structured_matches.push(serde_json::json!({
                                                 "file": file_name,
                                                 "type": "docx",
@@ -1473,8 +1520,15 @@ fn execute_ai_media(command: &AiMediaCommands) -> OperationResult<()> {
                             for sheet_name in workbook.sheet_names().to_vec() {
                                 if let Ok(range) = workbook.worksheet_range(&sheet_name) {
                                     for (r_idx, row) in range.rows().enumerate() {
-                                        let row_str = row.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(" | ");
-                                        if row_str.to_ascii_lowercase().contains(&q.to_ascii_lowercase()) {
+                                        let row_str = row
+                                            .iter()
+                                            .map(|c| c.to_string())
+                                            .collect::<Vec<_>>()
+                                            .join(" | ");
+                                        if row_str
+                                            .to_ascii_lowercase()
+                                            .contains(&q.to_ascii_lowercase())
+                                        {
                                             structured_matches.push(serde_json::json!({
                                                 "file": file_name,
                                                 "type": "xlsx",
@@ -1495,7 +1549,10 @@ fn execute_ai_media(command: &AiMediaCommands) -> OperationResult<()> {
             if total_matches == 0 {
                 println!("No workspace matches found for '{}'.", q);
             } else {
-                println!("Found {} workspace matches for '{}' across formats: {:?}", total_matches, q, active_formats);
+                println!(
+                    "Found {} workspace matches for '{}' across formats: {:?}",
+                    total_matches, q, active_formats
+                );
             }
 
             let res_json = serde_json::json!({
@@ -1510,7 +1567,10 @@ fn execute_ai_media(command: &AiMediaCommands) -> OperationResult<()> {
                 if let Some(parent) = out.parent() {
                     let _ = std::fs::create_dir_all(parent);
                 }
-                let _ = std::fs::write(out, serde_json::to_string_pretty(&res_json).unwrap_or_default());
+                let _ = std::fs::write(
+                    out,
+                    serde_json::to_string_pretty(&res_json).unwrap_or_default(),
+                );
             }
             Ok(())
         }
@@ -1541,7 +1601,12 @@ fn execute_ai_media(command: &AiMediaCommands) -> OperationResult<()> {
                             let p = entry.path();
                             if p.is_dir() {
                                 collect_pdfs(&p, pdfs);
-                            } else if p.is_file() && p.extension().and_then(|e| e.to_str()).map(|s| s.eq_ignore_ascii_case("pdf")).unwrap_or(false) {
+                            } else if p.is_file()
+                                && p.extension()
+                                    .and_then(|e| e.to_str())
+                                    .map(|s| s.eq_ignore_ascii_case("pdf"))
+                                    .unwrap_or(false)
+                            {
                                 pdfs.push(p);
                             }
                         }
@@ -1573,7 +1638,10 @@ fn execute_ai_media(command: &AiMediaCommands) -> OperationResult<()> {
             let mut all_scored_chunks: Vec<ScoredChunk> = Vec::new();
 
             for pdf_path in &pdf_files {
-                let file_name = pdf_path.file_name().and_then(|n| n.to_str()).unwrap_or("doc.pdf");
+                let file_name = pdf_path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("doc.pdf");
                 if let Ok(source) = open_document_source(pdf_path) {
                     let chunk_opts = ChunkOptions {
                         target_tokens: 300,
@@ -1587,7 +1655,8 @@ fn execute_ai_media(command: &AiMediaCommands) -> OperationResult<()> {
                             let chunk_tokens = tokenize(&chunk.text);
                             let heading_tokens = tokenize(&heading_str);
 
-                            let mut token_counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+                            let mut token_counts: std::collections::HashMap<String, usize> =
+                                std::collections::HashMap::new();
                             for t in &chunk_tokens {
                                 *token_counts.entry(t.clone()).or_insert(0) += 1;
                             }
@@ -1605,12 +1674,18 @@ fn execute_ai_media(command: &AiMediaCommands) -> OperationResult<()> {
                                     }
                                 }
                                 let overlap_ratio = matched_q_tokens as f64 / q_tokens.len() as f64;
-                                let exact_phrase_boost = if chunk.text.to_ascii_lowercase().contains(&q.to_ascii_lowercase()) {
+                                let exact_phrase_boost = if chunk
+                                    .text
+                                    .to_ascii_lowercase()
+                                    .contains(&q.to_ascii_lowercase())
+                                {
                                     1.5
                                 } else {
                                     0.0
                                 };
-                                match_score = (match_score * 0.5 + overlap_ratio * 0.5 + exact_phrase_boost).min(1.0);
+                                match_score =
+                                    (match_score * 0.5 + overlap_ratio * 0.5 + exact_phrase_boost)
+                                        .min(1.0);
                             }
 
                             let final_score = (match_score * 100.0).round() / 100.0;
@@ -1621,7 +1696,11 @@ fn execute_ai_media(command: &AiMediaCommands) -> OperationResult<()> {
                                     chunk_id,
                                     page: chunk.page_start,
                                     score: final_score,
-                                    heading: if heading_str.is_empty() { "Document Section".to_string() } else { heading_str },
+                                    heading: if heading_str.is_empty() {
+                                        "Document Section".to_string()
+                                    } else {
+                                        heading_str
+                                    },
                                     content: chunk.text,
                                 });
                             }
@@ -1630,21 +1709,31 @@ fn execute_ai_media(command: &AiMediaCommands) -> OperationResult<()> {
                 }
             }
 
-            all_scored_chunks.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+            all_scored_chunks.sort_by(|a, b| {
+                b.score
+                    .partial_cmp(&a.score)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
             all_scored_chunks.truncate(lim);
 
             let total_results = all_scored_chunks.len();
-            let results_json: Vec<serde_json::Value> = all_scored_chunks.into_iter().map(|sc| {
-                serde_json::json!({
-                    "chunk_id": sc.chunk_id,
-                    "page": sc.page,
-                    "score": sc.score,
-                    "heading": sc.heading,
-                    "content": sc.content,
+            let results_json: Vec<serde_json::Value> = all_scored_chunks
+                .into_iter()
+                .map(|sc| {
+                    serde_json::json!({
+                        "chunk_id": sc.chunk_id,
+                        "page": sc.page,
+                        "score": sc.score,
+                        "heading": sc.heading,
+                        "content": sc.content,
+                    })
                 })
-            }).collect();
+                .collect();
 
-            println!("Found {} ranked semantic matches for '{}' (limit: {})", total_results, q, lim);
+            println!(
+                "Found {} ranked semantic matches for '{}' (limit: {})",
+                total_results, q, lim
+            );
 
             let res_json = serde_json::json!({
                 "query": q,
@@ -1657,7 +1746,10 @@ fn execute_ai_media(command: &AiMediaCommands) -> OperationResult<()> {
                 if let Some(parent) = out.parent() {
                     let _ = std::fs::create_dir_all(parent);
                 }
-                let _ = std::fs::write(out, serde_json::to_string_pretty(&res_json).unwrap_or_default());
+                let _ = std::fs::write(
+                    out,
+                    serde_json::to_string_pretty(&res_json).unwrap_or_default(),
+                );
             }
             Ok(())
         }

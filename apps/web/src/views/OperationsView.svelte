@@ -13,8 +13,10 @@
   let isProcessing = $state(false);
   let showDocsPanel = $state(false);
   let recentToolIds = $state<string[]>([]);
+  let isMounted = $state(false);
 
   $effect(() => {
+    if (!isMounted) return;
     if (typeof window !== 'undefined' && activeTool) {
       history.replaceState(null, '', '?tool=' + activeTool);
       const current = tools.find(t => t.id === activeTool);
@@ -64,6 +66,7 @@
         activeTool = matched.id;
       }
     }
+    isMounted = true;
 
     const handleSelectTool = (e: CustomEvent<{ toolId: string }>) => {
       if (e.detail?.toolId) {
@@ -1256,30 +1259,44 @@ let metadataFile: File | null = $state(null);
 
   async function handlePdfEditText() {
     if (!editTextFile || !editTextFind) return;
+    const parsePositiveInt = (val: number | string | null | undefined, label: string): number | undefined => {
+      const trimmed = val == null ? '' : String(val).trim();
+      if (trimmed === '') return undefined;
+      if (!/^\d+$/.test(trimmed)) {
+        throw new Error(`${label} must be a positive integer (1 or greater).`);
+      }
+      const parsed = Number(trimmed);
+      if (!Number.isSafeInteger(parsed) || parsed < 1) {
+        throw new Error(`${label} must be a positive integer (1 or greater).`);
+      }
+      return parsed;
+    };
+    let parsedPage: number | undefined;
+    let parsedOccurrence: number | undefined;
+    try {
+      parsedPage = parsePositiveInt(editTextPage, 'Page');
+      parsedOccurrence = parsePositiveInt(editTextOccurrence, 'Occurrence');
+    } catch (e) {
+      alert(e instanceof Error ? e.message : String(e));
+      return;
+    }
+    const file = editTextFile;
     isProcessing = true;
     try {
-      const buffer = await readAsUint8Array(editTextFile);
-      const parsePositiveInt = (val: number | string | null | undefined): number | undefined => {
-        const trimmed = val == null ? '' : String(val).trim();
-        if (trimmed === '') return undefined;
-        const parsed = Number(trimmed);
-        return Number.isFinite(parsed) && parsed >= 1 ? Math.trunc(parsed) : undefined;
-      };
+      const buffer = await readAsUint8Array(file);
       const options: Record<string, any> = {
         find: editTextFind,
         replace: editTextReplace,
         match_case: editTextMatchCase
       };
-      const parsedPage = parsePositiveInt(editTextPage);
       if (parsedPage !== undefined) {
         options.page = parsedPage;
       }
-      const parsedOccurrence = parsePositiveInt(editTextOccurrence);
       if (parsedOccurrence !== undefined) {
         options.occurrence = parsedOccurrence;
       }
       const res = await wasmPdfClient.pdf_edit_text(buffer, options);
-      downloadBlob(res, `${editTextFile.name.replace(/\.pdf$/i, '')}_edited.pdf`);
+      downloadBlob(res, `${file.name.replace(/\.pdf$/i, '')}_edited.pdf`);
     } catch (e) {
       alert(`Error editing PDF text: ${e}`);
     } finally {
@@ -2867,11 +2884,11 @@ let metadataFile: File | null = $state(null);
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: end;">
                 <div class="input-group">
                     <label for="webEditTextPage">Page Number (optional):</label>
-                    <input id="webEditTextPage" type="number" min="1" placeholder="All pages" bind:value={editTextPage} style="width: 100%; padding: 8px; border-radius: var(--border-radius-sm); border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-primary);" />
+                    <input id="webEditTextPage" type="text" inputmode="numeric" placeholder="All pages" bind:value={editTextPage} style="width: 100%; padding: 8px; border-radius: var(--border-radius-sm); border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-primary);" />
                 </div>
                 <div class="input-group">
                     <label for="webEditTextOccurrence">Occurrence (1-indexed, optional):</label>
-                    <input id="webEditTextOccurrence" type="number" min="1" placeholder="All occurrences" bind:value={editTextOccurrence} style="width: 100%; padding: 8px; border-radius: var(--border-radius-sm); border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-primary);" />
+                    <input id="webEditTextOccurrence" type="text" inputmode="numeric" placeholder="All occurrences" bind:value={editTextOccurrence} style="width: 100%; padding: 8px; border-radius: var(--border-radius-sm); border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-primary);" />
                 </div>
             </div>
             <div class="input-group" style="display: flex; align-items: center; gap: 8px; margin-bottom: 16px;">

@@ -259,10 +259,7 @@ mod tests {
         let iter = PageBatchIterator::new(100, 25);
         assert_eq!(iter.len(), 4);
         let batches: Vec<RangeInclusive<usize>> = iter.collect();
-        assert_eq!(
-            batches,
-            vec![1..=25, 26..=50, 51..=75, 76..=100]
-        );
+        assert_eq!(batches, vec![1..=25, 26..=50, 51..=75, 76..=100]);
     }
 
     #[test]

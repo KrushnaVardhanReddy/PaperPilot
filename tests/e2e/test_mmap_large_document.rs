@@ -1,8 +1,8 @@
 use paperpilot_core::document_source::{DocumentSource, PageBatchIterator};
 use paperpilot_pdf::operations::pdf_extract_patterns::{
-    PdfExtractPatternsOptions, extract_patterns_source,
+    extract_patterns_source, PdfExtractPatternsOptions,
 };
-use paperpilot_pdf::operations::pii::{PiiScanOptions, scan_pii_source};
+use paperpilot_pdf::operations::pii::{scan_pii_source, PiiScanOptions};
 use paperpilot_pdf::operations::search::SearchOperation;
 use std::io::Write;
 use tempfile::NamedTempFile;
@@ -21,7 +21,10 @@ fn test_mmap_selection_and_byte_equality() {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let src_mmap = DocumentSource::open(tmp.path(), Some(32 * 1024)).expect("Failed open mmap");
-        assert!(src_mmap.is_mmap(), "DocumentSource must select Mmap when above threshold on native");
+        assert!(
+            src_mmap.is_mmap(),
+            "DocumentSource must select Mmap when above threshold on native"
+        );
         assert!(!src_mmap.is_bytes());
         assert_eq!(src_mmap.len(), std_bytes.len());
         assert_eq!(src_mmap.as_ref(), std_bytes.as_slice());
@@ -65,13 +68,15 @@ fn test_mmap_document_source_with_read_operations() {
     };
 
     // Open with threshold of 1 byte to force mmap on native
-    let source = DocumentSource::open(path, Some(1)).expect("Failed to open fixture via DocumentSource");
+    let source =
+        DocumentSource::open(path, Some(1)).expect("Failed to open fixture via DocumentSource");
     #[cfg(not(target_arch = "wasm32"))]
     assert!(source.is_mmap());
 
     // 1. PII Scan via DocumentSource
     let pii_opts = PiiScanOptions::default();
-    let pii_report = scan_pii_source(&source, &pii_opts).expect("PII scan via DocumentSource failed");
+    let pii_report =
+        scan_pii_source(&source, &pii_opts).expect("PII scan via DocumentSource failed");
     assert!(pii_report.total_findings > 0);
 
     // 2. Pattern extraction via DocumentSource
@@ -83,11 +88,14 @@ fn test_mmap_document_source_with_read_operations() {
         case_sensitive: false,
         context_len: 20,
     };
-    let pattern_report = extract_patterns_source(&source, &pattern_opts).expect("Pattern extraction via DocumentSource failed");
+    let pattern_report = extract_patterns_source(&source, &pattern_opts)
+        .expect("Pattern extraction via DocumentSource failed");
     assert!(pattern_report.total_matches > 0);
 
     // 3. SearchOperation via DocumentSource
     let search_op = SearchOperation::new("Alice".to_string());
-    let found_pages = search_op.execute_on_source(&source).expect("Search via DocumentSource failed");
+    let found_pages = search_op
+        .execute_on_source(&source)
+        .expect("Search via DocumentSource failed");
     assert!(!found_pages.is_empty());
 }

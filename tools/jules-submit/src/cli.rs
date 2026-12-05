@@ -43,4 +43,3 @@ pub struct Cli {
     #[arg(long)]
     pub no_system_prompt: bool,
 }
-

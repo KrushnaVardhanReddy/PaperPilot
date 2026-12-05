@@ -1256,10 +1256,10 @@
             editTextMatchCase,
           };
 
-          const args = await buildOperationArgs(activeTool.id, context);
-          if (!args) continue;
-
           try {
+            const args = await buildOperationArgs(activeTool.id, context);
+            if (!args) continue;
+
             let result: any;
             if (appState.isMobile) {
               // Extract params for mobile
@@ -1562,10 +1562,10 @@
           editTextMatchCase,
         };
 
-        const args = await buildOperationArgs(activeTool.id, context);
-        if (!args) return; // User cancelled file picker
-
         try {
+          const args = await buildOperationArgs(activeTool.id, context);
+          if (!args) return; // User cancelled file picker
+
           let result: any;
           if (appState.isMobile) {
             // Extract params for mobile
@@ -1914,6 +1914,11 @@
       guides: posterGuides ?? true,
       input_a: compareDocA || appState.documentPaths[0] || docPath,
       input_b: compareDocB || appState.documentPaths[1] || docPath,
+      find: editTextFind || "",
+      replace: editTextReplace ?? "",
+      page: editTextPage,
+      occurrence: editTextOccurrence,
+      match_case: editTextMatchCase,
     };
 
     const isImgCombineTool =
@@ -5842,8 +5847,8 @@
               >
               <input
                 id="editTextPage"
-                type="number"
-                min="1"
+                type="text"
+                inputmode="numeric"
                 class="form-input"
                 bind:value={editTextPage}
                 placeholder="All pages"
@@ -5856,8 +5861,8 @@
               >
               <input
                 id="editTextOccurrence"
-                type="number"
-                min="1"
+                type="text"
+                inputmode="numeric"
                 class="form-input"
                 bind:value={editTextOccurrence}
                 placeholder="All occurrences"
