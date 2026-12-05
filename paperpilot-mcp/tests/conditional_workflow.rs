@@ -21,10 +21,11 @@ fn mcp_executes_toml_recipe_and_reports_skipped_stage() {
     let output = dir.path().join("out.pdf");
     fs::write(&input, pdf(&[Text])).unwrap();
     let recipe = "name='MCP'\n[[stage]]\nid='scan'\nop='ocr'\ncondition={if_scanned=true}\n[[stage]]\nid='rotate'\nop='rotate'";
-    let result = PaperPilotMcpServer::new(None).execute_call_tool(request(
-        json!({"input":input,"output":output,"recipe":recipe}),
-    ))
-    .unwrap();
+    let result = PaperPilotMcpServer::new(None)
+        .execute_call_tool(request(
+            json!({"input":input,"output":output,"recipe":recipe}),
+        ))
+        .unwrap();
     let CallToolResponse::Complete(result) = result else {
         panic!("Incomplete MCP response");
     };
@@ -48,10 +49,11 @@ fn mcp_failure_has_report_and_preserves_existing_output() {
     let original = pdf(&[Image]);
     fs::write(&output, &original).unwrap();
     let recipe = "name='MCP failure'\n[[stage]]\nid='bad'\nop='redact'";
-    let error = PaperPilotMcpServer::new(None).execute_call_tool(request(
-        json!({"input":input,"output":output,"recipe":recipe}),
-    ))
-    .unwrap_err();
+    let error = PaperPilotMcpServer::new(None)
+        .execute_call_tool(request(
+            json!({"input":input,"output":output,"recipe":recipe}),
+        ))
+        .unwrap_err();
     assert_eq!(error.data.unwrap()["stages"][0]["status"], "failed");
     assert_eq!(fs::read(output).unwrap(), original);
 }

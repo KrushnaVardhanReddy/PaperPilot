@@ -197,6 +197,11 @@ export interface OperationContext {
     imgOptimizeQuality?: number;
     imgConvertFormat?: string;
     imgConvertQuality?: number;
+    editTextFind?: string;
+    editTextReplace?: string;
+    editTextPage?: number | string;
+    editTextOccurrence?: number | string;
+    editTextMatchCase?: boolean;
 }
 
 export async function buildOperationArgs(toolId: string, context: OperationContext): Promise<Record<string, any> | null> {
@@ -1380,6 +1385,42 @@ export async function buildOperationArgs(toolId: string, context: OperationConte
             };
             if (args.rect === undefined) delete args.rect;
             if (args.color === undefined) delete args.color;
+            break;
+        }
+        case 'edit_text':
+        case 'pdf_edit_text': {
+            const parsePositiveInt = (val: number | string | null | undefined, label: string): number | undefined => {
+                if (val === undefined || val === null || String(val).trim() === '') {
+                    return undefined;
+                }
+                const trimmed = String(val).trim();
+                if (!/^\d+$/.test(trimmed)) {
+                    throw new Error(`${label} must be a positive integer (1 or greater).`);
+                }
+                const parsed = Number(trimmed);
+                if (!Number.isSafeInteger(parsed) || parsed < 1) {
+                    throw new Error(`${label} must be a positive integer (1 or greater).`);
+                }
+                return parsed;
+            };
+            const editArgs: Record<string, any> = {
+                input: docPath,
+                output: customOutputPath || getOutputPath(`${docName.replace(/\.[^.]+$/i, '')}_edited.pdf`),
+                find: context.editTextFind ?? '',
+                replace: context.editTextReplace ?? ''
+            };
+            const parsedPage = parsePositiveInt(context.editTextPage, 'Page');
+            if (parsedPage !== undefined) {
+                editArgs.page = parsedPage;
+            }
+            const parsedOccurrence = parsePositiveInt(context.editTextOccurrence, 'Occurrence');
+            if (parsedOccurrence !== undefined) {
+                editArgs.occurrence = parsedOccurrence;
+            }
+            if (context.editTextMatchCase !== undefined) {
+                editArgs.match_case = context.editTextMatchCase;
+            }
+            args = editArgs;
             break;
         }
         default:

@@ -18,6 +18,9 @@
 
 - **Current Working Branch**: `chore/bump-v0.8.2` (ready to merge to `feature/dev`).
 - **Release Status**: `v0.8.2` target version bump applied across all crates and documentation; `@usepaperpilot/mcp@0.8.2` package synchronized.
+- **Recent Core Performance Milestones**:
+  - **Phase 5.2.9: Memory-Mapped Streaming (`memmap2`) [Complete]**: Integrated zero-copy memory mapping and Rayon parallelization for 1,000+ page high-volume PDFs with constant memory footprint and self-healing resilience (`62693d03`). Verified with 1,000-page & 50-file stress tests.
+  - **Phase 6.8.3: Primary Database Standard: Turso / libSQL Integration [Verified Complete]**: Embedded local libSQL engine active in `paperpilot-storage` implementing `DatabasePort` for offline-first jobs, audit logs, vector embeddings, and chunk indexing. Verified operational in both community and enterprise tiers.
 - **System Stability & Audits**:
   - **100/100 Tools Penta-Interface Parity**: **100% PASS** across CLI, MCP, REST Gateway API, Desktop UI, and Core Rust.
   - **Security DAST & Fuzzing**: 6/6 tests passing in `paperpilot-gateway/tests/security_dast_test.rs` covering DoS panic resilience, body limit overflow, path traversal defense, and malformed PDF fuzzing.
@@ -101,17 +104,19 @@
 
 ---
 
-### 🥈 Tier 2: Enterprise Governance & AI Document Ingestion
-*Goal: Solidify PaperPilot for high-scale enterprise and RAG deployments.*
+### 🥈 Tier 2: AI Document Parsing & High-Volume Streaming (Open-Core Moats)
+*Goal: Solidify PaperPilot as the highest-performance offline document ingestion and RAG engine (< 10ms/page).*
 
-4. **Phase 6.8: Enterprise Job Queue & Webhooks**:
-   - Asynchronous job execution with HMAC-SHA256 signed HTTP callbacks (`callback_url`) for long-running batch OCR and conversions.
-   - Outbound webhook dispatcher (`diff.completed`, `ocr.finished`, `signature.verified`) with retry and exponential backoff.
-5. **Phase 6.8.3: Embedded libSQL / Turso Storage**:
-   - Embedded local-first database in `get_app_data_root()` for audit trails, persistent receipts, and job status with optional cloud sync.
-6. **Phase 5.8: Advanced Document AST & Layout Extraction (`DocAST`)**:
-   - Layout-aware structured Markdown extraction preserving reading order, headers, tables, and math.
-   - Zero-copy streaming (`memmap2`) for 1,000+ page high-volume document processing.
+> [!NOTE]
+> **Enterprise Boundary Notice**: Asynchronous priority job queues (`crates/enterprise-async`), worker leasing, and HMAC-SHA256 signed webhook dispatchers are **strictly commercial features** maintained and already implemented in the private [`PaperPilot-Enterprise`](/home/krushna/Project/PaperPilot-Enterprise) repository. They are intentionally kept out of open-core `PaperPilot` to preserve the commercial moat.
+
+4. **Phase 5.8: Advanced Document AST & Layout-Aware Structured Markdown (`DocAST`)**:
+   - Layout-aware structured Markdown extraction preserving reading order, headers (`# H1`, `## H2`), multi-column flow, tables, and math blocks.
+   - Outperform Python-heavy Marker and Docling in pure Rust with sub-10ms per page throughput and zero Python runtime dependencies.
+5. **Phase 5.2.9: Memory-Mapped Streaming (`memmap2`)**:
+   - Zero-copy streaming and multi-core Rayon processing for instant loading and transformation of 1,000+ page high-volume enterprise document processing without memory bloat.
+6. **Phase 6.8.3: Embedded libSQL / Turso Local Storage**:
+   - Embedded local-first database in `get_app_data_root()` for local audit trails, persistent receipts, and offline tool execution history.
 
 ---
 

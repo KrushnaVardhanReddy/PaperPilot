@@ -83,7 +83,8 @@ pub fn init_logging(cli_format: Option<&str>, cli_level: Option<&str>) {
         .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
         .unwrap_or(false);
 
-    let is_zero_trace = no_log_env || cli_level == Some("off") || std::env::var("RUST_LOG").as_deref() == Ok("off");
+    let is_zero_trace =
+        no_log_env || cli_level == Some("off") || std::env::var("RUST_LOG").as_deref() == Ok("off");
 
     let log_level = if is_zero_trace {
         "off".to_string()
@@ -144,8 +145,12 @@ pub fn init_logging(cli_format: Option<&str>, cli_level: Option<&str>) {
 
 fn run_impl() {
     let mut args: Vec<String> = std::env::args().collect();
-    let is_log_level_off = args.iter().position(|a| a == "--log-level").and_then(|idx| args.get(idx + 1)).map_or(false, |l| l == "off");
-    
+    let is_log_level_off = args
+        .iter()
+        .position(|a| a == "--log-level")
+        .and_then(|idx| args.get(idx + 1))
+        .map_or(false, |l| l == "off");
+
     let is_watch = args.len() > 1 && args[1] == "watch" || args.len() > 3 && args[3] == "watch";
     if is_watch {
         init_logging(None, if is_log_level_off { Some("off") } else { None });
@@ -167,8 +172,11 @@ fn run_impl() {
             None,
             watch_cli.name_template,
         )) {
-            let no_log_env = std::env::var("NO_LOG").map(|v| v == "1" || v.eq_ignore_ascii_case("true")).unwrap_or(false);
-            let is_zero_trace = no_log_env || is_log_level_off || std::env::var("RUST_LOG").as_deref() == Ok("off");
+            let no_log_env = std::env::var("NO_LOG")
+                .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+                .unwrap_or(false);
+            let is_zero_trace =
+                no_log_env || is_log_level_off || std::env::var("RUST_LOG").as_deref() == Ok("off");
             if !is_zero_trace {
                 tracing::error!(error = %e, "Watch loop failed");
             }
@@ -180,7 +188,9 @@ fn run_impl() {
     let is_ui = args.len() > 1 && (args[1] == "ui" || args[1] == "gui");
     if is_ui {
         let exe_path = std::env::current_exe().unwrap_or_default();
-        let exe_dir = exe_path.parent().unwrap_or_else(|| std::path::Path::new("."));
+        let exe_dir = exe_path
+            .parent()
+            .unwrap_or_else(|| std::path::Path::new("."));
         let candidates = [
             exe_dir.join("PaperPilot"),
             exe_dir.join("PaperPilot.AppImage"),
@@ -201,12 +211,18 @@ fn run_impl() {
                 }
             }
         }
-        eprintln!("PaperPilot Desktop GUI executable not found in {:?}", exe_dir);
-        eprintln!("To launch desktop UI in development mode, run: 'cd apps/desktop && pnpm tauri dev'");
+        eprintln!(
+            "PaperPilot Desktop GUI executable not found in {:?}",
+            exe_dir
+        );
+        eprintln!(
+            "To launch desktop UI in development mode, run: 'cd apps/desktop && pnpm tauri dev'"
+        );
         std::process::exit(1);
     }
 
     let cli = Cli::parse();
+    commands::set_force_mmap(cli.mmap);
     init_logging(cli.log_format.as_deref(), cli.log_level.as_deref());
 
     let _ = env_logger::try_init();
@@ -229,14 +245,7 @@ fn run_impl() {
         _ => (commands::execute_command(&cli.command), None),
     };
 
-    let op_name = format!("{:?}", cli.command)
-        .split('(')
-        .next()
-        .unwrap_or("Unknown")
-        .split_whitespace()
-        .next()
-        .unwrap_or("Unknown")
-        .to_string();
+    let op_name = cli.command.operation_name();
 
     tracing::debug!(subcommand = %op_name, "Dispatching CLI subcommand");
 
@@ -290,7 +299,17 @@ fn run_impl() {
         };
 
         if should_fire {
-            let client = Client::new();
+            let is_loopback = webhook_url.contains("://127.0.0.1")
+                || webhook_url.contains("://localhost")
+                || webhook_url.contains("://[::1]");
+            let client = if is_loopback {
+                Client::builder()
+                    .no_proxy()
+                    .build()
+                    .unwrap_or_else(|_| Client::new())
+            } else {
+                Client::new()
+            };
             let mut request = client.post(&webhook_url).json(&payload);
 
             if let Some(secret) = cli.webhook_secret {

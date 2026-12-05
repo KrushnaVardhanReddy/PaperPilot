@@ -279,7 +279,10 @@ fn strip_boilerplate_from_pages(pages: &mut Vec<(u32, String)>) {
         if !stripped.is_empty() && stripped.chars().all(|c| c.is_ascii_digit()) {
             return true;
         }
-        if let Some((a, b)) = stripped.split_once(" of ").or_else(|| stripped.split_once('/')) {
+        if let Some((a, b)) = stripped
+            .split_once(" of ")
+            .or_else(|| stripped.split_once('/'))
+        {
             if !a.trim().is_empty()
                 && !b.trim().is_empty()
                 && a.trim().chars().all(|c| c.is_ascii_digit())
@@ -446,7 +449,12 @@ fn parse_page_blocks(page: u32, content: &str) -> Vec<ParsedBlock> {
         let mut para_lines = Vec::new();
         while i < lines.len() {
             let cur = lines[i].trim();
-            if cur.is_empty() || is_table_row(cur) || (cur.starts_with('#') && cur.chars().take_while(|&c| c == '#').count() <= 6 && cur[cur.chars().take_while(|&c| c == '#').count()..].starts_with(' ')) {
+            if cur.is_empty()
+                || is_table_row(cur)
+                || (cur.starts_with('#')
+                    && cur.chars().take_while(|&c| c == '#').count() <= 6
+                    && cur[cur.chars().take_while(|&c| c == '#').count()..].starts_with(' '))
+            {
                 break;
             }
             para_lines.push(lines[i]);
@@ -692,8 +700,7 @@ pub fn chunk_pages(mut pages: Vec<(u32, String)>, mut options: ChunkOptions) -> 
                     }
 
                     if block.tokens > options.target_tokens {
-                        let sub_chunks =
-                            split_table_to_chunks(&block.text, options.target_tokens);
+                        let sub_chunks = split_table_to_chunks(&block.text, options.target_tokens);
                         for sub in sub_chunks {
                             let mut chunk_text = sub;
                             if let Some(ref ov) = overlap_text {
@@ -744,8 +751,7 @@ pub fn chunk_pages(mut pages: Vec<(u32, String)>, mut options: ChunkOptions) -> 
                     }
 
                     if block.tokens > options.target_tokens {
-                        let sub_chunks =
-                            split_table_to_chunks(&block.text, options.target_tokens);
+                        let sub_chunks = split_table_to_chunks(&block.text, options.target_tokens);
                         for sub in sub_chunks {
                             let mut chunk_text = sub;
                             if let Some(ref ov) = overlap_text {
@@ -908,25 +914,36 @@ fn extract_pages_markdown(bytes: &[u8]) -> Result<Vec<(u32, String)>, PdfError> 
     }
 
     let mut pages = Vec::new();
-    if let Ok(mut pdf) = pdf_oxide::api::Pdf::from_bytes(bytes.to_vec()) {
-        if let Ok(page_count) = pdf.page_count() {
-            for i in 0..page_count {
-                if let Ok(md) = pdf.to_markdown(i) {
-                    pages.push((i as u32 + 1, md));
-                }
+    if bytes.len() <= crate::operations::extract_text::MAX_PDF_OXIDE_HEAP_BYTES
+        && let Ok(mut pdf) = pdf_oxide::api::Pdf::from_bytes(bytes.to_vec())
+        && let Ok(page_count) = pdf.page_count()
+    {
+        for i in 0..page_count {
+            if let Ok(md) = pdf.to_markdown(i) {
+                pages.push((i as u32 + 1, md));
             }
         }
     }
 
     if pages.is_empty() {
-        let doc = lopdf::Document::load_mem(bytes)
-            .map_err(|e| PdfError::ParseError(format!("Failed to parse PDF document: {}", e)))?;
+        let doc = crate::operations::repair::RepairOperation::load_document_resilient(bytes)?;
         let page_dict = doc.get_pages();
         let mut sorted: Vec<u32> = page_dict.keys().copied().collect();
         sorted.sort_unstable();
-        for p in sorted {
-            let text = doc.extract_text(&[p]).unwrap_or_default();
-            pages.push((p, text));
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            use rayon::prelude::*;
+            pages = sorted
+                .par_iter()
+                .map(|&p| (p, doc.extract_text(&[p]).unwrap_or_default()))
+                .collect();
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            for p in sorted {
+                let text = doc.extract_text(&[p]).unwrap_or_default();
+                pages.push((p, text));
+            }
         }
     }
 
@@ -993,7 +1010,7 @@ impl PdfOperation for PdfChunkOperation {
                 PdfError::UnsupportedOperation("Document must be an LopdfDocument".to_string())
             })?;
 
-        let bytes = lopdf_doc.original_bytes.as_deref().unwrap_or(&[]);
+        let bytes = lopdf_doc.source_bytes().unwrap_or(&[]);
         let result = Self::chunk_bytes(bytes, self.options.clone())?;
         if let Ok(mut lock) = self.result.lock() {
             *lock = Some(result);
@@ -1035,7 +1052,10 @@ mod tests {
         assert_eq!(estimate_tokens(""), 0);
         assert_eq!(estimate_tokens("   "), 0);
         assert_eq!(estimate_tokens("hello"), 2); // 5 chars -> 8/4 = 2
-        assert_eq!(estimate_tokens("The quick brown fox jumps over the lazy dog."), 11);
+        assert_eq!(
+            estimate_tokens("The quick brown fox jumps over the lazy dog."),
+            11
+        );
     }
 
     #[test]
@@ -1099,9 +1119,18 @@ mod tests {
     #[test]
     fn test_boilerplate_suppression() {
         let pages = vec![
-            (1, "Header Notice\n\nReal content on page 1.\n\nFooter 2026".to_string()),
-            (2, "Header Notice\n\nReal content on page 2.\n\nFooter 2026".to_string()),
-            (3, "Header Notice\n\nReal content on page 3.\n\nFooter 2026".to_string()),
+            (
+                1,
+                "Header Notice\n\nReal content on page 1.\n\nFooter 2026".to_string(),
+            ),
+            (
+                2,
+                "Header Notice\n\nReal content on page 2.\n\nFooter 2026".to_string(),
+            ),
+            (
+                3,
+                "Header Notice\n\nReal content on page 3.\n\nFooter 2026".to_string(),
+            ),
         ];
         let options = ChunkOptions {
             target_tokens: 500,

@@ -14,7 +14,7 @@ fn test_mcp_zero_trace_argument_suppresses_stderr() {
     request.arguments = Some(args);
 
     let res = PaperPilotMcpServer::new(None).execute_call_tool(request);
-    
+
     // We expect this to fail due to file not found, but it shouldn't log to stderr
     // Because we run it in a unit test suite where we capture stderr, we can just assert it completes
     assert!(res.is_err());

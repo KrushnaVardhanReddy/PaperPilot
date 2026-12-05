@@ -30,7 +30,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: swatinem/rust-cache@v2
       - name: Shared schema and graph validation
-        run: cargo test -p paperpilot-core --lib workflow:: -j 2
+        run: "cargo test -p paperpilot-core --lib workflow:: -j 2"
       - name: Core, MCP and REST with genuine PDF artifacts
         run: cargo test -p paperpilot-pdf -p paperpilot-mcp -p paperpilot-gateway --test conditional_workflow -j 2 -- --test-threads=2
       - name: CLI compatibility and machine-readable failures

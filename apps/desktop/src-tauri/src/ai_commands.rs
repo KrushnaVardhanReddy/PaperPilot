@@ -10,12 +10,13 @@ use tokio::fs::OpenOptions;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Mutex;
 
-use paperpilot_nlp::traits::{NlpResolver, ResolverContext};
-use paperpilot_ai::{UniversalLlmClient, LlmConfig, LlmNlpResolver, DynamicRouter, router::RouterMode};
 use paperpilot_ai::LlamafileSupervisor;
-use std::time::Duration;
+use paperpilot_ai::{
+    router::RouterMode, DynamicRouter, LlmConfig, LlmNlpResolver, UniversalLlmClient,
+};
+use paperpilot_nlp::traits::{NlpResolver, ResolverContext};
 use serde_json::json;
-
+use std::time::Duration;
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -40,7 +41,8 @@ pub struct AiSettingsConfig {
 lazy_static! {
     pub static ref GLOBAL_AI_MODE: Arc<Mutex<AiProviderMode>> =
         Arc::new(Mutex::new(AiProviderMode::OfflineNlp));
-    pub static ref GLOBAL_UNIVERSAL_ENDPOINT: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+    pub static ref GLOBAL_UNIVERSAL_ENDPOINT: Arc<Mutex<Option<String>>> =
+        Arc::new(Mutex::new(None));
     pub static ref GLOBAL_BYOK_PROVIDER: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
     pub static ref GLOBAL_ACTIVE_MODEL: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
 }
@@ -522,8 +524,6 @@ pub async fn cancel_model_download(model_id: String) -> Result<(), String> {
     Ok(())
 }
 
-
-
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AiExecutionStatus {
     pub active_mode: AiProviderMode,
@@ -532,7 +532,8 @@ pub struct AiExecutionStatus {
 }
 
 lazy_static! {
-    pub static ref GLOBAL_LLAMAFILE_SUPERVISOR: Arc<Mutex<Option<LlamafileSupervisor>>> = Arc::new(Mutex::new(None));
+    pub static ref GLOBAL_LLAMAFILE_SUPERVISOR: Arc<Mutex<Option<LlamafileSupervisor>>> =
+        Arc::new(Mutex::new(None));
 }
 
 #[tauri::command]
@@ -549,7 +550,7 @@ pub async fn get_ai_execution_status() -> Result<AiExecutionStatus, String> {
             } else {
                 false
             }
-        },
+        }
         AiProviderMode::Universal | AiProviderMode::Byok => true,
     };
 
@@ -572,9 +573,7 @@ pub async fn resolve_dynamic_query(
     let mut resolved_by = "offline";
 
     let router = match mode {
-        AiProviderMode::OfflineNlp => {
-            DynamicRouter::new(RouterMode::OfflineOnly)
-        }
+        AiProviderMode::OfflineNlp => DynamicRouter::new(RouterMode::OfflineOnly),
         AiProviderMode::Llamafile => {
             let mut router_mode = RouterMode::OfflineOnly;
 
@@ -630,7 +629,8 @@ pub async fn resolve_dynamic_query(
             if let Some(provider) = byok_provider {
                 if let Ok(entry) = get_keyring_entry(&provider) {
                     if let Ok(api_key) = entry.get_password() {
-                        let endpoint = universal_endpoint.unwrap_or_else(|| "https://api.openai.com/v1".to_string());
+                        let endpoint = universal_endpoint
+                            .unwrap_or_else(|| "https://api.openai.com/v1".to_string());
                         let model = active_model.unwrap_or_else(|| "gpt-3.5-turbo".to_string());
                         let llm_config = LlmConfig {
                             endpoint_url: endpoint,
@@ -649,7 +649,9 @@ pub async fn resolve_dynamic_query(
         }
     };
 
-    let plan = router.resolve_with_context(query, context).map_err(|e| e.to_string())?;
+    let plan = router
+        .resolve_with_context(query, context)
+        .map_err(|e| e.to_string())?;
 
     let _actual_resolved_by = if resolved_by == "llm" {
         let offline = paperpilot_nlp::resolver::OfflineNlpResolver::new();

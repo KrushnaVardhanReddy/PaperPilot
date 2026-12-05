@@ -1,5 +1,5 @@
 use paperpilot_core::error::PdfError;
-use paperpilot_pdf::operations::images_to_gif::{images_to_gif_from_paths, ImagesToGifOptions};
+use paperpilot_pdf::operations::images_to_gif::{ImagesToGifOptions, images_to_gif_from_paths};
 use std::path::PathBuf;
 
 pub fn handle_images_to_gif_command(
@@ -19,7 +19,9 @@ pub fn handle_images_to_gif_command(
     }
 
     if resolved_inputs.is_empty() {
-        return Err(PdfError::ParseError("No input images specified for images-to-gif".to_string()));
+        return Err(PdfError::ParseError(
+            "No input images specified for images-to-gif".to_string(),
+        ));
     }
 
     let options = ImagesToGifOptions {

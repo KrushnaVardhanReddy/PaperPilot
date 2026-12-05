@@ -15,7 +15,10 @@ pub struct TestExecutionResult {
     pub error_notes: String,
 }
 
-fn call_mcp_tool(name: &str, args: serde_json::Value) -> std::result::Result<(bool, serde_json::Value, f64, String), Box<dyn std::error::Error>> {
+fn call_mcp_tool(
+    name: &str,
+    args: serde_json::Value,
+) -> std::result::Result<(bool, serde_json::Value, f64, String), Box<dyn std::error::Error>> {
     let mut params = CallToolRequestParams::default();
     params.name = name.to_string().into();
     if let serde_json::Value::Object(map) = args {
@@ -29,20 +32,27 @@ fn call_mcp_tool(name: &str, args: serde_json::Value) -> std::result::Result<(bo
 
     match res {
         Ok(rmcp::model::CallToolResponse::Complete(result)) => {
-             if let Some(ContentBlock::Text(text_content)) = result.content.first() {
+            if let Some(ContentBlock::Text(text_content)) = result.content.first() {
                 if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&text_content.text) {
                     let success = parsed["success"].as_bool().unwrap_or(false);
                     return Ok((success, parsed, latency, String::new()));
                 }
-             }
-             Ok((false, json!({}), latency, "Failed to parse content block text".into()))
-        },
+            }
+            Ok((
+                false,
+                json!({}),
+                latency,
+                "Failed to parse content block text".into(),
+            ))
+        }
         Err(e) => Ok((false, json!({}), latency, format!("{:?}", e))),
-        _ => Ok((false, json!({}), latency, "Unknown error".into()))
+        _ => Ok((false, json!({}), latency, "Unknown error".into())),
     }
 }
 
-fn run_cli(args: &[&str]) -> std::result::Result<(bool, String, f64, String), Box<dyn std::error::Error>> {
+fn run_cli(
+    args: &[&str],
+) -> std::result::Result<(bool, String, f64, String), Box<dyn std::error::Error>> {
     let candidates = [
         PathBuf::from("target/debug/paperpilot"),
         PathBuf::from("target/release/paperpilot"),
@@ -72,40 +82,58 @@ fn run_cli(args: &[&str]) -> std::result::Result<(bool, String, f64, String), Bo
 }
 
 pub fn get_workspace_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .to_path_buf()
 }
 
 #[tokio::test]
-async fn test_wave8_analysis_intelligence_penta_interface() -> std::result::Result<(), Box<dyn std::error::Error>> {
+async fn test_wave8_analysis_intelligence_penta_interface()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
     let workspace_root = get_workspace_root();
     let out_dir = tempfile::tempdir()?;
     let mut results: Vec<TestExecutionResult> = Vec::new();
 
-    let sample_pdf = workspace_root.join("tests/e2e_fixtures/single_page.pdf").to_string_lossy().to_string();
-    let multi_page_pdf = workspace_root.join("fixtures/Get_Started_With_Smallpdf.pdf").to_string_lossy().to_string();
-    let ocr_pdf = workspace_root.join("tests/e2e_fixtures/real/sample_photo_doc.pdf").to_string_lossy().to_string();
+    let sample_pdf = workspace_root
+        .join("tests/e2e_fixtures/single_page.pdf")
+        .to_string_lossy()
+        .to_string();
+    let multi_page_pdf = workspace_root
+        .join("fixtures/Get_Started_With_Smallpdf.pdf")
+        .to_string_lossy()
+        .to_string();
+    let ocr_pdf = workspace_root
+        .join("tests/e2e_fixtures/real/sample_photo_doc.pdf")
+        .to_string_lossy()
+        .to_string();
 
-    let run_tool_test = |tool_id: &str, cli_args: &[&str], mcp_payload: serde_json::Value, check_output_file: Option<PathBuf>, results: &mut Vec<TestExecutionResult>| {
+    let run_tool_test = |tool_id: &str,
+                         cli_args: &[&str],
+                         mcp_payload: serde_json::Value,
+                         check_output_file: Option<PathBuf>,
+                         results: &mut Vec<TestExecutionResult>| {
         println!("Testing tool: {}...", tool_id);
 
         // CLI
-        let (success, out, latency, error) = run_cli(cli_args).unwrap_or((false, String::new(), 0.0, "Command failed".into()));
+        let (success, out, latency, error) =
+            run_cli(cli_args).unwrap_or((false, String::new(), 0.0, "Command failed".into()));
         let mut passed = success;
         let mut size = 0;
         let mut err_msg = error;
         if passed {
-             if let Some(ref path) = check_output_file {
-                 if path.exists() {
-                     size = fs::metadata(path).unwrap().len() as usize;
-                     passed = size > 0;
-                 } else {
-                     passed = false;
-                     err_msg = "Output file not generated".into();
-                 }
-             } else {
-                 size = out.len();
-                 passed = size > 0;
-             }
+            if let Some(ref path) = check_output_file {
+                if path.exists() {
+                    size = fs::metadata(path).unwrap().len() as usize;
+                    passed = size > 0;
+                } else {
+                    passed = false;
+                    err_msg = "Output file not generated".into();
+                }
+            } else {
+                size = out.len();
+                passed = size > 0;
+            }
         }
         results.push(TestExecutionResult {
             tool_id: tool_id.to_string(),
@@ -117,23 +145,28 @@ async fn test_wave8_analysis_intelligence_penta_interface() -> std::result::Resu
         });
 
         // MCP
-        let (success, resp, latency, error) = call_mcp_tool(tool_id, mcp_payload).unwrap_or((false, json!({}), 0.0, "MCP failed".into()));
+        let (success, resp, latency, error) = call_mcp_tool(tool_id, mcp_payload).unwrap_or((
+            false,
+            json!({}),
+            0.0,
+            "MCP failed".into(),
+        ));
         let mut passed = success;
         let mut size = 0;
         let mut err_msg = error;
         if passed {
-             if let Some(ref path) = check_output_file {
-                 if path.exists() {
-                     size = fs::metadata(path).unwrap().len() as usize;
-                     passed = size > 0;
-                 } else {
-                     passed = false;
-                     err_msg = "Output file not generated".into();
-                 }
-             } else {
-                 size = resp.to_string().len();
-                 passed = size > 0;
-             }
+            if let Some(ref path) = check_output_file {
+                if path.exists() {
+                    size = fs::metadata(path).unwrap().len() as usize;
+                    passed = size > 0;
+                } else {
+                    passed = false;
+                    err_msg = "Output file not generated".into();
+                }
+            } else {
+                size = resp.to_string().len();
+                passed = size > 0;
+            }
         }
         results.push(TestExecutionResult {
             tool_id: tool_id.to_string(),
@@ -171,14 +204,13 @@ async fn test_wave8_analysis_intelligence_penta_interface() -> std::result::Resu
         });
     };
 
-
     // 1. pdf_extract_text
     run_tool_test(
         "pdf_extract_text",
         &["extract-text", "--input", &sample_pdf, "--json"],
         json!({"input": sample_pdf}),
         None,
-        &mut results
+        &mut results,
     );
 
     // 2. pdf_ocr
@@ -186,10 +218,17 @@ async fn test_wave8_analysis_intelligence_penta_interface() -> std::result::Resu
     let ocr_mcp_out = out_dir.path().join("ocr_mcp.pdf");
     run_tool_test(
         "pdf_ocr",
-        &["ocr", "--input", &ocr_pdf, "--output", ocr_cli_out.to_str().unwrap(), "--json"],
+        &[
+            "ocr",
+            "--input",
+            &ocr_pdf,
+            "--output",
+            ocr_cli_out.to_str().unwrap(),
+            "--json",
+        ],
         json!({"input": ocr_pdf, "output": ocr_mcp_out.to_str().unwrap()}),
         Some(ocr_cli_out.clone()),
-        &mut results
+        &mut results,
     );
 
     // 3. pdf_extract_tables
@@ -197,10 +236,21 @@ async fn test_wave8_analysis_intelligence_penta_interface() -> std::result::Resu
     let tables_mcp_out = out_dir.path().join("tables_mcp.json");
     run_tool_test(
         "pdf_extract_tables",
-        &["extract-tables", "--input", &sample_pdf, "--output", tables_cli_out.to_str().unwrap(), "--format", "csv", "--pages", "all", "--json"],
+        &[
+            "extract-tables",
+            "--input",
+            &sample_pdf,
+            "--output",
+            tables_cli_out.to_str().unwrap(),
+            "--format",
+            "csv",
+            "--pages",
+            "all",
+            "--json",
+        ],
         json!({"input": sample_pdf, "output": tables_mcp_out.to_str().unwrap(), "format": "json", "pages": "all"}),
         Some(tables_cli_out.clone()),
-        &mut results
+        &mut results,
     );
 
     // 4. document_pii_scan
@@ -208,10 +258,17 @@ async fn test_wave8_analysis_intelligence_penta_interface() -> std::result::Resu
     let pii_mcp_out = out_dir.path().join("pii_mcp.json");
     run_tool_test(
         "document_pii_scan",
-        &["pii-scan", "--input", &sample_pdf, "--output", pii_cli_out.to_str().unwrap(), "--json"],
+        &[
+            "pii-scan",
+            "--input",
+            &sample_pdf,
+            "--output",
+            pii_cli_out.to_str().unwrap(),
+            "--json",
+        ],
         json!({"input": sample_pdf, "output": pii_mcp_out.to_str().unwrap()}),
         Some(pii_cli_out.clone()),
-        &mut results
+        &mut results,
     );
 
     // 5. pdf_bookmarks
@@ -220,7 +277,7 @@ async fn test_wave8_analysis_intelligence_penta_interface() -> std::result::Resu
         &["bookmarks", "--input", &multi_page_pdf, "--json"],
         json!({"input": multi_page_pdf}),
         None,
-        &mut results
+        &mut results,
     );
 
     // 6. pdf_bates
@@ -228,10 +285,21 @@ async fn test_wave8_analysis_intelligence_penta_interface() -> std::result::Resu
     let bates_mcp_out = out_dir.path().join("bates_mcp.pdf");
     run_tool_test(
         "pdf_bates",
-        &["bates", "--input", &multi_page_pdf, "--output", bates_cli_out.to_str().unwrap(), "--prefix", "BATES", "--start", "1", "--json"],
+        &[
+            "bates",
+            "--input",
+            &multi_page_pdf,
+            "--output",
+            bates_cli_out.to_str().unwrap(),
+            "--prefix",
+            "BATES",
+            "--start",
+            "1",
+            "--json",
+        ],
         json!({"input": multi_page_pdf, "prefix": "BATES", "start": 1, "output": bates_mcp_out.to_str().unwrap()}),
         Some(bates_cli_out.clone()),
-        &mut results
+        &mut results,
     );
 
     // 7. pdf_header_footer
@@ -239,12 +307,20 @@ async fn test_wave8_analysis_intelligence_penta_interface() -> std::result::Resu
     let hf_mcp_out = out_dir.path().join("hf_mcp.pdf");
     run_tool_test(
         "pdf_header_footer",
-        &["header-footer", "--input", &sample_pdf, "--output", hf_cli_out.to_str().unwrap(), "--text", "HEADER", "--json"],
+        &[
+            "header-footer",
+            "--input",
+            &sample_pdf,
+            "--output",
+            hf_cli_out.to_str().unwrap(),
+            "--text",
+            "HEADER",
+            "--json",
+        ],
         json!({"input": sample_pdf, "text": "HEADER", "output": hf_mcp_out.to_str().unwrap()}),
         Some(hf_cli_out.clone()),
-        &mut results
+        &mut results,
     );
-
 
     // 8. pdf_classify_type
     run_tool_test(
@@ -252,20 +328,25 @@ async fn test_wave8_analysis_intelligence_penta_interface() -> std::result::Resu
         &["classify", "--input", &sample_pdf, "--json"],
         json!({"input": sample_pdf}),
         None,
-        &mut results
+        &mut results,
     );
-
 
     // 9. pdf_compare
     let compare_mcp_out = out_dir.path().join("compare_mcp.json");
     run_tool_test(
         "pdf_compare",
-        &["compare", "--input", &sample_pdf, "--input-b", &sample_pdf, "--json"],
+        &[
+            "compare",
+            "--input",
+            &sample_pdf,
+            "--input-b",
+            &sample_pdf,
+            "--json",
+        ],
         json!({"input_a": sample_pdf, "input_b": sample_pdf, "output": compare_mcp_out.to_str().unwrap()}),
         None,
-        &mut results
+        &mut results,
     );
-
 
     // 10. pdf_hash
     run_tool_test(
@@ -273,7 +354,7 @@ async fn test_wave8_analysis_intelligence_penta_interface() -> std::result::Resu
         &["hash", "--input", &sample_pdf, "--json"],
         json!({"input": sample_pdf}),
         None,
-        &mut results
+        &mut results,
     );
 
     // 11. pdf_validate
@@ -282,21 +363,26 @@ async fn test_wave8_analysis_intelligence_penta_interface() -> std::result::Resu
         &["validate", "--input", &sample_pdf, "--json"],
         json!({"input": sample_pdf}),
         None,
-        &mut results
+        &mut results,
     );
-
 
     // 12. pdf_render
     let render_cli_out = out_dir.path().join("render_cli.png");
     let render_mcp_out = out_dir.path().join("render_mcp.png");
     run_tool_test(
         "pdf_render",
-        &["render", "--input", &sample_pdf, "--output", render_cli_out.to_str().unwrap(), "--json"],
+        &[
+            "render",
+            "--input",
+            &sample_pdf,
+            "--output",
+            render_cli_out.to_str().unwrap(),
+            "--json",
+        ],
         json!({"input": sample_pdf, "output": render_mcp_out.to_str().unwrap()}),
         Some(render_cli_out.clone()),
-        &mut results
+        &mut results,
     );
-
 
     // 13. pdf_rag_chunks
     run_tool_test(
@@ -304,20 +390,21 @@ async fn test_wave8_analysis_intelligence_penta_interface() -> std::result::Resu
         &["rag-chunks", "--input", &sample_pdf, "--json"],
         json!({"input": sample_pdf}),
         None,
-        &mut results
+        &mut results,
     );
 
-
     // 14. workspace_search
-    let ws = workspace_root.join("tests/e2e_fixtures/real").to_string_lossy().to_string();
+    let ws = workspace_root
+        .join("tests/e2e_fixtures/real")
+        .to_string_lossy()
+        .to_string();
     run_tool_test(
         "workspace_search",
         &["search", "--query", "test", "--dir", &ws, "--json"],
         json!({"query": "test", "dir": ws.clone()}),
         None,
-        &mut results
+        &mut results,
     );
-
 
     // 15. semantic_search
     run_tool_test(
@@ -325,16 +412,23 @@ async fn test_wave8_analysis_intelligence_penta_interface() -> std::result::Resu
         &["search", "--query", "test", "--dir", "./docs", "--json"],
         json!({"query": "test", "limit": 5}),
         None,
-        &mut results
+        &mut results,
     );
 
     // 16. pdf_extract_patterns
     run_tool_test(
         "pdf_extract_patterns",
-        &["pdf-extract-patterns", "--input", &sample_pdf, "--keywords", "PDF,Smallpdf", "--json"],
+        &[
+            "pdf-extract-patterns",
+            "--input",
+            &sample_pdf,
+            "--keywords",
+            "PDF,Smallpdf",
+            "--json",
+        ],
         json!({"input": sample_pdf, "keywords": ["PDF", "Smallpdf"]}),
         None,
-        &mut results
+        &mut results,
     );
 
     // 17. pdf_search
@@ -343,7 +437,7 @@ async fn test_wave8_analysis_intelligence_penta_interface() -> std::result::Resu
         &["search", "--input", &sample_pdf, "--query", "PDF", "--json"],
         json!({"input": sample_pdf, "query": "PDF"}),
         None,
-        &mut results
+        &mut results,
     );
 
     // Generate Markdown Report
@@ -356,26 +450,51 @@ async fn test_wave8_analysis_intelligence_penta_interface() -> std::result::Resu
     md.push_str(&format!("- **Total Passed:** {}\n\n", passed));
 
     md.push_str("## Operations Status\n\n");
-    md.push_str("| Tool Name | Interface | Latency (ms) | Output Size (bytes) | Status | Error Notes |\n");
-    md.push_str("|-----------|-----------|--------------|---------------------|--------|-------------|\n");
+    md.push_str(
+        "| Tool Name | Interface | Latency (ms) | Output Size (bytes) | Status | Error Notes |\n",
+    );
+    md.push_str(
+        "|-----------|-----------|--------------|---------------------|--------|-------------|\n",
+    );
 
     let tools = vec![
-        "pdf_extract_text", "pdf_ocr", "pdf_extract_tables", "document_pii_scan",
-        "pdf_bookmarks", "pdf_bates", "pdf_header_footer", "pdf_classify_type",
-        "pdf_compare", "pdf_hash", "pdf_validate", "pdf_render", "pdf_rag_chunks",
-        "workspace_search", "semantic_search", "pdf_extract_patterns", "pdf_search"
+        "pdf_extract_text",
+        "pdf_ocr",
+        "pdf_extract_tables",
+        "document_pii_scan",
+        "pdf_bookmarks",
+        "pdf_bates",
+        "pdf_header_footer",
+        "pdf_classify_type",
+        "pdf_compare",
+        "pdf_hash",
+        "pdf_validate",
+        "pdf_render",
+        "pdf_rag_chunks",
+        "workspace_search",
+        "semantic_search",
+        "pdf_extract_patterns",
+        "pdf_search",
     ];
 
     for tool in tools {
         for res in results.iter().filter(|r| r.tool_id == tool) {
             let status = if res.passed { "✅ PASS" } else { "❌ FAIL" };
-            md.push_str(&format!("| `{}` | {} | {:.1} | {} | {} | {} |\n",
-                res.tool_id, res.interface, res.latency_ms, res.output_size, status, res.error_notes));
+            md.push_str(&format!(
+                "| `{}` | {} | {:.1} | {} | {} | {} |\n",
+                res.tool_id,
+                res.interface,
+                res.latency_ms,
+                res.output_size,
+                status,
+                res.error_notes
+            ));
         }
     }
 
     fs::create_dir_all(workspace_root.join("reports")).unwrap();
-    let report_path = workspace_root.join("reports/WAVE_8_ANALYSIS_INTELLIGENCE_PENTA_SCORECARD.md");
+    let report_path =
+        workspace_root.join("reports/WAVE_8_ANALYSIS_INTELLIGENCE_PENTA_SCORECARD.md");
     fs::write(&report_path, md).unwrap();
     println!("Report written to {:?}", report_path);
 

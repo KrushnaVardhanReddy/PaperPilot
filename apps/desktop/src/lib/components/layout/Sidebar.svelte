@@ -36,6 +36,14 @@
   </nav>
 
   <div class="sidebar-footer">
+    <button
+      class="nav-item"
+      title="Feedback & Bug Reporting"
+      aria-label="Feedback & Bug Reporting"
+      onclick={() => appState.openFeedback()}
+    >
+      <span class="nav-icon" aria-hidden="true">💬</span>
+    </button>
     <div class="theme-toggle">
       <button
         class="theme-btn"
@@ -105,9 +113,11 @@
   }
 
   .sidebar-footer {
-    padding: 16px 0;
+    padding: 12px 0;
     display: flex;
-    justify-content: center;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
     border-top: 1px solid var(--border-color);
   }
 

@@ -19,8 +19,9 @@ pub fn handle_showcase_gif_command(
         transition_frames,
     };
 
-    let output_bytes = paperpilot_pdf::operations::showcase_gif::showcase_gif_bytes(&input_bytes, &options)
-        .map_err(|e| PdfError::Other(e.to_string()))?;
+    let output_bytes =
+        paperpilot_pdf::operations::showcase_gif::showcase_gif_bytes(&input_bytes, &options)
+            .map_err(|e| PdfError::Other(e.to_string()))?;
 
     if let Some(parent) = output.parent() {
         if !parent.as_os_str().is_empty() {

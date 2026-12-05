@@ -50,11 +50,17 @@ pub fn run_local_agent(
 ) -> Result<()> {
     let agy_bin = find_local_agent_bin()?;
 
-    println!("🤖 [Local Pair Programmer] Target agent binary: {}", agy_bin);
+    println!(
+        "🤖 [Local Pair Programmer] Target agent binary: {}",
+        agy_bin
+    );
     println!("📋 Task: {}", task_name);
 
     if dry_run {
-        println!("[⏸️  DRY RUN] Would execute local Gemini CLI with prompt:\n{}", prompt_content);
+        println!(
+            "[⏸️  DRY RUN] Would execute local Gemini CLI with prompt:\n{}",
+            prompt_content
+        );
         return Ok(());
     }
 

@@ -296,7 +296,9 @@ pub fn pdf_attachments_bytes(
                                         if let Ok(name_str) = names_array[i].as_str() {
                                             let name =
                                                 String::from_utf8_lossy(name_str).to_string();
-                                            if target_name.is_none() || target_name == Some(name.as_str()) {
+                                            if target_name.is_none()
+                                                || target_name == Some(name.as_str())
+                                            {
                                                 if let Ok(file_spec_id) =
                                                     names_array[i + 1].as_reference()
                                                 {
@@ -317,8 +319,11 @@ pub fn pdf_attachments_bytes(
                                                                     .get_object(stream_id)
                                                                     .and_then(|obj| obj.as_stream())
                                                                 {
-                                                                    if let Ok(content) = stream.decompressed_content() {
-                                                                        all_extracted.push((name, content));
+                                                                    if let Ok(content) = stream
+                                                                        .decompressed_content()
+                                                                    {
+                                                                        all_extracted
+                                                                            .push((name, content));
                                                                     }
                                                                 }
                                                             }
@@ -339,7 +344,9 @@ pub fn pdf_attachments_bytes(
                 if let Some(name) = target_name {
                     return Err(PdfError::Other(format!("Attachment not found: {}", name)));
                 } else {
-                    return Err(PdfError::Other("No attachments found in PDF document".to_string()));
+                    return Err(PdfError::Other(
+                        "No attachments found in PDF document".to_string(),
+                    ));
                 }
             }
 
@@ -353,8 +360,8 @@ pub fn pdf_attachments_bytes(
             } else {
                 // Multiple attachments and no specific filename given: bundle all into a ZIP archive!
                 use std::io::{Cursor, Write};
-                use zip::write::SimpleFileOptions;
                 use zip::CompressionMethod;
+                use zip::write::SimpleFileOptions;
 
                 let mut zip_buffer = Cursor::new(Vec::new());
                 {

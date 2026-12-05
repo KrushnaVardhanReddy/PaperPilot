@@ -37,7 +37,10 @@ fn mcp_recipe_and_document_workflow_return_named_file_and_receipt() {
         "recipe_run",
         json!({"input":input,"output":dir.path().join("one"),"recipe":"preset-legal-discovery","name_template":"{input_stem}-{index:04}.pdf"}),
     );
-    assert_eq!(r["output"], json!(dir.path().join("one").join("source-0001.pdf")));
+    assert_eq!(
+        r["output"],
+        json!(dir.path().join("one").join("source-0001.pdf"))
+    );
     assert!(std::path::Path::new(r["receipt"]["receipt_path"].as_str().unwrap()).exists());
     let r = call(
         &server,

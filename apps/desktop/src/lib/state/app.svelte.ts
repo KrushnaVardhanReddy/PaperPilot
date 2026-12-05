@@ -6,6 +6,7 @@ import type { DocumentFacts, InspectionState } from '$lib/utils/documentFilters'
 const MAX_OPEN_TABS = 8;
 
 export type WorkspaceLayoutMode = 'studio' | 'split' | 'hero';
+export type UiMode = 'all' | 'read' | 'edit' | 'convert' | 'ai';
 
 export class AppState {
   activeTab = $state('documents');
@@ -18,6 +19,7 @@ export class AppState {
   documentPaths = $state<string[]>([]);  // parallel array: absolute FS path for documents[i]
   selectedDocumentIndex = $state<number | null>(null);
   workspaceLayout = $state<WorkspaceLayoutMode>('studio');
+  uiMode = $state<UiMode>('all');
   isContextPanelOpen = $state(true);
 
   isMobileViewport = $state(false);
@@ -42,6 +44,12 @@ export class AppState {
   // Global Export Code Modal state
   exportCodeModalOpen = $state(false);
   exportCodeTarget = $state<any | null>(null);
+
+  // Global Feedback Modal state
+  feedbackModalOpen = $state(false);
+  feedbackInitialCategory = $state<'bug' | 'performance' | 'feature' | 'praise'>('bug');
+  feedbackInitialTool = $state<string>('');
+  feedbackInitialError = $state<string>('');
 
   // Developer Mode
   developerMode = $state(false);
@@ -229,6 +237,26 @@ export class AppState {
   closeExportCode() {
     this.exportCodeModalOpen = false;
     this.exportCodeTarget = null;
+  }
+
+  openFeedback(options?: {
+    category?: 'bug' | 'performance' | 'feature' | 'praise';
+    tool?: string;
+    error?: string;
+  }) {
+    if (options) {
+      if (options.category) this.feedbackInitialCategory = options.category;
+      if (options.tool) this.feedbackInitialTool = options.tool;
+      if (options.error) this.feedbackInitialError = options.error;
+    }
+    this.feedbackModalOpen = true;
+  }
+
+  closeFeedback() {
+    this.feedbackModalOpen = false;
+    this.feedbackInitialCategory = 'bug';
+    this.feedbackInitialTool = '';
+    this.feedbackInitialError = '';
   }
 
   setLoading(loading: boolean) {

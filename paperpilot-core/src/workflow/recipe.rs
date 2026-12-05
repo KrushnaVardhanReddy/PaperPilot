@@ -34,7 +34,9 @@ pub fn workflow_order(workflow: &SavedWorkflow) -> OperationResult<Vec<usize>> {
     let invalid = |message: String| PdfError::InvalidInput(message);
     let ver = workflow.version.trim();
     if ver != "1" && ver != "1.0" {
-        return Err(invalid("Unsupported workflow version (expected 1 or 1.0)".into()));
+        return Err(invalid(
+            "Unsupported workflow version (expected 1 or 1.0)".into(),
+        ));
     }
     if workflow.name.trim().is_empty() || workflow.steps.is_empty() || workflow.steps.len() > 256 {
         return Err(invalid(
@@ -136,7 +138,10 @@ fn validate_condition(
                     stage_id
                 )));
             }
-            if let Some(NumericComparator::Between { between: [min, max] }) = &c.file_size_bytes {
+            if let Some(NumericComparator::Between {
+                between: [min, max],
+            }) = &c.file_size_bytes
+            {
                 if min > max {
                     return Err(invalid("between: min must be <= max".into()));
                 }

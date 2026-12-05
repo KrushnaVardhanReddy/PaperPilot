@@ -51,11 +51,20 @@ pub fn find_model(file_name: &str) -> Option<PathBuf> {
             .join("ppocrv6")
             .join(file_name),
         PathBuf::from("../models").join("ocr").join(file_name),
-        PathBuf::from("../models").join("ocr").join("ppocrv4").join(file_name),
+        PathBuf::from("../models")
+            .join("ocr")
+            .join("ppocrv4")
+            .join(file_name),
         PathBuf::from("../../models").join("ocr").join(file_name),
-        PathBuf::from("../../models").join("ocr").join("ppocrv4").join(file_name),
+        PathBuf::from("../../models")
+            .join("ocr")
+            .join("ppocrv4")
+            .join(file_name),
         PathBuf::from("../../../models").join("ocr").join(file_name),
-        PathBuf::from("../../../models").join("ocr").join("ppocrv4").join(file_name),
+        PathBuf::from("../../../models")
+            .join("ocr")
+            .join("ppocrv4")
+            .join(file_name),
     ] {
         if candidate.exists() {
             return Some(candidate);
@@ -385,7 +394,10 @@ impl PdfOperation for OcrOperationImpl {
                                     .replace('(', "\\(")
                                     .replace(')', "\\)");
 
-                                text_ops.push_str(&format!("/F1 {:.2} Tf\n{:.1} Tz\n", font_size, horiz_scale));
+                                text_ops.push_str(&format!(
+                                    "/F1 {:.2} Tf\n{:.1} Tz\n",
+                                    font_size, horiz_scale
+                                ));
                                 text_ops.push_str(&format!(
                                     "1 0 0 1 {:.2} {:.2} Tm\n({}) Tj\n",
                                     pdf_x, pdf_y, escaped
@@ -670,12 +682,13 @@ mod tests {
 
         let result = op.execute(&mut doc);
 
-        let models_path =
-            std::path::PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".to_string()))
-                .join(".paperpilot")
-                .join("models")
-                .join("text_recognition.onnx");
-        if models_path.exists() {
+        let has_real_models = find_model("det.rten")
+            .or_else(|| find_model("det.onnx"))
+            .is_some()
+            && find_model("rec.rten")
+                .or_else(|| find_model("rec.onnx"))
+                .is_some();
+        if has_real_models {
             assert!(result.is_ok());
             assert!(output_path.exists());
         } else {
@@ -739,12 +752,13 @@ mod tests {
         op.output_path = Some(output_path.clone());
 
         let result = op.execute(&mut doc);
-        let models_path =
-            std::path::PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".to_string()))
-                .join(".paperpilot")
-                .join("models")
-                .join("text_recognition.onnx");
-        if models_path.exists() {
+        let has_real_models = find_model("det.rten")
+            .or_else(|| find_model("det.onnx"))
+            .is_some()
+            && find_model("rec.rten")
+                .or_else(|| find_model("rec.onnx"))
+                .is_some();
+        if has_real_models {
             assert!(result.is_ok());
             assert!(output_path.exists());
         } else {

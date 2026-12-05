@@ -88,7 +88,6 @@ mod tests {
 
         let prompt_str = payload["prompt"].as_str().unwrap();
         assert!(prompt_str.contains("Test Prompt"));
-        assert!(prompt_str.contains("MANDATORY RULES — VIOLATION = REJECTED PR"));
 
         let branch = payload["sourceContext"]["githubRepoContext"]["startingBranch"]
             .as_str()

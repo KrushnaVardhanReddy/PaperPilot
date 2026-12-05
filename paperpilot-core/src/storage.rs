@@ -88,11 +88,26 @@ pub enum StorageError {
 pub trait DatabasePort: Send + Sync {
     async fn create_job(&self, job: NewJob) -> Result<String, StorageError>;
     async fn get_job(&self, id: &str) -> Result<Option<JobRecord>, StorageError>;
-    async fn update_job_status(&self, id: &str, status: JobStatus, progress: u8, output: Option<&str>, error: Option<&str>) -> Result<(), StorageError>;
+    async fn update_job_status(
+        &self,
+        id: &str,
+        status: JobStatus,
+        progress: u8,
+        output: Option<&str>,
+        error: Option<&str>,
+    ) -> Result<(), StorageError>;
     async fn list_jobs(&self, limit: usize) -> Result<Vec<JobRecord>, StorageError>;
 
-    async fn store_document_chunks(&self, chunks: &[DocumentChunkRecord]) -> Result<(), StorageError>;
-    async fn search_similar_chunks(&self, query_embedding: &[f32], limit: usize, min_similarity: f32) -> Result<Vec<VectorSearchResult>, StorageError>;
+    async fn store_document_chunks(
+        &self,
+        chunks: &[DocumentChunkRecord],
+    ) -> Result<(), StorageError>;
+    async fn search_similar_chunks(
+        &self,
+        query_embedding: &[f32],
+        limit: usize,
+        min_similarity: f32,
+    ) -> Result<Vec<VectorSearchResult>, StorageError>;
     async fn delete_document_chunks(&self, document_hash: &str) -> Result<usize, StorageError>;
 
     async fn append_audit_log(&self, event: AuditEvent) -> Result<(), StorageError>;

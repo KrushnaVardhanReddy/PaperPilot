@@ -13,9 +13,13 @@ pub fn is_url(s: &str) -> bool {
 }
 
 pub fn resolve_url_to_bytes(url: &str) -> OperationResult<Vec<u8>> {
-    let client = Client::builder()
+    let mut builder = Client::builder()
         .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(30))
+        .timeout(Duration::from_secs(30));
+    if cfg!(test) {
+        builder = builder.no_proxy();
+    }
+    let client = builder
         .build()
         .map_err(|e| PdfError::IoError(std::io::Error::other(e.to_string())))?;
 
@@ -42,9 +46,10 @@ pub fn resolve_url_to_bytes(url: &str) -> OperationResult<Vec<u8>> {
             if let Ok(addrs) = (host_str, port).to_socket_addrs() {
                 for addr in addrs {
                     if is_private_ip(addr.ip()) {
-                        return Err(PdfError::InvalidInput(
-                            format!("SSRF blocked: host resolved to private IP {}", addr.ip()),
-                        ));
+                        return Err(PdfError::InvalidInput(format!(
+                            "SSRF blocked: host resolved to private IP {}",
+                            addr.ip()
+                        )));
                     }
                 }
             }

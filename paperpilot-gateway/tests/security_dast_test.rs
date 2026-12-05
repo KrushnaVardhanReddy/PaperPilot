@@ -40,7 +40,9 @@ async fn test_dast_security_headers_enforced() {
 
     let headers = res.headers();
     assert_eq!(
-        headers.get("x-content-type-options").and_then(|v| v.to_str().ok()),
+        headers
+            .get("x-content-type-options")
+            .and_then(|v| v.to_str().ok()),
         Some("nosniff"),
         "Missing X-Content-Type-Options: nosniff"
     );
@@ -55,7 +57,9 @@ async fn test_dast_security_headers_enforced() {
         "Missing Referrer-Policy: no-referrer"
     );
     assert_eq!(
-        headers.get("cross-origin-resource-policy").and_then(|v| v.to_str().ok()),
+        headers
+            .get("cross-origin-resource-policy")
+            .and_then(|v| v.to_str().ok()),
         Some("same-origin"),
         "Missing Cross-Origin-Resource-Policy: same-origin"
     );
@@ -131,8 +135,14 @@ async fn test_dast_malformed_multipart_resilience() {
     let req = Request::builder()
         .uri("/v1/automation/run")
         .method("POST")
-        .header("content-type", "multipart/form-data; boundary=invalid_boundary")
-        .body(Body::from(b"--invalid_boundary\r\nContent-Disposition: form-data\r\n\r\ncorrupted data\r\n".to_vec()))
+        .header(
+            "content-type",
+            "multipart/form-data; boundary=invalid_boundary",
+        )
+        .body(Body::from(
+            b"--invalid_boundary\r\nContent-Disposition: form-data\r\n\r\ncorrupted data\r\n"
+                .to_vec(),
+        ))
         .unwrap();
 
     let res = app.oneshot(req).await.unwrap();

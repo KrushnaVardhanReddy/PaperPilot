@@ -81,11 +81,7 @@ impl PdfOperation for HeaderFooterOperation {
                 }
             }
 
-            let y_pos = if is_header {
-                height - 40.0
-            } else {
-                40.0
-            };
+            let y_pos = if is_header { height - 40.0 } else { 40.0 };
 
             let x_pos = if pos_lower.contains("center") {
                 let text_width = escaped_text.len() as f32 * 6.5;
@@ -167,6 +163,7 @@ mod tests {
         LopdfDocument {
             inner,
             original_bytes: None,
+            source: None,
         }
     }
 

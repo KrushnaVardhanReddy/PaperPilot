@@ -135,27 +135,19 @@ impl PdfOperation for CreateFormFieldOperation {
 
         let mut mk_dict = Dictionary::new();
         // Border color: subtle slate grey [0.58, 0.64, 0.72]
-        mk_dict.set(
-            "BC",
-            vec![
-                0.58f32.into(),
-                0.64f32.into(),
-                0.72f32.into(),
-            ],
-        );
+        mk_dict.set("BC", vec![0.58f32.into(), 0.64f32.into(), 0.72f32.into()]);
         // Background fill: soft light blue [0.93, 0.95, 1.0]
-        mk_dict.set(
-            "BG",
-            vec![
-                0.93f32.into(),
-                0.95f32.into(),
-                1.0f32.into(),
-            ],
-        );
+        mk_dict.set("BG", vec![0.93f32.into(), 0.95f32.into(), 1.0f32.into()]);
         widget_dict.set("MK", Object::Dictionary(mk_dict));
 
         // Default Appearance string (/DA) for text rendering
-        widget_dict.set("DA", Object::String(b"/Helv 11 Tf 0.1 0.1 0.1 rg".to_vec(), StringFormat::Literal));
+        widget_dict.set(
+            "DA",
+            Object::String(
+                b"/Helv 11 Tf 0.1 0.1 0.1 rg".to_vec(),
+                StringFormat::Literal,
+            ),
+        );
 
         if self.field_type == "checkbox" {
             widget_dict.set("V", Object::Name(b"Off".to_vec()));
@@ -206,7 +198,11 @@ impl PdfOperation for CreateFormFieldOperation {
                     doc.inner.add_object(font_dict)
                 };
 
-                if let Ok(page_dict) = doc.inner.get_object_mut(page_id).and_then(Object::as_dict_mut) {
+                if let Ok(page_dict) = doc
+                    .inner
+                    .get_object_mut(page_id)
+                    .and_then(Object::as_dict_mut)
+                {
                     if let Ok(res) = page_dict.get_mut(b"Resources") {
                         if let Object::Dictionary(res_dict) = res {
                             if let Ok(font_res) = res_dict.get_mut(b"Font") {
@@ -241,9 +237,7 @@ impl PdfOperation for CreateFormFieldOperation {
 
                 let label_stream_content = format!(
                     "q\nBT\n/F1 11 Tf\n0 0 0 rg\n1 0 0 1 {} {} Tm\n({}) Tj\nET\nQ\n",
-                    label_x,
-                    label_y,
-                    escaped_label
+                    label_x, label_y, escaped_label
                 );
 
                 let stream_id = doc.inner.add_object(Stream::new(
@@ -251,14 +245,24 @@ impl PdfOperation for CreateFormFieldOperation {
                     label_stream_content.into_bytes(),
                 ));
 
-                if let Ok(page_dict) = doc.inner.get_object_mut(page_id).and_then(Object::as_dict_mut) {
+                if let Ok(page_dict) = doc
+                    .inner
+                    .get_object_mut(page_id)
+                    .and_then(Object::as_dict_mut)
+                {
                     match page_dict.get_mut(b"Contents") {
                         Ok(Object::Array(contents)) => {
                             contents.push(Object::Reference(stream_id));
                         }
                         Ok(Object::Reference(existing_id)) => {
                             let existing_ref = *existing_id;
-                            page_dict.set("Contents", vec![Object::Reference(existing_ref), Object::Reference(stream_id)]);
+                            page_dict.set(
+                                "Contents",
+                                vec![
+                                    Object::Reference(existing_ref),
+                                    Object::Reference(stream_id),
+                                ],
+                            );
                         }
                         _ => {
                             page_dict.set("Contents", vec![Object::Reference(stream_id)]);
@@ -392,6 +396,7 @@ mod tests {
         LopdfDocument {
             inner: doc,
             original_bytes: None,
+            source: None,
         }
     }
 

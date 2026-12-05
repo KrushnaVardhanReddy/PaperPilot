@@ -108,9 +108,15 @@ impl AnnotateOperation {
                         rule.case_sensitive,
                         rule.pages.as_deref(),
                     );
-                    let filtered = crate::operations::pdf_extract_patterns::filter_occurrences(matches, &rule.occurrence);
+                    let filtered = crate::operations::pdf_extract_patterns::filter_occurrences(
+                        matches,
+                        &rule.occurrence,
+                    );
                     for (match_idx, m) in filtered.into_iter().enumerate() {
-                        let id = rule.id.clone().unwrap_or_else(|| format!("rule_{}_{}", rule_idx + 1, match_idx + 1));
+                        let id = rule
+                            .id
+                            .clone()
+                            .unwrap_or_else(|| format!("rule_{}_{}", rule_idx + 1, match_idx + 1));
                         let content = rule.content.clone().or(Some(m.text));
                         all_annotations.push(AnnotationParams {
                             id,
@@ -127,7 +133,10 @@ impl AnnotateOperation {
                 } else if let Some(rect) = rule.rect {
                     let page = rule.page.unwrap_or(1);
                     if rule.pages.is_none() || rule.pages.as_ref().unwrap().contains(&page) {
-                        let id = rule.id.clone().unwrap_or_else(|| format!("rule_{}_rect", rule_idx + 1));
+                        let id = rule
+                            .id
+                            .clone()
+                            .unwrap_or_else(|| format!("rule_{}_rect", rule_idx + 1));
                         all_annotations.push(AnnotationParams {
                             id,
                             r#type: rule.r#type.clone(),
@@ -401,9 +410,17 @@ mod tests {
 
     #[test]
     fn test_execute_multi_rule_pattern_annotations_fixture() {
-        let pdf_path = std::path::Path::new("../ManaulTestingFixtures/pdf_annotate/Input/research_paper_to_annotate.pdf");
-        let alt_path = std::path::Path::new("ManaulTestingFixtures/pdf_annotate/Input/research_paper_to_annotate.pdf");
-        let p = if pdf_path.exists() { pdf_path } else { alt_path };
+        let pdf_path = std::path::Path::new(
+            "../ManaulTestingFixtures/pdf_annotate/Input/research_paper_to_annotate.pdf",
+        );
+        let alt_path = std::path::Path::new(
+            "ManaulTestingFixtures/pdf_annotate/Input/research_paper_to_annotate.pdf",
+        );
+        let p = if pdf_path.exists() {
+            pdf_path
+        } else {
+            alt_path
+        };
         if let Ok(bytes) = std::fs::read(p) {
             let mut doc = lopdf::Document::load_mem(&bytes).expect("Failed to load PDF");
 

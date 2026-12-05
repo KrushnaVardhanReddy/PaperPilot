@@ -25,7 +25,13 @@ async fn test_gateway_logging_and_request_id() {
     let res = client.get(&url).send().await.unwrap();
     assert_eq!(res.status(), 200);
     assert!(res.headers().contains_key("X-Request-ID"));
-    let req_id_1 = res.headers().get("X-Request-ID").unwrap().to_str().unwrap().to_string();
+    let req_id_1 = res
+        .headers()
+        .get("X-Request-ID")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_string();
     assert!(!req_id_1.is_empty());
 
     // Test 2: Custom Request-ID header propagation
@@ -33,10 +39,16 @@ async fn test_gateway_logging_and_request_id() {
     let res2 = client
         .get(&url)
         .header("X-Request-ID", custom_id)
-        .send().await.unwrap();
+        .send()
+        .await
+        .unwrap();
     assert_eq!(res2.status(), 200);
     assert_eq!(
-        res2.headers().get("X-Request-ID").unwrap().to_str().unwrap(),
+        res2.headers()
+            .get("X-Request-ID")
+            .unwrap()
+            .to_str()
+            .unwrap(),
         custom_id
     );
 
@@ -51,7 +63,14 @@ async fn test_gateway_logging_and_request_id() {
         .await
         .unwrap();
 
-    assert_eq!(res3.headers().get("X-Request-ID").unwrap().to_str().unwrap(), "custom-err-id");
+    assert_eq!(
+        res3.headers()
+            .get("X-Request-ID")
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        "custom-err-id"
+    );
     let json_body: serde_json::Value = res3.json().await.unwrap();
     assert_eq!(json_body["request_id"].as_str().unwrap(), "custom-err-id");
     assert_eq!(json_body["success"].as_bool().unwrap(), false);

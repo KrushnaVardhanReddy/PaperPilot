@@ -528,7 +528,7 @@ impl Ctm {
 }
 
 fn extract_page_media(
-    lopdf_doc: &mut lopdf::Document,
+    lopdf_doc: &lopdf::Document,
     page_id: (u32, u16),
     original_bytes: &[u8],
     page_index: usize,
@@ -604,7 +604,10 @@ fn extract_page_media(
         }
     }
 
-    if has_forms && let Ok(hayro_pdf) = hayro_syntax::Pdf::new(original_bytes.to_vec()) {
+    if has_forms
+        && original_bytes.len() <= crate::operations::extract_text::MAX_PDF_OXIDE_HEAP_BYTES
+        && let Ok(hayro_pdf) = hayro_syntax::Pdf::new(original_bytes.to_vec())
+    {
         let pages = hayro_pdf.pages();
         if let Some(page) = pages.get(page_index) {
             let cache = hayro::RenderCache::new();
@@ -904,13 +907,17 @@ fn apply_span_colors_to_html(html: &str, spans: &[pdf_oxide::layout::TextSpan]) 
 
                     if let Some(hex) = matched_color {
                         if open_tag.contains("style=") {
-                            let new_open = style_attr_regex.replace(open_tag, |scaps: &regex::Captures| {
-                                let existing = &scaps[1];
-                                format!("style=\"color: #{}; {}\"", hex, existing)
-                            });
+                            let new_open =
+                                style_attr_regex.replace(open_tag, |scaps: &regex::Captures| {
+                                    let existing = &scaps[1];
+                                    format!("style=\"color: #{}; {}\"", hex, existing)
+                                });
                             format!("<{}>{}</{}>", new_open, inner_html, tag)
                         } else {
-                            format!("<{} style=\"color: #{};\">{}</{}>", open_tag, hex, inner_html, tag)
+                            format!(
+                                "<{} style=\"color: #{};\">{}</{}>",
+                                open_tag, hex, inner_html, tag
+                            )
                         }
                     } else {
                         caps[0].to_string()
@@ -966,8 +973,12 @@ impl PdfOperation for PdfToHtmlOperation {
             DEFAULT_PDF_HTML_CSS.trim().to_string()
         };
 
-        if let Some(bytes) = lopdf_doc.original_bytes.as_deref()
+        let is_mmap = lopdf_doc.is_mmap();
+        let raw_bytes = lopdf_doc.source_bytes();
+        if let Some(bytes) = raw_bytes
             && !bytes.is_empty()
+            && (!is_mmap
+                || bytes.len() <= crate::operations::extract_text::MAX_PDF_OXIDE_HEAP_BYTES)
             && let Ok(mut pdf) = pdf_oxide::api::Pdf::from_bytes(bytes.to_vec())
             && let Ok(page_count) = pdf.page_count()
         {
@@ -989,12 +1000,15 @@ impl PdfOperation for PdfToHtmlOperation {
                 };
 
                 let page_media = if obj_id.0 != 0 {
-                    extract_page_media(&mut lopdf_doc.inner, obj_id, bytes, i).unwrap_or_default()
+                    extract_page_media(&lopdf_doc.inner, obj_id, bytes, i).unwrap_or_default()
                 } else {
                     Vec::new()
                 };
 
-                html.push_str(&format!("<div class=\"page\" id=\"page-{}\" data-page=\"{}\">\n", page_id, page_id));
+                html.push_str(&format!(
+                    "<div class=\"page\" id=\"page-{}\" data-page=\"{}\">\n",
+                    page_id, page_id
+                ));
 
                 let mut page_content = String::new();
                 if let Ok(page_html) = pdf.to_html(i) {
@@ -1118,7 +1132,7 @@ impl PdfOperation for PdfToHtmlOperation {
         }
 
         if html.is_empty() {
-            let inner = &mut lopdf_doc.inner;
+            let inner = &lopdf_doc.inner;
             let all_pages: Vec<u32> = inner.get_pages().keys().copied().collect();
 
             html = format!(
@@ -1126,24 +1140,42 @@ impl PdfOperation for PdfToHtmlOperation {
                 css
             );
 
-            for page_id in all_pages {
-                match inner.extract_text(&[page_id]) {
-                    Ok(text) => {
-                        html.push_str(&format!("<div class=\"page\" id=\"page-{}\" data-page=\"{}\">\n", page_id, page_id));
-                        for line in text.lines() {
-                            if !line.trim().is_empty() {
-                                html.push_str(&format!("<p>{}</p>\n", line.trim()));
-                            }
-                        }
-                        html.push_str("</div>\n");
-                    }
-                    Err(e) => {
-                        return Err(PdfError::Other(format!(
-                            "Failed to extract text from page {}: {}",
-                            page_id, e
-                        )));
+            let extract_html_block = |page_id: u32| -> OperationResult<String> {
+                let text = inner.extract_text(&[page_id]).map_err(|e| {
+                    PdfError::Other(format!(
+                        "Failed to extract text from page {}: {}",
+                        page_id, e
+                    ))
+                })?;
+                let mut block = format!(
+                    "<div class=\"page\" id=\"page-{}\" data-page=\"{}\">\n",
+                    page_id, page_id
+                );
+                for line in text.lines() {
+                    if !line.trim().is_empty() {
+                        block.push_str(&format!("<p>{}</p>\n", line.trim()));
                     }
                 }
+                block.push_str("</div>\n");
+                Ok(block)
+            };
+
+            #[cfg(not(target_arch = "wasm32"))]
+            let page_blocks: Vec<String> = {
+                use rayon::prelude::*;
+                all_pages
+                    .par_iter()
+                    .map(|&page_id| extract_html_block(page_id))
+                    .collect::<OperationResult<Vec<String>>>()?
+            };
+            #[cfg(target_arch = "wasm32")]
+            let page_blocks: Vec<String> = all_pages
+                .iter()
+                .map(|&page_id| extract_html_block(page_id))
+                .collect::<OperationResult<Vec<String>>>()?;
+
+            for block in page_blocks {
+                html.push_str(&block);
             }
 
             html.push_str("</body>\n</html>");
@@ -1183,8 +1215,12 @@ impl PdfOperation for PdfToMarkdownOperation {
 
         let mut md = String::new();
 
-        if let Some(bytes) = lopdf_doc.original_bytes.as_deref()
+        let is_mmap = lopdf_doc.is_mmap();
+        let raw_bytes = lopdf_doc.source_bytes();
+        if let Some(bytes) = raw_bytes
             && !bytes.is_empty()
+            && (!is_mmap
+                || bytes.len() <= crate::operations::extract_text::MAX_PDF_OXIDE_HEAP_BYTES)
             && let Ok(mut pdf) = pdf_oxide::api::Pdf::from_bytes(bytes.to_vec())
             && let Ok(page_count) = pdf.page_count()
         {
@@ -1202,7 +1238,7 @@ impl PdfOperation for PdfToMarkdownOperation {
                 };
 
                 let page_media = if obj_id.0 != 0 {
-                    extract_page_media(&mut lopdf_doc.inner, obj_id, bytes, i).unwrap_or_default()
+                    extract_page_media(&lopdf_doc.inner, obj_id, bytes, i).unwrap_or_default()
                 } else {
                     Vec::new()
                 };
@@ -1310,30 +1346,57 @@ impl PdfOperation for PdfToMarkdownOperation {
                         final_md.insert_str(insert_pos, &format!("\n\n{}\n\n", markup));
                     }
 
-                    md.push_str(final_md.trim());
+                    let doc_ast = crate::operations::docast::LayoutExtractor::parse_text(&final_md);
+                    let structured_md = doc_ast.to_markdown();
+                    if !structured_md.is_empty() {
+                        md.push_str(&structured_md);
+                    } else {
+                        md.push_str(final_md.trim());
+                    }
                     md.push_str("\n\n");
                 }
             }
         }
 
         if md.is_empty() {
-            let inner = &mut lopdf_doc.inner;
+            let inner = &lopdf_doc.inner;
             let all_pages: Vec<u32> = inner.get_pages().keys().copied().collect();
 
-            for page_id in all_pages {
-                match inner.extract_text(&[page_id]) {
-                    Ok(text) => {
-                        md.push_str(&format!("# Page {}\n\n", page_id));
-                        md.push_str(text.trim());
-                        md.push_str("\n\n");
-                    }
-                    Err(e) => {
-                        return Err(PdfError::Other(format!(
-                            "Failed to extract text from page {}: {}",
-                            page_id, e
-                        )));
-                    }
+            let extract_md_block = |page_id: u32| -> OperationResult<String> {
+                let text = inner.extract_text(&[page_id]).map_err(|e| {
+                    PdfError::Other(format!(
+                        "Failed to extract text from page {}: {}",
+                        page_id, e
+                    ))
+                })?;
+                let doc_ast = crate::operations::docast::LayoutExtractor::parse_text(&text);
+                let page_md = doc_ast.to_markdown();
+                let mut block = format!("# Page {}\n\n", page_id);
+                if page_md.is_empty() {
+                    block.push_str(text.trim());
+                } else {
+                    block.push_str(&page_md);
                 }
+                block.push_str("\n\n");
+                Ok(block)
+            };
+
+            #[cfg(not(target_arch = "wasm32"))]
+            let page_blocks: Vec<String> = {
+                use rayon::prelude::*;
+                all_pages
+                    .par_iter()
+                    .map(|&page_id| extract_md_block(page_id))
+                    .collect::<OperationResult<Vec<String>>>()?
+            };
+            #[cfg(target_arch = "wasm32")]
+            let page_blocks: Vec<String> = all_pages
+                .iter()
+                .map(|&page_id| extract_md_block(page_id))
+                .collect::<OperationResult<Vec<String>>>()?;
+
+            for block in page_blocks {
+                md.push_str(&block);
             }
         }
 
@@ -1386,41 +1449,59 @@ impl PdfOperation for PdfToLlmExportOperation {
                 PdfError::UnsupportedOperation("Document must be an LopdfDocument".to_string())
             })?;
 
-        let inner = &mut lopdf_doc.inner;
+        let inner = &lopdf_doc.inner;
         let all_pages: Vec<u32> = inner.get_pages().keys().copied().collect();
 
+        let process_llm_page = |page_id: u32| -> OperationResult<(PageMetadata, String)> {
+            let text = inner.extract_text(&[page_id]).map_err(|e| {
+                PdfError::Other(format!(
+                    "Failed to extract text from page {}: {}",
+                    page_id, e
+                ))
+            })?;
+            let doc_ast = crate::operations::docast::LayoutExtractor::parse_text(&text);
+            let page_md = doc_ast.to_markdown();
+            let content = if page_md.is_empty() {
+                text.trim().to_string()
+            } else {
+                page_md
+            };
+
+            let chars = content.chars().count();
+            let words = content.split_whitespace().count();
+            let meta = PageMetadata {
+                page_number: page_id,
+                char_count: chars,
+                word_count: words,
+            };
+            let section = format!("## Page {}\n\n{}\n\n---\n\n", page_id, content);
+            Ok((meta, section))
+        };
+
+        #[cfg(not(target_arch = "wasm32"))]
+        let page_results: Vec<(PageMetadata, String)> = {
+            use rayon::prelude::*;
+            all_pages
+                .par_iter()
+                .map(|&page_id| process_llm_page(page_id))
+                .collect::<OperationResult<Vec<_>>>()?
+        };
+        #[cfg(target_arch = "wasm32")]
+        let page_results: Vec<(PageMetadata, String)> = all_pages
+            .iter()
+            .map(|&page_id| process_llm_page(page_id))
+            .collect::<OperationResult<Vec<_>>>()?;
+
         let mut md = String::new();
-        let mut pages_meta = Vec::new();
+        let mut pages_meta = Vec::with_capacity(page_results.len());
         let mut total_chars = 0;
         let mut total_words = 0;
 
-        for page_id in &all_pages {
-            match inner.extract_text(&[*page_id]) {
-                Ok(text) => {
-                    let trimmed = text.trim();
-                    let chars = trimmed.chars().count();
-                    let words = trimmed.split_whitespace().count();
-
-                    pages_meta.push(PageMetadata {
-                        page_number: *page_id,
-                        char_count: chars,
-                        word_count: words,
-                    });
-
-                    total_chars += chars;
-                    total_words += words;
-
-                    md.push_str(&format!("## Page {}\n\n", page_id));
-                    md.push_str(trimmed);
-                    md.push_str("\n\n---\n\n");
-                }
-                Err(e) => {
-                    return Err(PdfError::Other(format!(
-                        "Failed to extract text from page {}: {}",
-                        page_id, e
-                    )));
-                }
-            }
+        for (pm, section) in page_results {
+            total_chars += pm.char_count;
+            total_words += pm.word_count;
+            pages_meta.push(pm);
+            md.push_str(&section);
         }
 
         let meta = LlmExportMetadata {
@@ -1499,30 +1580,38 @@ impl PdfOperation for PdfToJsonOperation {
                 PdfError::UnsupportedOperation("Document must be an LopdfDocument".to_string())
             })?;
 
-        let inner = &mut lopdf_doc.inner;
+        let inner = &lopdf_doc.inner;
         let all_pages: Vec<u32> = inner.get_pages().keys().copied().collect();
 
-        let mut pages_data = Vec::new();
+        let build_json_page = |page_id: u32| -> OperationResult<JsonPage> {
+            let text = inner.extract_text(&[page_id]).map_err(|e| {
+                PdfError::Other(format!(
+                    "Failed to extract text from page {}: {}",
+                    page_id, e
+                ))
+            })?;
+            let chars = text.chars().count();
+            Ok(JsonPage {
+                page_number: page_id,
+                text,
+                char_count: chars,
+                images: vec![],
+            })
+        };
 
-        for page_id in all_pages {
-            match inner.extract_text(&[page_id]) {
-                Ok(text) => {
-                    let chars = text.chars().count();
-                    pages_data.push(JsonPage {
-                        page_number: page_id,
-                        text,
-                        char_count: chars,
-                        images: vec![], // Add an empty vector as pdf_to_json doesn't extract images yet in this mock or if we're not touching its impl here
-                    });
-                }
-                Err(e) => {
-                    return Err(PdfError::Other(format!(
-                        "Failed to extract text from page {}: {}",
-                        page_id, e
-                    )));
-                }
-            }
-        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let pages_data: Vec<JsonPage> = {
+            use rayon::prelude::*;
+            all_pages
+                .par_iter()
+                .map(|&page_id| build_json_page(page_id))
+                .collect::<OperationResult<Vec<JsonPage>>>()?
+        };
+        #[cfg(target_arch = "wasm32")]
+        let pages_data: Vec<JsonPage> = all_pages
+            .iter()
+            .map(|&page_id| build_json_page(page_id))
+            .collect::<OperationResult<Vec<JsonPage>>>()?;
 
         let doc_struct = JsonDocument {
             document_name: self.document_name.clone(),
@@ -1972,7 +2061,13 @@ impl PdfOperation for PdfToDocxOperation {
                         } else {
                             color
                         };
-                        let runs = extract_runs_from_element(block, true, false, Some(&effective_color), 30);
+                        let runs = extract_runs_from_element(
+                            block,
+                            true,
+                            false,
+                            Some(&effective_color),
+                            30,
+                        );
                         let mut p = Paragraph::new();
                         for r in runs {
                             p = p.add_run(r);
@@ -2019,7 +2114,8 @@ impl PdfOperation for PdfToDocxOperation {
                                     let mut height_emu = (height_px * scale) as u32;
 
                                     if width_emu > MAX_DOCX_PAGE_WIDTH_EMUS {
-                                        let ratio = MAX_DOCX_PAGE_WIDTH_EMUS as f64 / width_emu as f64;
+                                        let ratio =
+                                            MAX_DOCX_PAGE_WIDTH_EMUS as f64 / width_emu as f64;
                                         width_emu = MAX_DOCX_PAGE_WIDTH_EMUS;
                                         height_emu = (height_emu as f64 * ratio) as u32;
                                     }
@@ -2045,7 +2141,8 @@ impl PdfOperation for PdfToDocxOperation {
                             for cell_node in tr.select(&cell_sel) {
                                 let tag = cell_node.value().name();
                                 let is_th = tag == "th" || is_first_row;
-                                let cell_style = cell_node.value().attr("style").unwrap_or_default();
+                                let cell_style =
+                                    cell_node.value().attr("style").unwrap_or_default();
                                 let cell_color = extract_hex_color_from_style(cell_style);
 
                                 let mut cell = TableCell::new();
@@ -2090,12 +2187,42 @@ impl PdfOperation for PdfToDocxOperation {
 
                         if !table_rows.is_empty() {
                             let borders = TableBorders::new()
-                                .set(TableBorder::new(TableBorderPosition::Top).color("CBD5E1").size(4).border_type(BorderType::Single))
-                                .set(TableBorder::new(TableBorderPosition::Bottom).color("CBD5E1").size(4).border_type(BorderType::Single))
-                                .set(TableBorder::new(TableBorderPosition::Left).color("CBD5E1").size(4).border_type(BorderType::Single))
-                                .set(TableBorder::new(TableBorderPosition::Right).color("CBD5E1").size(4).border_type(BorderType::Single))
-                                .set(TableBorder::new(TableBorderPosition::InsideH).color("CBD5E1").size(4).border_type(BorderType::Single))
-                                .set(TableBorder::new(TableBorderPosition::InsideV).color("CBD5E1").size(4).border_type(BorderType::Single));
+                                .set(
+                                    TableBorder::new(TableBorderPosition::Top)
+                                        .color("CBD5E1")
+                                        .size(4)
+                                        .border_type(BorderType::Single),
+                                )
+                                .set(
+                                    TableBorder::new(TableBorderPosition::Bottom)
+                                        .color("CBD5E1")
+                                        .size(4)
+                                        .border_type(BorderType::Single),
+                                )
+                                .set(
+                                    TableBorder::new(TableBorderPosition::Left)
+                                        .color("CBD5E1")
+                                        .size(4)
+                                        .border_type(BorderType::Single),
+                                )
+                                .set(
+                                    TableBorder::new(TableBorderPosition::Right)
+                                        .color("CBD5E1")
+                                        .size(4)
+                                        .border_type(BorderType::Single),
+                                )
+                                .set(
+                                    TableBorder::new(TableBorderPosition::InsideH)
+                                        .color("CBD5E1")
+                                        .size(4)
+                                        .border_type(BorderType::Single),
+                                )
+                                .set(
+                                    TableBorder::new(TableBorderPosition::InsideV)
+                                        .color("CBD5E1")
+                                        .size(4)
+                                        .border_type(BorderType::Single),
+                                );
 
                             let table = Table::new(table_rows)
                                 .set_borders(borders)
@@ -2156,8 +2283,7 @@ impl PdfOperation for PdfToXlsxOperation {
             .set_font_color(Color::RGB(0xFFFFFF))
             .set_border(FormatBorder::Thin);
 
-        let data_format = Format::new()
-            .set_border(FormatBorder::Thin);
+        let data_format = Format::new().set_border(FormatBorder::Thin);
 
         let mut current_row: u32 = 0;
         let mut table_count = 0;
@@ -2201,15 +2327,21 @@ impl PdfOperation for PdfToXlsxOperation {
                         if *is_th {
                             worksheet
                                 .write_string_with_format(current_row, col, text, &header_format)
-                                .map_err(|e| PdfError::Other(format!("Failed to write XLSX header: {e}")))?;
+                                .map_err(|e| {
+                                    PdfError::Other(format!("Failed to write XLSX header: {e}"))
+                                })?;
                         } else if let Ok(num) = text.parse::<f64>() {
                             worksheet
                                 .write_number_with_format(current_row, col, num, &data_format)
-                                .map_err(|e| PdfError::Other(format!("Failed to write XLSX cell: {e}")))?;
+                                .map_err(|e| {
+                                    PdfError::Other(format!("Failed to write XLSX cell: {e}"))
+                                })?;
                         } else {
                             worksheet
                                 .write_string_with_format(current_row, col, text, &data_format)
-                                .map_err(|e| PdfError::Other(format!("Failed to write XLSX cell: {e}")))?;
+                                .map_err(|e| {
+                                    PdfError::Other(format!("Failed to write XLSX cell: {e}"))
+                                })?;
                         }
                     }
                     current_row += 1;
@@ -2245,7 +2377,9 @@ impl PdfOperation for PdfToXlsxOperation {
                                 worksheet
                                     .write_string(current_row, col_idx as u16, *val)
                                     .map_err(|e| {
-                                        PdfError::Other(format!("Failed to write fallback XLSX cell: {e}"))
+                                        PdfError::Other(format!(
+                                            "Failed to write fallback XLSX cell: {e}"
+                                        ))
                                     })?;
                             }
                             current_row += 1;
@@ -2458,6 +2592,7 @@ mod tests {
         LopdfDocument {
             inner: doc,
             original_bytes: Some(bytes),
+            source: None,
         }
     }
 
@@ -2485,28 +2620,15 @@ mod tests {
 
     #[test]
     fn test_css_orientation_resolution() {
-        let css_landscape = resolve_css_with_options(
-            Some("github"),
-            None,
-            Some("A4"),
-            Some("landscape"),
-        );
+        let css_landscape =
+            resolve_css_with_options(Some("github"), None, Some("A4"), Some("landscape"));
         assert!(css_landscape.contains("@page { size: A4 landscape; }"));
 
-        let css_portrait = resolve_css_with_options(
-            Some("github"),
-            None,
-            Some("Letter"),
-            Some("portrait"),
-        );
+        let css_portrait =
+            resolve_css_with_options(Some("github"), None, Some("Letter"), Some("portrait"));
         assert!(css_portrait.contains("@page { size: Letter portrait; }"));
 
-        let css_none = resolve_css_with_options(
-            Some("github"),
-            None,
-            Some("A4"),
-            None,
-        );
+        let css_none = resolve_css_with_options(Some("github"), None, Some("A4"), None);
         assert!(!css_none.contains("@page { size: A4 landscape; }"));
         assert!(!css_none.contains("@page { size: A4 portrait; }"));
     }
@@ -2571,9 +2693,17 @@ mod tests {
 
     #[test]
     fn test_convert_invoice_fixture_to_html() {
-        let input_path = std::path::Path::new("/home/krushna/Project/PaperPilot/ManaulTestingFixtures/pdf_to_html/Input/invoice_template_converted.pdf");
-        let alt_path = std::path::Path::new("/home/krushna/Project/ManaulTestingFixtures/pdf_to_html/Input/invoice_template_converted.pdf");
-        let path = if input_path.exists() { input_path } else { alt_path };
+        let input_path = std::path::Path::new(
+            "/home/krushna/Project/PaperPilot/ManaulTestingFixtures/pdf_to_html/Input/invoice_template_converted.pdf",
+        );
+        let alt_path = std::path::Path::new(
+            "/home/krushna/Project/ManaulTestingFixtures/pdf_to_html/Input/invoice_template_converted.pdf",
+        );
+        let path = if input_path.exists() {
+            input_path
+        } else {
+            alt_path
+        };
 
         let output_path = if input_path.exists() {
             "/home/krushna/Project/PaperPilot/ManaulTestingFixtures/pdf_to_html/Output/invoice_template_converted.html"
@@ -2583,7 +2713,12 @@ mod tests {
         if let Ok(mut doc) = LopdfDocument::load(path) {
             let op = PdfToHtmlOperation::new();
             assert!(op.execute(&mut doc).is_ok());
-            let html = op.extracted_html.lock().unwrap().clone().unwrap_or_default();
+            let html = op
+                .extracted_html
+                .lock()
+                .unwrap()
+                .clone()
+                .unwrap_or_default();
             let _ = std::fs::write(output_path, &html);
 
             // Assertions
@@ -2610,6 +2745,22 @@ mod tests {
     }
 
     #[test]
+    fn test_pdf_to_markdown_structured_elements() {
+        let content = "BT /F1 18 Tf 0 100 Td (1 Introduction) Tj ET BT /F1 12 Tf 0 60 Td (This is an introduction paragraph.) Tj 0 -20 Td (• Feature A) Tj 0 -20 Td (• Feature B) Tj ET";
+        let mut doc = create_dummy_doc(1, Some(content));
+        let op = PdfToMarkdownOperation::new();
+        assert!(op.execute(&mut doc).is_ok());
+
+        let text = op.extracted_markdown.lock().unwrap();
+        assert!(text.is_some());
+        let extracted = text.as_ref().unwrap();
+        assert!(extracted.contains("# Page 1"));
+        assert!(extracted.contains("# 1 Introduction"), "extracted was:\n{extracted}");
+        assert!(extracted.contains("- Feature A"));
+        assert!(extracted.contains("- Feature B"));
+    }
+
+    #[test]
     fn test_pdf_to_llm_export() {
         let mut doc = create_dummy_doc(1, None);
         let op = PdfToLlmExportOperation::new();
@@ -2625,6 +2776,22 @@ mod tests {
         let extracted_meta = meta.as_ref().unwrap();
         assert_eq!(extracted_meta.total_pages, 1);
         assert_eq!(extracted_meta.pages.len(), 1);
+    }
+
+    #[test]
+    fn test_pdf_to_llm_export_structured_elements() {
+        let content = "BT /F1 12 Tf 0 0 Td (1.1 Overview) Tj 0 -15 Td (1. First step) Tj 0 -15 Td (2. Second step) Tj ET";
+        let mut doc = create_dummy_doc(1, Some(content));
+        let op = PdfToLlmExportOperation::new();
+        assert!(op.execute(&mut doc).is_ok());
+
+        let text = op.extracted_markdown.lock().unwrap();
+        assert!(text.is_some());
+        let extracted = text.as_ref().unwrap();
+        assert!(extracted.contains("## Page 1"));
+        assert!(extracted.contains("## 1.1 Overview"));
+        assert!(extracted.contains("1. First step"));
+        assert!(extracted.contains("1. Second step") || extracted.contains("2. Second step"));
     }
 
     #[test]
@@ -2665,12 +2832,18 @@ mod tests {
         let mut image_count = 0;
         for i in 0..archive.len() {
             let file = archive.by_index(i).unwrap();
-            println!("DOCX File: {}", file.name());
+            let name = file
+                .name()
+                .map_or_else(|_| String::new(), |n| n.to_string());
+            println!("DOCX File: {}", name);
         }
         for i in 0..archive.len() {
             let file = archive.by_index(i).unwrap();
-            if file.name().starts_with("word/media/")
-                && (file.name().ends_with(".png") || file.name().ends_with(".jpeg"))
+            let name = file
+                .name()
+                .map_or_else(|_| String::new(), |n| n.to_string());
+            if name.starts_with("word/media/")
+                && (name.ends_with(".png") || name.ends_with(".jpeg"))
             {
                 image_count += 1;
                 assert!(file.size() > 0);
@@ -2745,10 +2918,19 @@ mod tests {
             use calamine::{Data, Reader, Xlsx, open_workbook};
             let mut excel: Xlsx<_> = open_workbook(&xlsx_path).unwrap();
             let sheet = excel.worksheet_range("Sheet1").unwrap();
-            assert_eq!(sheet.get_value((0, 0)), Some(&Data::String("Col A".to_string())));
-            assert_eq!(sheet.get_value((0, 1)), Some(&Data::String("Col B".to_string())));
+            assert_eq!(
+                sheet.get_value((0, 0)),
+                Some(&Data::String("Col A".to_string()))
+            );
+            assert_eq!(
+                sheet.get_value((0, 1)),
+                Some(&Data::String("Col B".to_string()))
+            );
             assert_eq!(sheet.get_value((1, 0)), Some(&Data::Float(10.0)));
-            assert_eq!(sheet.get_value((1, 1)), Some(&Data::String("hello".to_string())));
+            assert_eq!(
+                sheet.get_value((1, 1)),
+                Some(&Data::String("hello".to_string()))
+            );
         }
     }
 

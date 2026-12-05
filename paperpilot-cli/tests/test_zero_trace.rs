@@ -13,7 +13,11 @@ fn test_cli_log_level_off_emits_zero_stderr() {
         .expect("failed to execute cli");
 
     assert!(!output.status.success());
-    assert!(output.stderr.is_empty(), "stderr should be empty, but was: {}", String::from_utf8_lossy(&output.stderr));
+    assert!(
+        output.stderr.is_empty(),
+        "stderr should be empty, but was: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
 }
 
 #[test]
@@ -28,5 +32,9 @@ fn test_cli_no_log_env_emits_zero_stderr() {
         .expect("failed to execute cli");
 
     assert!(!output.status.success());
-    assert!(output.stderr.is_empty(), "stderr should be empty, but was: {}", String::from_utf8_lossy(&output.stderr));
+    assert!(
+        output.stderr.is_empty(),
+        "stderr should be empty, but was: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
 }

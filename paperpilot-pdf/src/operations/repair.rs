@@ -1,4 +1,5 @@
 use crate::document::LopdfDocument;
+use paperpilot_core::document_source::DocumentSource;
 use paperpilot_core::error::{OperationResult, PdfError};
 use paperpilot_core::traits::{PdfDocument, PdfOperation};
 use regex::bytes::Regex;
@@ -23,11 +24,34 @@ impl RepairOperation {
             return Ok(out);
         }
 
-        // Fallback: Reconstruct XREF table and Trailer from raw objects
+        // Tier 1 repair: Strip leading junk/noise prior to `%PDF-`
+        let clean_bytes = if let Some(pos) = bytes.windows(5).position(|w| w == b"%PDF-") {
+            if pos > 0 {
+                &bytes[pos..]
+            } else {
+                bytes
+            }
+        } else {
+            bytes
+        };
+
+        // Check if stripping leading junk was sufficient
+        if clean_bytes.len() != bytes.len() {
+            if let Ok(doc) = lopdf::Document::load_mem(clean_bytes) {
+                let mut out = Vec::new();
+                let mut doc = doc;
+                doc.save_to(&mut out)
+                    .map_err(|e| PdfError::Other(format!("Failed to save repaired document: {e}")))?;
+                return Ok(out);
+            }
+        }
+
+        // Tier 2 repair: Fallback: Reconstruct XREF table and Trailer from raw objects
+        let bytes_to_repair = clean_bytes;
         let obj_re = Regex::new(r"(\d+)\s+(\d+)\s+obj")
             .map_err(|e| PdfError::Other(format!("Regex error: {e}")))?;
 
-        let matches: Vec<_> = obj_re.captures_iter(bytes).collect();
+        let matches: Vec<_> = obj_re.captures_iter(bytes_to_repair).collect();
         if matches.is_empty() {
             return Err(PdfError::ParseError("No valid PDF objects found in damaged file".to_string()));
         }
@@ -66,9 +90,9 @@ impl RepairOperation {
             let end = if i + 1 < match_positions.len() {
                 match_positions[i + 1].1
             } else {
-                bytes.len()
+                bytes_to_repair.len()
             };
-            let chunk = &bytes[start..end];
+            let chunk = &bytes_to_repair[start..end];
 
             if cat_re.is_match(chunk) {
                 root_id = Some(num);
@@ -80,13 +104,13 @@ impl RepairOperation {
 
         // Determine base data up to the last `endobj`
         let endobj_marker = b"endobj";
-        let cut_point = bytes
+        let cut_point = bytes_to_repair
             .windows(endobj_marker.len())
             .rposition(|window| window == endobj_marker)
             .map(|pos| pos + endobj_marker.len())
-            .unwrap_or(bytes.len());
+            .unwrap_or(bytes_to_repair.len());
 
-        let mut repaired = bytes[..cut_point].to_vec();
+        let mut repaired = bytes_to_repair[..cut_point].to_vec();
         if !repaired.ends_with(b"\n") {
             repaired.push(b'\n');
         }
@@ -133,11 +157,66 @@ impl RepairOperation {
         }
     }
 
-    /// High-level file repair method that reads from input path, repairs, and writes to output path.
+    /// In-memory self-healing parser: attempts to load a `lopdf::Document` from bytes,
+    /// transparently repairing corrupted xrefs, trailers, or prefix junk on failure.
+    pub fn load_document_resilient(bytes: &[u8]) -> OperationResult<lopdf::Document> {
+        // Fast path: standard load
+        if let Ok(doc) = lopdf::Document::load_mem(bytes) {
+            return Ok(doc);
+        }
+
+        // Tier 1: Check if stripping leading junk before `%PDF-` fixes it
+        if let Some(pos) = bytes.windows(5).position(|w| w == b"%PDF-") {
+            if pos > 0 {
+                let clean = &bytes[pos..];
+                if let Ok(doc) = lopdf::Document::load_mem(clean) {
+                    return Ok(doc);
+                }
+            }
+        }
+
+        // Tier 2: Perform in-memory reconstruction
+        let repaired = Self::repair_bytes(bytes)?;
+        lopdf::Document::load_mem(&repaired)
+            .map_err(|e| PdfError::ParseError(format!("Self-healing failed to parse repaired PDF: {e}")))
+    }
+
+    /// High-level file repair method that reads/memory-maps from input path, repairs, and writes to output path.
     pub fn repair_file(input: &Path, output: &Path) -> OperationResult<()> {
-        let bytes = std::fs::read(input).map_err(PdfError::IoError)?;
-        let repaired_bytes = Self::repair_bytes(&bytes)?;
-        if let Some(parent) = output.parent() {
+        let source = DocumentSource::open(input, None).map_err(PdfError::IoError)?;
+        let repaired_bytes = Self::repair_bytes(source.as_slice())?;
+        if let Some(parent) = output.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        std::fs::write(output, repaired_bytes).map_err(PdfError::IoError)?;
+        Ok(())
+    }
+
+    /// Explicitly forces `memmap2` memory-mapped file access on native targets before repairing.
+    pub fn repair_file_mmap(input: &Path, output: &Path) -> OperationResult<()> {
+        #[cfg(not(target_arch = "wasm32"))]
+        let repaired_bytes = {
+            let file = std::fs::File::open(input).map_err(PdfError::IoError)?;
+            let meta = file.metadata().map_err(PdfError::IoError)?;
+            if meta.len() == 0 {
+                return Err(PdfError::ParseError(
+                    "Cannot repair empty PDF file".to_string(),
+                ));
+            }
+            // Safety: Mapped input bytes are treated read-only during repair.
+            let mmap = unsafe { memmap2::Mmap::map(&file).map_err(PdfError::IoError)? };
+            Self::repair_bytes(&mmap)?
+        };
+        #[cfg(target_arch = "wasm32")]
+        let repaired_bytes = {
+            let source = DocumentSource::open(input, None).map_err(PdfError::IoError)?;
+            Self::repair_bytes(source.as_slice())?
+        };
+        if let Some(parent) = output.parent()
+            && !parent.as_os_str().is_empty()
+        {
             let _ = std::fs::create_dir_all(parent);
         }
         std::fs::write(output, repaired_bytes).map_err(PdfError::IoError)?;
@@ -174,10 +253,7 @@ mod tests {
     #[test]
     fn test_repair_operation_success() {
         let doc = Document::with_version("1.5");
-        let mut lopdf_doc = LopdfDocument {
-            inner: doc,
-            original_bytes: None,
-        };
+        let mut lopdf_doc = LopdfDocument::from_inner(doc);
         let op = RepairOperation::new();
 
         let result = op.execute(&mut lopdf_doc);

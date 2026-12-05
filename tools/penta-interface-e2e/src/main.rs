@@ -114,7 +114,10 @@ async fn main() -> Result<()> {
     match args.group.as_str() {
         "img_deskew" => {
             let res_img_deskew = cases::img_deskew::run_img_deskew_suite().await?;
-            println!("Deskew Document Image finished: {} tests", res_img_deskew.len());
+            println!(
+                "Deskew Document Image finished: {} tests",
+                res_img_deskew.len()
+            );
             generate_markdown_report(
                 "Phase 5.9.X — Rust-Native Penta-Interface Real Semantic Assertions Suite (Deskew Document Image)",
                 &res_img_deskew,
@@ -122,8 +125,12 @@ async fn main() -> Result<()> {
             )?;
         }
         "img_crop_to_content" => {
-            let res_img_crop_to_content = cases::img_crop_to_content::run_img_crop_to_content_suite().await?;
-            println!("Auto-Crop Image to Content finished: {} tests", res_img_crop_to_content.len());
+            let res_img_crop_to_content =
+                cases::img_crop_to_content::run_img_crop_to_content_suite().await?;
+            println!(
+                "Auto-Crop Image to Content finished: {} tests",
+                res_img_crop_to_content.len()
+            );
             generate_markdown_report(
                 "Phase 5.9.X — Rust-Native Penta-Interface Real Semantic Assertions Suite (Auto-Crop Image to Content)",
                 &res_img_crop_to_content,
@@ -132,7 +139,10 @@ async fn main() -> Result<()> {
         }
         "img_redact" => {
             let res_img_redact = cases::img_redact::run_img_redact_suite().await?;
-            println!("Redact Sensitive Image Regions finished: {} tests", res_img_redact.len());
+            println!(
+                "Redact Sensitive Image Regions finished: {} tests",
+                res_img_redact.len()
+            );
             generate_markdown_report(
                 "Phase 5.9.X — Rust-Native Penta-Interface Real Semantic Assertions Suite (Redact Sensitive Image Regions)",
                 &res_img_redact,
@@ -140,8 +150,12 @@ async fn main() -> Result<()> {
             )?;
         }
         "img_optimize_for_llm" => {
-            let res_img_optimize_for_llm = cases::img_optimize_for_llm::run_img_optimize_for_llm_suite().await?;
-            println!("Optimize Image for Vision LLMs finished: {} tests", res_img_optimize_for_llm.len());
+            let res_img_optimize_for_llm =
+                cases::img_optimize_for_llm::run_img_optimize_for_llm_suite().await?;
+            println!(
+                "Optimize Image for Vision LLMs finished: {} tests",
+                res_img_optimize_for_llm.len()
+            );
             generate_markdown_report(
                 "Phase 5.9.X — Rust-Native Penta-Interface Real Semantic Assertions Suite (Optimize Image for Vision LLMs)",
                 &res_img_optimize_for_llm,
@@ -150,7 +164,10 @@ async fn main() -> Result<()> {
         }
         "img_convert" => {
             let res_img_convert = cases::img_convert::run_img_convert_suite().await?;
-            println!("Convert Image Format finished: {} tests", res_img_convert.len());
+            println!(
+                "Convert Image Format finished: {} tests",
+                res_img_convert.len()
+            );
             generate_markdown_report(
                 "Phase 5.9.X — Rust-Native Penta-Interface Real Semantic Assertions Suite (Convert Image Format)",
                 &res_img_convert,
@@ -159,7 +176,10 @@ async fn main() -> Result<()> {
         }
         "showcase_gif" => {
             let res_showcase_gif = cases::showcase_gif::run_showcase_gif_suite().await?;
-            println!("Generate Showcase GIF finished: {} tests", res_showcase_gif.len());
+            println!(
+                "Generate Showcase GIF finished: {} tests",
+                res_showcase_gif.len()
+            );
             generate_markdown_report(
                 "Phase 5.9.X — Rust-Native Penta-Interface Real Semantic Assertions Suite (Generate Showcase GIF)",
                 &res_showcase_gif,
@@ -540,8 +560,12 @@ async fn main() -> Result<()> {
                 "reports/PENTA_INTERFACE_E2E_PDF_TO_EPUB_REPORT.md",
             )?;
 
-            let res_pdf_extract_patterns = cases::pdf_extract_patterns::run_pdf_extract_patterns_suite().await?;
-            println!("Extract Keywords & Patterns finished: {} tests", res_pdf_extract_patterns.len());
+            let res_pdf_extract_patterns =
+                cases::pdf_extract_patterns::run_pdf_extract_patterns_suite().await?;
+            println!(
+                "Extract Keywords & Patterns finished: {} tests",
+                res_pdf_extract_patterns.len()
+            );
             generate_markdown_report(
                 "Phase 5.9.X — Rust-Native Penta-Interface Real Semantic Assertions Suite (Extract Keywords & Patterns)",
                 &res_pdf_extract_patterns,
@@ -549,7 +573,10 @@ async fn main() -> Result<()> {
             )?;
 
             let res_pdf_to_gif = cases::pdf_to_gif::run_pdf_to_gif_suite().await?;
-            println!("Convert PDF to Animated GIF finished: {} tests", res_pdf_to_gif.len());
+            println!(
+                "Convert PDF to Animated GIF finished: {} tests",
+                res_pdf_to_gif.len()
+            );
             generate_markdown_report(
                 "Phase 5.9.X — Rust-Native Penta-Interface Real Semantic Assertions Suite (Convert PDF to Animated GIF)",
                 &res_pdf_to_gif,
@@ -557,7 +584,10 @@ async fn main() -> Result<()> {
             )?;
 
             let res_showcase_gif = cases::showcase_gif::run_showcase_gif_suite().await?;
-            println!("Generate Showcase GIF finished: {} tests", res_showcase_gif.len());
+            println!(
+                "Generate Showcase GIF finished: {} tests",
+                res_showcase_gif.len()
+            );
             generate_markdown_report(
                 "Phase 5.9.X — Rust-Native Penta-Interface Real Semantic Assertions Suite (Generate Showcase GIF)",
                 &res_showcase_gif,
@@ -565,15 +595,22 @@ async fn main() -> Result<()> {
             )?;
 
             let res_images_to_gif = cases::images_to_gif::run_images_to_gif_suite().await?;
-            println!("Combine Images into Animated GIF finished: {} tests", res_images_to_gif.len());
+            println!(
+                "Combine Images into Animated GIF finished: {} tests",
+                res_images_to_gif.len()
+            );
             generate_markdown_report(
                 "Phase 5.9.X — Rust-Native Penta-Interface Real Semantic Assertions Suite (Combine Images into Animated GIF)",
                 &res_images_to_gif,
                 "reports/PENTA_INTERFACE_E2E_IMAGES_TO_GIF_REPORT.md",
             )?;
 
-            let res_img_optimize_for_llm = cases::img_optimize_for_llm::run_img_optimize_for_llm_suite().await?;
-            println!("Optimize Image for Vision LLMs finished: {} tests", res_img_optimize_for_llm.len());
+            let res_img_optimize_for_llm =
+                cases::img_optimize_for_llm::run_img_optimize_for_llm_suite().await?;
+            println!(
+                "Optimize Image for Vision LLMs finished: {} tests",
+                res_img_optimize_for_llm.len()
+            );
             generate_markdown_report(
                 "Phase 5.9.X — Rust-Native Penta-Interface Real Semantic Assertions Suite (Optimize Image for Vision LLMs)",
                 &res_img_optimize_for_llm,
@@ -581,7 +618,10 @@ async fn main() -> Result<()> {
             )?;
 
             let res_img_deskew = cases::img_deskew::run_img_deskew_suite().await?;
-            println!("Deskew Document Image finished: {} tests", res_img_deskew.len());
+            println!(
+                "Deskew Document Image finished: {} tests",
+                res_img_deskew.len()
+            );
             generate_markdown_report(
                 "Phase 5.9.X — Rust-Native Penta-Interface Real Semantic Assertions Suite (Deskew Document Image)",
                 &res_img_deskew,
@@ -589,15 +629,22 @@ async fn main() -> Result<()> {
             )?;
 
             let res_img_convert = cases::img_convert::run_img_convert_suite().await?;
-            println!("Convert Image Format finished: {} tests", res_img_convert.len());
+            println!(
+                "Convert Image Format finished: {} tests",
+                res_img_convert.len()
+            );
             generate_markdown_report(
                 "Phase 5.9.X — Rust-Native Penta-Interface Real Semantic Assertions Suite (Convert Image Format)",
                 &res_img_convert,
                 "reports/PENTA_INTERFACE_E2E_IMG_CONVERT_REPORT.md",
             )?;
 
-            let res_img_crop_to_content = cases::img_crop_to_content::run_img_crop_to_content_suite().await?;
-            println!("Auto-Crop Image to Content finished: {} tests", res_img_crop_to_content.len());
+            let res_img_crop_to_content =
+                cases::img_crop_to_content::run_img_crop_to_content_suite().await?;
+            println!(
+                "Auto-Crop Image to Content finished: {} tests",
+                res_img_crop_to_content.len()
+            );
             generate_markdown_report(
                 "Phase 5.9.X — Rust-Native Penta-Interface Real Semantic Assertions Suite (Auto-Crop Image to Content)",
                 &res_img_crop_to_content,
@@ -605,11 +652,22 @@ async fn main() -> Result<()> {
             )?;
 
             let res_img_redact = cases::img_redact::run_img_redact_suite().await?;
-            println!("Redact Sensitive Image Regions finished: {} tests", res_img_redact.len());
+            println!(
+                "Redact Sensitive Image Regions finished: {} tests",
+                res_img_redact.len()
+            );
             generate_markdown_report(
                 "Phase 5.9.X — Rust-Native Penta-Interface Real Semantic Assertions Suite (Redact Sensitive Image Regions)",
                 &res_img_redact,
                 "reports/PENTA_INTERFACE_E2E_IMG_REDACT_REPORT.md",
+            )?;
+
+            let res_pdf_edit_text = cases::pdf_edit_text::run_pdf_edit_text_suite().await?;
+            println!("Edit PDF Text finished: {} tests", res_pdf_edit_text.len());
+            generate_markdown_report(
+                "Phase 5.9.X — Rust-Native Penta-Interface Real Semantic Assertions Suite (Edit PDF Text)",
+                &res_pdf_edit_text,
+                "reports/PENTA_INTERFACE_E2E_PDF_EDIT_TEXT_REPORT.md",
             )?;
 
             let mut all = Vec::new();
@@ -619,6 +677,7 @@ async fn main() -> Result<()> {
             all.extend(d);
             all.extend(s);
             all.extend(pii);
+            all.extend(res_pdf_edit_text);
             all.extend(res_img_redact);
             all.extend(res_img_crop_to_content);
             all.extend(res_img_convert);

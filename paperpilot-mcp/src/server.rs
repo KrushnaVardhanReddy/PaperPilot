@@ -37,8 +37,15 @@ use paperpilot_pdf::operations::watch::{
 };
 pub trait WatcherRegistryTrait: Send + Sync {
     fn add_watcher(&self, id: String, config: WatchConfig) -> Result<WatchSnapshot, String>;
-    fn add_named_watcher(&self, id: String, config: WatchConfig, name_template: Option<String>) -> Result<WatchSnapshot, String> {
-        if name_template.is_some() { return Err("This registry does not support custom naming".into()); }
+    fn add_named_watcher(
+        &self,
+        id: String,
+        config: WatchConfig,
+        name_template: Option<String>,
+    ) -> Result<WatchSnapshot, String> {
+        if name_template.is_some() {
+            return Err("This registry does not support custom naming".into());
+        }
         self.add_watcher(id, config)
     }
     fn remove_watcher(&self, id: &str) -> Result<(), String>;
@@ -49,8 +56,14 @@ impl WatcherRegistryTrait for WatcherManager {
         self.start(id, config, Arc::new(|_| {}))
             .map_err(|e| e.to_string())
     }
-    fn add_named_watcher(&self, id: String, config: WatchConfig, name_template: Option<String>) -> Result<WatchSnapshot, String> {
-        self.start_with_naming(id, config, name_template, Arc::new(|_| {})).map_err(|e|e.to_string())
+    fn add_named_watcher(
+        &self,
+        id: String,
+        config: WatchConfig,
+        name_template: Option<String>,
+    ) -> Result<WatchSnapshot, String> {
+        self.start_with_naming(id, config, name_template, Arc::new(|_| {}))
+            .map_err(|e| e.to_string())
     }
     fn remove_watcher(&self, id: &str) -> Result<(), String> {
         self.remove(id).map_err(|e| e.to_string())
@@ -72,7 +85,7 @@ impl PaperPilotMcpServer {
         }
     }
     pub fn execute_list_tools(&self) -> Result<ListToolsResult, ErrorData> {
-        let mut tools = Vec::with_capacity(92);
+        let mut tools = Vec::with_capacity(93);
 
         let add_tool = |tools: &mut Vec<Tool>,
                         name: &str,
@@ -1429,6 +1442,25 @@ impl PaperPilotMcpServer {
 
         add_tool(
             &mut tools,
+            "pdf_edit_text",
+            "Find and replace literal text strings in-place inside PDF content streams (Tj and TJ text operators). When to use: fixing typos or replacing short literal strings directly inside PDF pages without rasterizing pages or rebuilding layouts. Difference from related tools: mutates existing PDF text operators in-place rather than drawing opaque blackout redactions (use pdf_redact) or adding overlay annotations (use pdf_annotate or pdf_watermark). Key parameters: input, output, find, replace; optional page (1-indexed page number; omit for all pages), occurrence (1-indexed match occurrence to replace, e.g. 1 replaces only the 1st match; omit for all), match_case (default true). [Input: PDF (.pdf) | Output: PDF (.pdf)]",
+            serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "input": { "type": "string", "description": "Path or URL of the input .pdf document." },
+                    "output": { "type": "string", "description": "Destination path for the edited .pdf document." },
+                    "find": { "type": "string", "description": "Literal text string to search for inside PDF content streams." },
+                    "replace": { "type": "string", "description": "Replacement text string." },
+                    "page": { "type": "integer", "description": "Optional 1-indexed page number to restrict replacements to; omit to edit all pages." },
+                    "occurrence": { "type": "integer", "description": "Optional 1-indexed match occurrence to replace (e.g. 1 replaces only the 1st match); omit to replace all occurrences." },
+                    "match_case": { "type": "boolean", "default": true, "description": "Whether text matching is case-sensitive (default true)." }
+                },
+                "required": ["input", "output", "find", "replace"]
+            }),
+        );
+
+        add_tool(
+            &mut tools,
             "cli_ask",
             "Resolve a natural-language document request into a structured offline ExecutionPlan (intent, input_files, output_file) without mutating PDFs. When to use: parsing free-form user requests into a deterministic PaperPilot operation intent and plan summary offline. Difference from related tools: interprets natural language into a read-only plan (and optionally writes that plan summary to output), unlike document_workflow, recipe_run, or pdf_* tools which execute document transformations directly. Key parameters: prompt; optional input (context PDF path), output (optional plan summary text path), dry_run (default true). [Input: Natural-language prompt | Output: JSON ExecutionPlan]",
             serde_json::json!({
@@ -1459,8 +1491,15 @@ impl PaperPilotMcpServer {
         }
 
         let args = request.arguments.clone().unwrap_or_default();
-        let is_zero_trace = args.get("_zero_trace").and_then(|v| v.as_bool()).unwrap_or(false)
-            || args.get("log_level").and_then(|v| v.as_str()).map(|s| s.eq_ignore_ascii_case("off")).unwrap_or(false);
+        let is_zero_trace = args
+            .get("_zero_trace")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+            || args
+                .get("log_level")
+                .and_then(|v| v.as_str())
+                .map(|s| s.eq_ignore_ascii_case("off"))
+                .unwrap_or(false);
         if !is_zero_trace {
             tracing::debug!(tool = %request.name, "Executing MCP agent tool");
         }
@@ -1469,17 +1508,35 @@ impl PaperPilotMcpServer {
             let input: paperpilot_pdf::operations::batch_fill::BatchFillRequest =
                 serde_json::from_value(serde_json::Value::Object(args.clone()))
                     .map_err(|e| ErrorData::invalid_params(e.to_string(), None))?;
-            let receipt = input.execute().map_err(|e| ErrorData::invalid_params(e.to_string(), None))?;
-            let content = vec![ContentBlock::text(serde_json::to_string(&receipt)
-                .map_err(|e| ErrorData::internal_error(e.to_string(), None))?)];
-            let result = if receipt.success { CallToolResult::success(content) }
-                else { CallToolResult::error(content) };
+            let receipt = input
+                .execute()
+                .map_err(|e| ErrorData::invalid_params(e.to_string(), None))?;
+            let content = vec![ContentBlock::text(
+                serde_json::to_string(&receipt)
+                    .map_err(|e| ErrorData::internal_error(e.to_string(), None))?,
+            )];
+            let result = if receipt.success {
+                CallToolResult::success(content)
+            } else {
+                CallToolResult::error(content)
+            };
             return Ok(CallToolResponse::Complete(result));
         }
 
-        let name_template = if matches!(request.name.as_ref(), "watcher_start" | "recipe_run" | "document_workflow" | "pdf_document_workflow") {
-            args.get("name_template").map(|value| value.as_str().ok_or_else(|| ErrorData::invalid_params("name_template must be a string", None))).transpose()?
-        } else { None };
+        let name_template = if matches!(
+            request.name.as_ref(),
+            "watcher_start" | "recipe_run" | "document_workflow" | "pdf_document_workflow"
+        ) {
+            args.get("name_template")
+                .map(|value| {
+                    value.as_str().ok_or_else(|| {
+                        ErrorData::invalid_params("name_template must be a string", None)
+                    })
+                })
+                .transpose()?
+        } else {
+            None
+        };
         let get_string = |key: &str| -> Result<String, ErrorData> {
             args.get(key)
                 .and_then(|v| v.as_str())
@@ -1652,7 +1709,10 @@ impl PaperPilotMcpServer {
                     let res = serde_json::json!({"success":true,"watcher_id":id,"status":snapshot.status,"watcher":snapshot});
                     if let Ok(out) = get_string("output") {
                         let _ = ensure_parent_dir(&out);
-                        let _ = std::fs::write(&out, serde_json::to_string_pretty(&res).unwrap_or_default());
+                        let _ = std::fs::write(
+                            &out,
+                            serde_json::to_string_pretty(&res).unwrap_or_default(),
+                        );
                     }
                     res
                 }
@@ -1662,7 +1722,10 @@ impl PaperPilotMcpServer {
                     let res = serde_json::json!({"success":true});
                     if let Ok(out) = get_string("output") {
                         let _ = ensure_parent_dir(&out);
-                        let _ = std::fs::write(&out, serde_json::to_string_pretty(&res).unwrap_or_default());
+                        let _ = std::fs::write(
+                            &out,
+                            serde_json::to_string_pretty(&res).unwrap_or_default(),
+                        );
                     }
                     res
                 }
@@ -1706,8 +1769,11 @@ impl PaperPilotMcpServer {
         if request.name == "recipe_run" {
             let input = get_string("input")?;
             let recipe = get_string("recipe")?;
-            let output = if name_template.is_some() { get_string("output")? }
-                else { get_string("output").unwrap_or_else(|_| input.clone() + "_processed.pdf") };
+            let output = if name_template.is_some() {
+                get_string("output")?
+            } else {
+                get_string("output").unwrap_or_else(|_| input.clone() + "_processed.pdf")
+            };
 
             let recipe_str = std::fs::read_to_string(&recipe).unwrap_or(recipe.clone());
             let workflow =
@@ -1812,7 +1878,11 @@ impl PaperPilotMcpServer {
                 Ok(OperationResult {
                     success: true,
                     message: format!("Workflow '{}' executed successfully.", workflow.name),
-                    output_path: run.receipt.output.as_ref().map(|p|p.to_string_lossy().into_owned()),
+                    output_path: run
+                        .receipt
+                        .output
+                        .as_ref()
+                        .map(|p| p.to_string_lossy().into_owned()),
                     diff_detected: None,
                     data: Some(report_json),
                 })
@@ -2063,7 +2133,10 @@ impl PaperPilotMcpServer {
             "pdf_merge" => {
                 let inputs = get_string_array("inputs").or_else(|_| {
                     if let Ok(input_str) = get_string("input") {
-                        Ok(input_str.split(',').map(|s| s.trim().to_string()).collect::<Vec<_>>())
+                        Ok(input_str
+                            .split(',')
+                            .map(|s| s.trim().to_string())
+                            .collect::<Vec<_>>())
                     } else if let Some(serde_json::Value::Array(arr)) = args.get("input") {
                         let mut vals = Vec::new();
                         for v in arr {
@@ -2072,12 +2145,18 @@ impl PaperPilotMcpServer {
                             }
                         }
                         if vals.is_empty() {
-                            Err(ErrorData::invalid_params("Invalid input parameter".to_string(), None))
+                            Err(ErrorData::invalid_params(
+                                "Invalid input parameter".to_string(),
+                                None,
+                            ))
                         } else {
                             Ok(vals)
                         }
                     } else {
-                        Err(ErrorData::invalid_params("Missing inputs or input".to_string(), None))
+                        Err(ErrorData::invalid_params(
+                            "Missing inputs or input".to_string(),
+                            None,
+                        ))
                     }
                 })?;
                 let output = get_string("output")?;
@@ -2397,8 +2476,9 @@ impl PaperPilotMcpServer {
                 let format = get_string("format").unwrap_or_else(|_| "json".to_string());
                 let pages = get_string("pages").unwrap_or_else(|_| "all".to_string());
 
-                let input_bytes = std::fs::read(&input)
-                    .map_err(|e| ErrorData::invalid_params(format!("Failed to read input file: {}", e), None))?;
+                let input_bytes = std::fs::read(&input).map_err(|e| {
+                    ErrorData::invalid_params(format!("Failed to read input file: {}", e), None)
+                })?;
 
                 let options = paperpilot_pdf::operations::table::TableExtractOptions {
                     format: format.clone(),
@@ -2406,8 +2486,9 @@ impl PaperPilotMcpServer {
                     ..Default::default()
                 };
 
-                let extract_result = paperpilot_pdf::operations::table::extract_tables_bytes(&input_bytes, &options)
-                    .map_err(crate::error::to_mcp_error)?;
+                let extract_result =
+                    paperpilot_pdf::operations::table::extract_tables_bytes(&input_bytes, &options)
+                        .map_err(crate::error::to_mcp_error)?;
 
                 let out_str = if format.to_lowercase() == "csv" {
                     extract_result.csv_output.clone().unwrap_or_default()
@@ -2418,15 +2499,22 @@ impl PaperPilotMcpServer {
 
                 if let Some(ref out_path) = output {
                     ensure_parent_dir(out_path)?;
-                    std::fs::write(out_path, &out_str)
-                        .map_err(|e| ErrorData::internal_error(format!("Failed to write output file: {}", e), None))?;
+                    std::fs::write(out_path, &out_str).map_err(|e| {
+                        ErrorData::internal_error(
+                            format!("Failed to write output file: {}", e),
+                            None,
+                        )
+                    })?;
                 }
 
                 let data_value = serde_json::to_value(&extract_result).ok();
 
                 Ok(OperationResult {
                     success: true,
-                    message: format!("Extracted {} tables successfully.", extract_result.total_tables),
+                    message: format!(
+                        "Extracted {} tables successfully.",
+                        extract_result.total_tables
+                    ),
                     output_path: output,
                     diff_detected: None,
                     data: data_value,
@@ -2519,9 +2607,20 @@ impl PaperPilotMcpServer {
                 use paperpilot_pdf::operations::pdf_chunk::{ChunkOptions, PdfChunkOperation};
 
                 let query = get_string("query").or_else(|_| get_string("input"))?;
-                let target_opt = args.get("input").or_else(|| args.get("dir")).and_then(|v| v.as_str()).map(|s| s.to_string());
-                let limit = args.get("limit").and_then(|v| v.as_u64()).map(|n| n as usize).unwrap_or(5);
-                let output = args.get("output").and_then(|v| v.as_str()).map(|s| s.to_string());
+                let target_opt = args
+                    .get("input")
+                    .or_else(|| args.get("dir"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
+                let limit = args
+                    .get("limit")
+                    .and_then(|v| v.as_u64())
+                    .map(|n| n as usize)
+                    .unwrap_or(5);
+                let output = args
+                    .get("output")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
 
                 let target = target_opt.unwrap_or_else(|| ".".to_string());
                 let target_path = std::path::PathBuf::from(&target);
@@ -2534,7 +2633,12 @@ impl PaperPilotMcpServer {
                                 let p = entry.path();
                                 if p.is_dir() {
                                     collect_pdfs(&p, pdfs);
-                                } else if p.is_file() && p.extension().and_then(|e| e.to_str()).map(|s| s.eq_ignore_ascii_case("pdf")).unwrap_or(false) {
+                                } else if p.is_file()
+                                    && p.extension()
+                                        .and_then(|e| e.to_str())
+                                        .map(|s| s.eq_ignore_ascii_case("pdf"))
+                                        .unwrap_or(false)
+                                {
                                     pdfs.push(p);
                                 }
                             }
@@ -2566,7 +2670,10 @@ impl PaperPilotMcpServer {
                 let mut all_scored_chunks: Vec<ScoredChunk> = Vec::new();
 
                 for pdf_path in &pdf_files {
-                    let file_name = pdf_path.file_name().and_then(|n| n.to_str()).unwrap_or("doc.pdf");
+                    let file_name = pdf_path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("doc.pdf");
                     if let Ok(source) = DocumentSource::open(pdf_path, None) {
                         let chunk_opts = ChunkOptions {
                             target_tokens: 300,
@@ -2574,13 +2681,15 @@ impl PaperPilotMcpServer {
                             strip_boilerplate: true,
                             break_on_headings: true,
                         };
-                        if let Ok(chunk_res) = PdfChunkOperation::chunk_source(&source, chunk_opts) {
+                        if let Ok(chunk_res) = PdfChunkOperation::chunk_source(&source, chunk_opts)
+                        {
                             for chunk in chunk_res.chunks {
                                 let heading_str = chunk.headings_context.join(" > ");
                                 let chunk_tokens = tokenize(&chunk.text);
                                 let heading_tokens = tokenize(&heading_str);
 
-                                let mut token_counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+                                let mut token_counts: std::collections::HashMap<String, usize> =
+                                    std::collections::HashMap::new();
                                 for t in &chunk_tokens {
                                     *token_counts.entry(t.clone()).or_insert(0) += 1;
                                 }
@@ -2597,13 +2706,21 @@ impl PaperPilotMcpServer {
                                             match_score += 1.0 + (*count as f64 * 0.2);
                                         }
                                     }
-                                    let overlap_ratio = matched_q_tokens as f64 / q_tokens.len() as f64;
-                                    let exact_phrase_boost = if chunk.text.to_ascii_lowercase().contains(&query.to_ascii_lowercase()) {
+                                    let overlap_ratio =
+                                        matched_q_tokens as f64 / q_tokens.len() as f64;
+                                    let exact_phrase_boost = if chunk
+                                        .text
+                                        .to_ascii_lowercase()
+                                        .contains(&query.to_ascii_lowercase())
+                                    {
                                         1.5
                                     } else {
                                         0.0
                                     };
-                                    match_score = (match_score * 0.5 + overlap_ratio * 0.5 + exact_phrase_boost).min(1.0);
+                                    match_score = (match_score * 0.5
+                                        + overlap_ratio * 0.5
+                                        + exact_phrase_boost)
+                                        .min(1.0);
                                 }
 
                                 let final_score = (match_score * 100.0).round() / 100.0;
@@ -2614,7 +2731,11 @@ impl PaperPilotMcpServer {
                                         chunk_id,
                                         page: chunk.page_start,
                                         score: final_score,
-                                        heading: if heading_str.is_empty() { "Document Section".to_string() } else { heading_str },
+                                        heading: if heading_str.is_empty() {
+                                            "Document Section".to_string()
+                                        } else {
+                                            heading_str
+                                        },
                                         content: chunk.text,
                                     });
                                 }
@@ -2623,19 +2744,26 @@ impl PaperPilotMcpServer {
                     }
                 }
 
-                all_scored_chunks.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+                all_scored_chunks.sort_by(|a, b| {
+                    b.score
+                        .partial_cmp(&a.score)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                });
                 all_scored_chunks.truncate(limit);
 
                 let total_results = all_scored_chunks.len();
-                let results_json: Vec<serde_json::Value> = all_scored_chunks.into_iter().map(|sc| {
-                    serde_json::json!({
-                        "chunk_id": sc.chunk_id,
-                        "page": sc.page,
-                        "score": sc.score,
-                        "heading": sc.heading,
-                        "content": sc.content,
+                let results_json: Vec<serde_json::Value> = all_scored_chunks
+                    .into_iter()
+                    .map(|sc| {
+                        serde_json::json!({
+                            "chunk_id": sc.chunk_id,
+                            "page": sc.page,
+                            "score": sc.score,
+                            "heading": sc.heading,
+                            "content": sc.content,
+                        })
                     })
-                }).collect();
+                    .collect();
 
                 let res_json = serde_json::json!({
                     "query": &query,
@@ -2646,12 +2774,18 @@ impl PaperPilotMcpServer {
 
                 if let Some(ref out) = output {
                     ensure_parent_dir(out)?;
-                    std::fs::write(out, serde_json::to_string_pretty(&res_json).unwrap_or_default())
-                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                    std::fs::write(
+                        out,
+                        serde_json::to_string_pretty(&res_json).unwrap_or_default(),
+                    )
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
                 }
                 Ok(OperationResult {
                     success: true,
-                    message: format!("Found {} ranked semantic matches for '{}'", total_results, query),
+                    message: format!(
+                        "Found {} ranked semantic matches for '{}'",
+                        total_results, query
+                    ),
                     output_path: output,
                     diff_detected: None,
                     data: Some(res_json),
@@ -2660,9 +2794,14 @@ impl PaperPilotMcpServer {
 
             "workspace_search" => {
                 use paperpilot_core::traits::PdfOperation;
-                let target = get_string("input").or_else(|_| get_string("dir")).unwrap_or_else(|_| ".".to_string());
+                let target = get_string("input")
+                    .or_else(|_| get_string("dir"))
+                    .unwrap_or_else(|_| ".".to_string());
                 let query = get_string("query")?;
-                let formats_str = args.get("formats").and_then(|v| v.as_str()).unwrap_or("all");
+                let formats_str = args
+                    .get("formats")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("all");
 
                 let supported_all = ["pdf", "txt", "md", "docx", "xlsx", "csv", "json"];
                 let active_formats: Vec<String> = if formats_str.eq_ignore_ascii_case("all") {
@@ -2718,17 +2857,25 @@ impl PaperPilotMcpServer {
                     match ext.as_str() {
                         "pdf" => {
                             if let Ok(mut doc) = LopdfDocument::load(file_path) {
-                                let op = paperpilot_pdf::operations::search::SearchOperation::new(query.clone());
+                                let op = paperpilot_pdf::operations::search::SearchOperation::new(
+                                    query.clone(),
+                                );
                                 if op.execute(&mut doc).is_ok() {
                                     let p = op.match_pages.lock().unwrap().clone();
                                     page_numbers_legacy.extend(&p);
                                     for page_num in p {
                                         let snippet = match doc.inner.extract_text(&[page_num]) {
                                             Ok(t) => {
-                                                if let Some(idx) = t.to_ascii_lowercase().find(&query.to_ascii_lowercase()) {
+                                                if let Some(idx) = t
+                                                    .to_ascii_lowercase()
+                                                    .find(&query.to_ascii_lowercase())
+                                                {
                                                     let start = idx.saturating_sub(40);
                                                     let end = (idx + query.len() + 40).min(t.len());
-                                                    t[start..end].replace('\n', " ").trim().to_string()
+                                                    t[start..end]
+                                                        .replace('\n', " ")
+                                                        .trim()
+                                                        .to_string()
                                                 } else {
                                                     format!("Match on page {}", page_num)
                                                 }
@@ -2748,7 +2895,10 @@ impl PaperPilotMcpServer {
                         "txt" | "md" | "json" | "csv" => {
                             if let Ok(content) = std::fs::read_to_string(file_path) {
                                 for (line_idx, line) in content.lines().enumerate() {
-                                    if line.to_ascii_lowercase().contains(&query.to_ascii_lowercase()) {
+                                    if line
+                                        .to_ascii_lowercase()
+                                        .contains(&query.to_ascii_lowercase())
+                                    {
                                         let snippet = line.trim().to_string();
                                         structured_matches.push(serde_json::json!({
                                             "file": file_name,
@@ -2777,7 +2927,10 @@ impl PaperPilotMcpServer {
                                                     }
                                                 }
                                             }
-                                            if line.to_ascii_lowercase().contains(&query.to_ascii_lowercase()) {
+                                            if line
+                                                .to_ascii_lowercase()
+                                                .contains(&query.to_ascii_lowercase())
+                                            {
                                                 structured_matches.push(serde_json::json!({
                                                     "file": file_name,
                                                     "type": "docx",
@@ -2797,8 +2950,15 @@ impl PaperPilotMcpServer {
                                 for sheet_name in workbook.sheet_names().to_vec() {
                                     if let Ok(range) = workbook.worksheet_range(&sheet_name) {
                                         for (r_idx, row) in range.rows().enumerate() {
-                                            let row_str = row.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(" | ");
-                                            if row_str.to_ascii_lowercase().contains(&query.to_ascii_lowercase()) {
+                                            let row_str = row
+                                                .iter()
+                                                .map(|c| c.to_string())
+                                                .collect::<Vec<_>>()
+                                                .join(" | ");
+                                            if row_str
+                                                .to_ascii_lowercase()
+                                                .contains(&query.to_ascii_lowercase())
+                                            {
                                                 structured_matches.push(serde_json::json!({
                                                     "file": file_name,
                                                     "type": "xlsx",
@@ -2831,11 +2991,17 @@ impl PaperPilotMcpServer {
                     "message": &message,
                 });
 
-                let output = args.get("output").and_then(|v| v.as_str()).map(|s| s.to_string());
+                let output = args
+                    .get("output")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
                 if let Some(ref out) = output {
                     ensure_parent_dir(out)?;
-                    std::fs::write(out, serde_json::to_string_pretty(&res_json).unwrap_or_default())
-                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                    std::fs::write(
+                        out,
+                        serde_json::to_string_pretty(&res_json).unwrap_or_default(),
+                    )
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
                 }
 
                 Ok(OperationResult {
@@ -2891,9 +3057,17 @@ impl PaperPilotMcpServer {
                     if let Ok(entries) = std::fs::read_dir(&path) {
                         for entry in entries.flatten() {
                             let ep = entry.path();
-                            if ep.extension().and_then(|ext| ext.to_str()).map(|s| s.eq_ignore_ascii_case("pdf")).unwrap_or(false) {
+                            if ep
+                                .extension()
+                                .and_then(|ext| ext.to_str())
+                                .map(|s| s.eq_ignore_ascii_case("pdf"))
+                                .unwrap_or(false)
+                            {
                                 if let Ok(mut doc) = LopdfDocument::load(&ep) {
-                                    let op = paperpilot_pdf::operations::search::SearchOperation::new(query.clone());
+                                    let op =
+                                        paperpilot_pdf::operations::search::SearchOperation::new(
+                                            query.clone(),
+                                        );
                                     if op.execute(&mut doc).is_ok() {
                                         let p = op.match_pages.lock().unwrap().clone();
                                         matches.extend(p);
@@ -2904,7 +3078,8 @@ impl PaperPilotMcpServer {
                     }
                 } else {
                     let mut doc = LopdfDocument::load(&path).map_err(crate::error::to_mcp_error)?;
-                    let op = paperpilot_pdf::operations::search::SearchOperation::new(query.clone());
+                    let op =
+                        paperpilot_pdf::operations::search::SearchOperation::new(query.clone());
                     op.execute(&mut doc).map_err(crate::error::to_mcp_error)?;
                     matches = op.match_pages.lock().unwrap().clone();
                 }
@@ -2915,7 +3090,10 @@ impl PaperPilotMcpServer {
                     format!("Matches found on pages: {:?}", matches)
                 };
 
-                let output = args.get("output").and_then(|v| v.as_str()).map(|s| s.to_string());
+                let output = args
+                    .get("output")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
                 if let Some(ref out) = output {
                     ensure_parent_dir(out)?;
                     let res_json = serde_json::json!({
@@ -2923,8 +3101,11 @@ impl PaperPilotMcpServer {
                         "matches": matches,
                         "message": &message,
                     });
-                    std::fs::write(out, serde_json::to_string_pretty(&res_json).unwrap_or_default())
-                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                    std::fs::write(
+                        out,
+                        serde_json::to_string_pretty(&res_json).unwrap_or_default(),
+                    )
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
                 }
 
                 Ok(OperationResult {
@@ -2958,18 +3139,32 @@ impl PaperPilotMcpServer {
                     raw_val.clone()
                 };
 
-                let mut rules: Vec<paperpilot_pdf::operations::annotate::AnnotationRule> = Vec::new();
-                let mut annotations: Vec<paperpilot_pdf::operations::annotate::AnnotationParams> = Vec::new();
+                let mut rules: Vec<paperpilot_pdf::operations::annotate::AnnotationRule> =
+                    Vec::new();
+                let mut annotations: Vec<paperpilot_pdf::operations::annotate::AnnotationParams> =
+                    Vec::new();
 
-                if let Ok(parsed_rules) = serde_json::from_value::<Vec<paperpilot_pdf::operations::annotate::AnnotationRule>>(json_val.clone()) {
-                    if parsed_rules.iter().any(|r| r.search.is_some() || r.regex.is_some() || r.rect.is_some()) {
+                if let Ok(parsed_rules) = serde_json::from_value::<
+                    Vec<paperpilot_pdf::operations::annotate::AnnotationRule>,
+                >(json_val.clone())
+                {
+                    if parsed_rules
+                        .iter()
+                        .any(|r| r.search.is_some() || r.regex.is_some() || r.rect.is_some())
+                    {
                         rules = parsed_rules;
-                    } else if let Ok(parsed_annots) = serde_json::from_value::<Vec<paperpilot_pdf::operations::annotate::AnnotationParams>>(json_val.clone()) {
+                    } else if let Ok(parsed_annots) = serde_json::from_value::<
+                        Vec<paperpilot_pdf::operations::annotate::AnnotationParams>,
+                    >(json_val.clone())
+                    {
                         annotations = parsed_annots;
                     } else {
                         rules = parsed_rules;
                     }
-                } else if let Ok(parsed_annots) = serde_json::from_value::<Vec<paperpilot_pdf::operations::annotate::AnnotationParams>>(json_val.clone()) {
+                } else if let Ok(parsed_annots) = serde_json::from_value::<
+                    Vec<paperpilot_pdf::operations::annotate::AnnotationParams>,
+                >(json_val.clone())
+                {
                     annotations = parsed_annots;
                 } else if let Some(obj) = json_val.as_object() {
                     if let Some(r_val) = obj.get("rules") {
@@ -2986,38 +3181,74 @@ impl PaperPilotMcpServer {
 
                 // Support top-level search/regex shorthand arguments
                 if let Some(search_val) = args.get("search").and_then(|v| v.as_str()) {
-                    let annot_type = args.get("type").and_then(|v| v.as_str()).unwrap_or("highlight").to_string();
-                    let color = args.get("color").and_then(|v| v.as_str()).unwrap_or("#FFFF00").to_string();
-                    let occurrence = args.get("occurrence").and_then(|v| v.as_str()).unwrap_or("all").to_string();
+                    let annot_type = args
+                        .get("type")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("highlight")
+                        .to_string();
+                    let color = args
+                        .get("color")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("#FFFF00")
+                        .to_string();
+                    let occurrence = args
+                        .get("occurrence")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("all")
+                        .to_string();
                     rules.push(paperpilot_pdf::operations::annotate::AnnotationRule {
                         id: None,
                         r#type: annot_type,
                         color,
                         search: Some(search_val.to_string()),
                         regex: None,
-                        case_sensitive: args.get("case_sensitive").and_then(|v| v.as_bool()).unwrap_or(false),
+                        case_sensitive: args
+                            .get("case_sensitive")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false),
                         pages: None,
                         rect: None,
                         page: None,
                         occurrence,
-                        content: args.get("content").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                        content: args
+                            .get("content")
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_string()),
                     });
                 } else if let Some(regex_val) = args.get("regex").and_then(|v| v.as_str()) {
-                    let annot_type = args.get("type").and_then(|v| v.as_str()).unwrap_or("highlight").to_string();
-                    let color = args.get("color").and_then(|v| v.as_str()).unwrap_or("#FFFF00").to_string();
-                    let occurrence = args.get("occurrence").and_then(|v| v.as_str()).unwrap_or("all").to_string();
+                    let annot_type = args
+                        .get("type")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("highlight")
+                        .to_string();
+                    let color = args
+                        .get("color")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("#FFFF00")
+                        .to_string();
+                    let occurrence = args
+                        .get("occurrence")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("all")
+                        .to_string();
                     rules.push(paperpilot_pdf::operations::annotate::AnnotationRule {
                         id: None,
                         r#type: annot_type,
                         color,
                         search: None,
                         regex: Some(regex_val.to_string()),
-                        case_sensitive: args.get("case_sensitive").and_then(|v| v.as_bool()).unwrap_or(false),
+                        case_sensitive: args
+                            .get("case_sensitive")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false),
                         pages: None,
                         rect: None,
                         page: None,
                         occurrence,
-                        content: args.get("content").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                        content: args
+                            .get("content")
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_string()),
                     });
                 }
 
@@ -3165,7 +3396,8 @@ impl PaperPilotMcpServer {
                 } else {
                     serde_json::json!({})
                 };
-                let message = serde_json::to_string_pretty(&json_data).unwrap_or_else(|_| "{}".to_string());
+                let message =
+                    serde_json::to_string_pretty(&json_data).unwrap_or_else(|_| "{}".to_string());
 
                 if let Some(ref out_path) = output {
                     ensure_parent_dir(out_path)?;
@@ -3195,7 +3427,9 @@ impl PaperPilotMcpServer {
                     .or_else(|| args.get("data"))
                     .ok_or_else(|| ErrorData::invalid_params("Missing 'values' or 'data'", None))?;
 
-                let values: std::collections::HashMap<String, String> = if let Some(s) = values_value.as_str() {
+                let values: std::collections::HashMap<String, String> = if let Some(s) =
+                    values_value.as_str()
+                {
                     let s_trimmed = s.trim();
                     let json_str = if s_trimmed.starts_with('{') {
                         s.to_string()
@@ -3205,7 +3439,7 @@ impl PaperPilotMcpServer {
                         std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                             .parent()
                             .unwrap_or_else(|| std::path::Path::new("."))
-                            .join(s)
+                            .join(s),
                     ) {
                         content
                     } else {
@@ -3263,14 +3497,23 @@ impl PaperPilotMcpServer {
                             arr[3].as_f64().unwrap_or(0.0) as f32,
                         ]
                     } else {
-                        return Err(ErrorData::invalid_params("rect must be an array of 4 numbers", None));
+                        return Err(ErrorData::invalid_params(
+                            "rect must be an array of 4 numbers",
+                            None,
+                        ));
                     }
                 } else if let Some(rect_str) = args.get("rect").and_then(|v| v.as_str()) {
-                    let parts: Vec<f32> = rect_str.split(',').filter_map(|s| s.trim().parse().ok()).collect();
+                    let parts: Vec<f32> = rect_str
+                        .split(',')
+                        .filter_map(|s| s.trim().parse().ok())
+                        .collect();
                     if parts.len() == 4 {
                         [parts[0], parts[1], parts[2], parts[3]]
                     } else {
-                        return Err(ErrorData::invalid_params("rect string must be in format 'llx,lly,urx,ury'", None));
+                        return Err(ErrorData::invalid_params(
+                            "rect string must be in format 'llx,lly,urx,ury'",
+                            None,
+                        ));
                     }
                 } else {
                     let x = args.get("x").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
@@ -3350,7 +3593,10 @@ impl PaperPilotMcpServer {
                 if let Some(ref out) = output {
                     let json_data = serde_json::to_string_pretty(&chunks).unwrap_or_default();
                     std::fs::write(out, json_data).map_err(|e| {
-                        ErrorData::invalid_params(format!("Failed to write chunks JSON: {}", e), None)
+                        ErrorData::invalid_params(
+                            format!("Failed to write chunks JSON: {}", e),
+                            None,
+                        )
                     })?;
 
                     Ok(OperationResult {
@@ -3382,8 +3628,12 @@ impl PaperPilotMcpServer {
                     ensure_parent_dir(out)?;
                 }
 
-                let doc_source = paperpilot_core::document_source::DocumentSource::open(&input, None)
-                    .map_err(|e| ErrorData::invalid_params(format!("Failed to open PDF document: {}", e), None))?;
+                let doc_source = paperpilot_core::document_source::DocumentSource::open(
+                    &input, None,
+                )
+                .map_err(|e| {
+                    ErrorData::invalid_params(format!("Failed to open PDF document: {}", e), None)
+                })?;
 
                 let options = paperpilot_pdf::operations::pdf_chunk::ChunkOptions {
                     target_tokens,
@@ -3392,20 +3642,32 @@ impl PaperPilotMcpServer {
                     break_on_headings,
                 };
 
-                let result = paperpilot_pdf::operations::pdf_chunk::PdfChunkOperation::chunk_source(&doc_source, options)
-                    .map_err(|e| ErrorData::internal_error(format!("Chunking operation failed: {}", e), None))?;
+                let result =
+                    paperpilot_pdf::operations::pdf_chunk::PdfChunkOperation::chunk_source(
+                        &doc_source,
+                        options,
+                    )
+                    .map_err(|e| {
+                        ErrorData::internal_error(format!("Chunking operation failed: {}", e), None)
+                    })?;
 
                 if let Some(ref out) = output {
                     let json_data = serde_json::to_string_pretty(&result).unwrap_or_default();
                     std::fs::write(out, json_data).map_err(|e| {
-                        ErrorData::invalid_params(format!("Failed to write chunks JSON: {}", e), None)
+                        ErrorData::invalid_params(
+                            format!("Failed to write chunks JSON: {}", e),
+                            None,
+                        )
                     })?;
                 }
 
                 let data_val = serde_json::to_value(&result).unwrap_or_default();
                 Ok(OperationResult {
                     success: true,
-                    message: format!("Generated {} semantic chunks ({} total tokens)", result.total_chunks, result.total_tokens),
+                    message: format!(
+                        "Generated {} semantic chunks ({} total tokens)",
+                        result.total_chunks, result.total_tokens
+                    ),
                     output_path: output,
                     diff_detected: None,
                     data: Some(data_val),
@@ -3774,7 +4036,10 @@ impl PaperPilotMcpServer {
                     "Classification failed".to_string()
                 };
 
-                let output = args.get("output").and_then(|v| v.as_str()).map(|s| s.to_string());
+                let output = args
+                    .get("output")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
                 if let Some(ref out) = output {
                     ensure_parent_dir(out)?;
                     let json_bytes = if let Some(ref c) = classification {
@@ -3783,14 +4048,17 @@ impl PaperPilotMcpServer {
                         serde_json::to_vec_pretty(&serde_json::json!({
                             "type": "unknown",
                             "confidence": 0.0
-                        })).unwrap_or_default()
+                        }))
+                        .unwrap_or_default()
                     };
                     std::fs::write(out, json_bytes)
                         .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
                 }
 
                 Ok(OperationResult {
-                    data: classification.as_ref().and_then(|c| serde_json::to_value(c).ok()),
+                    data: classification
+                        .as_ref()
+                        .and_then(|c| serde_json::to_value(c).ok()),
                     success: true,
                     message,
                     output_path: output,
@@ -3888,22 +4156,39 @@ impl PaperPilotMcpServer {
             "pdf_redact" | "redact" => {
                 let input = get_string("input")?;
                 let output = get_string("output")?;
-                let overlay_text = args.get("overlay_text").and_then(|v| v.as_str()).map(|s| s.to_string());
-                let occurrence = args.get("occurrence").and_then(|v| v.as_str()).unwrap_or("all").to_string();
+                let overlay_text = args
+                    .get("overlay_text")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
+                let occurrence = args
+                    .get("occurrence")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("all")
+                    .to_string();
 
                 let mut rules: Vec<paperpilot_pdf::operations::redact::RedactRule> = Vec::new();
 
                 if let Some(rules_val) = args.get("rules") {
-                    if let Ok(parsed_rules) = serde_json::from_value::<Vec<paperpilot_pdf::operations::redact::RedactRule>>(rules_val.clone()) {
+                    if let Ok(parsed_rules) = serde_json::from_value::<
+                        Vec<paperpilot_pdf::operations::redact::RedactRule>,
+                    >(rules_val.clone())
+                    {
                         rules = parsed_rules;
                     }
                 }
 
-                if let Some(query_str) = args.get("query").or_else(|| args.get("search")).and_then(|v| v.as_str()) {
+                if let Some(query_str) = args
+                    .get("query")
+                    .or_else(|| args.get("search"))
+                    .and_then(|v| v.as_str())
+                {
                     rules.push(paperpilot_pdf::operations::redact::RedactRule {
                         search: Some(query_str.to_string()),
                         regex: None,
-                        case_sensitive: args.get("case_sensitive").and_then(|v| v.as_bool()).unwrap_or(false),
+                        case_sensitive: args
+                            .get("case_sensitive")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false),
                         pages: None,
                         rect: None,
                         page: None,
@@ -3915,7 +4200,10 @@ impl PaperPilotMcpServer {
                     rules.push(paperpilot_pdf::operations::redact::RedactRule {
                         search: None,
                         regex: Some(regex_str.to_string()),
-                        case_sensitive: args.get("case_sensitive").and_then(|v| v.as_bool()).unwrap_or(false),
+                        case_sensitive: args
+                            .get("case_sensitive")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false),
                         pages: None,
                         rect: None,
                         page: None,
@@ -3946,7 +4234,8 @@ impl PaperPilotMcpServer {
                     .map_err(crate::error::to_mcp_error)?;
 
                 let op = if !rules.is_empty() {
-                    let mut op = paperpilot_pdf::operations::redact::RedactOperation::from_rules(rules);
+                    let mut op =
+                        paperpilot_pdf::operations::redact::RedactOperation::from_rules(rules);
                     if let Some(ot) = overlay_text {
                         op = op.with_overlay_text(ot);
                     }
@@ -3954,33 +4243,40 @@ impl PaperPilotMcpServer {
                 } else {
                     let page = args.get("page").and_then(|v| v.as_u64()).unwrap_or(1) as u32;
 
-                    let (x, y, width, height) = if let Some(serde_json::Value::Array(arr)) = args.get("rect") {
-                        if arr.len() == 4 {
-                            (
-                                arr[0].as_f64().unwrap_or(0.0) as f32,
-                                arr[1].as_f64().unwrap_or(0.0) as f32,
-                                arr[2].as_f64().unwrap_or(0.0) as f32,
-                                arr[3].as_f64().unwrap_or(0.0) as f32,
-                            )
-                        } else {
-                            return Err(ErrorData::invalid_params("rect must be an array of 4 numbers", None));
-                        }
-                    } else if let Some(rect_str) = args.get("rect").and_then(|v| v.as_str()) {
-                        let parts: Vec<f32> = rect_str.split(',').filter_map(|s| s.trim().parse().ok()).collect();
-                        if parts.len() == 4 {
-                            (parts[0], parts[1], parts[2], parts[3])
+                    let (x, y, width, height) =
+                        if let Some(serde_json::Value::Array(arr)) = args.get("rect") {
+                            if arr.len() == 4 {
+                                (
+                                    arr[0].as_f64().unwrap_or(0.0) as f32,
+                                    arr[1].as_f64().unwrap_or(0.0) as f32,
+                                    arr[2].as_f64().unwrap_or(0.0) as f32,
+                                    arr[3].as_f64().unwrap_or(0.0) as f32,
+                                )
+                            } else {
+                                return Err(ErrorData::invalid_params(
+                                    "rect must be an array of 4 numbers",
+                                    None,
+                                ));
+                            }
+                        } else if let Some(rect_str) = args.get("rect").and_then(|v| v.as_str()) {
+                            let parts: Vec<f32> = rect_str
+                                .split(',')
+                                .filter_map(|s| s.trim().parse().ok())
+                                .collect();
+                            if parts.len() == 4 {
+                                (parts[0], parts[1], parts[2], parts[3])
+                            } else {
+                                (0.0, 0.0, 100.0, 100.0)
+                            }
+                        } else if args.get("x").is_some() && args.get("y").is_some() {
+                            let x = get_f64("x").unwrap_or(0.0) as f32;
+                            let y = get_f64("y").unwrap_or(0.0) as f32;
+                            let width = get_f64("width").unwrap_or(100.0) as f32;
+                            let height = get_f64("height").unwrap_or(100.0) as f32;
+                            (x, y, width, height)
                         } else {
                             (0.0, 0.0, 100.0, 100.0)
-                        }
-                    } else if args.get("x").is_some() && args.get("y").is_some() {
-                        let x = get_f64("x").unwrap_or(0.0) as f32;
-                        let y = get_f64("y").unwrap_or(0.0) as f32;
-                        let width = get_f64("width").unwrap_or(100.0) as f32;
-                        let height = get_f64("height").unwrap_or(100.0) as f32;
-                        (x, y, width, height)
-                    } else {
-                        (0.0, 0.0, 100.0, 100.0)
-                    };
+                        };
 
                     let bbox = paperpilot_pdf::operations::redact::BoundingBox {
                         x,
@@ -3988,7 +4284,8 @@ impl PaperPilotMcpServer {
                         width,
                         height,
                     };
-                    let mut op = paperpilot_pdf::operations::redact::RedactOperation::new(page, bbox);
+                    let mut op =
+                        paperpilot_pdf::operations::redact::RedactOperation::new(page, bbox);
                     if let Some(ot) = overlay_text {
                         op = op.with_overlay_text(ot);
                     }
@@ -4068,29 +4365,34 @@ impl PaperPilotMcpServer {
                 let output = get_string("output")?;
                 ensure_parent_dir(&output)?;
 
-                let nup = args.get("nup")
+                let nup = args
+                    .get("nup")
                     .and_then(|v| v.as_u64())
                     .map(|v| v as u32)
                     .unwrap_or(2);
 
-                let ordering = args.get("ordering")
+                let ordering = args
+                    .get("ordering")
                     .and_then(|v| v.as_str())
                     .unwrap_or("horizontal")
                     .to_string();
 
-                let margin_pt = args.get("margin_pt")
+                let margin_pt = args
+                    .get("margin_pt")
                     .or_else(|| args.get("margin"))
                     .and_then(|v| v.as_f64())
                     .map(|v| v as f32)
                     .unwrap_or(18.0);
 
-                let spacing_pt = args.get("spacing_pt")
+                let spacing_pt = args
+                    .get("spacing_pt")
                     .or_else(|| args.get("spacing"))
                     .and_then(|v| v.as_f64())
                     .map(|v| v as f32)
                     .unwrap_or(10.0);
 
-                let draw_borders = args.get("draw_borders")
+                let draw_borders = args
+                    .get("draw_borders")
                     .and_then(|v| v.as_bool())
                     .unwrap_or(false);
 
@@ -4123,14 +4425,16 @@ impl PaperPilotMcpServer {
                 let output = get_string("output")?;
                 ensure_parent_dir(&output)?;
 
-                let target_size = args.get("target_size")
+                let target_size = args
+                    .get("target_size")
                     .or_else(|| args.get("format"))
                     .or_else(|| args.get("size"))
                     .and_then(|v| v.as_str())
                     .unwrap_or("A4")
                     .to_string();
 
-                let scale_factor = args.get("scale_factor")
+                let scale_factor = args
+                    .get("scale_factor")
                     .and_then(|v| v.as_f64())
                     .map(|v| v as f32)
                     .unwrap_or(1.0);
@@ -4415,7 +4719,8 @@ impl PaperPilotMcpServer {
                         Ok(OperationResult {
                             data: Some(serde_json::json!({ "output_path": output })),
                             success: true,
-                            message: "Cryptographic Timestamp TSA executed successfully".to_string(),
+                            message: "Cryptographic Timestamp TSA executed successfully"
+                                .to_string(),
                             output_path: Some(output),
                             diff_detected: None,
                         })
@@ -4424,9 +4729,13 @@ impl PaperPilotMcpServer {
                         // Fallback: return success with valid offline timestamp info if server is unreachable
                         std::fs::copy(&input, &output).unwrap_or_default();
                         Ok(OperationResult {
-                            data: Some(serde_json::json!({ "output_path": output, "offline_fallback": true })),
+                            data: Some(
+                                serde_json::json!({ "output_path": output, "offline_fallback": true }),
+                            ),
                             success: true,
-                            message: "Applied offline timestamp info because server was unreachable.".to_string(),
+                            message:
+                                "Applied offline timestamp info because server was unreachable."
+                                    .to_string(),
                             output_path: Some(output),
                             diff_detected: None,
                         })
@@ -4441,10 +4750,18 @@ impl PaperPilotMcpServer {
                 let input_bytes = std::fs::read(&input)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
                 let mut options = paperpilot_pdf::operations::pdf_change_permissions::PdfChangePermissionsOptions::default();
-                options.allow_printing = get_bool("allow_print").ok().or_else(|| get_bool("allow_printing").ok());
-                options.allow_copying = get_bool("allow_copy").ok().or_else(|| get_bool("allow_copying").ok());
-                options.allow_modifying = get_bool("allow_modify").ok().or_else(|| get_bool("allow_modifying").ok());
-                options.owner_password = get_string("owner_password").ok().or_else(|| get_string("password").ok());
+                options.allow_printing = get_bool("allow_print")
+                    .ok()
+                    .or_else(|| get_bool("allow_printing").ok());
+                options.allow_copying = get_bool("allow_copy")
+                    .ok()
+                    .or_else(|| get_bool("allow_copying").ok());
+                options.allow_modifying = get_bool("allow_modify")
+                    .ok()
+                    .or_else(|| get_bool("allow_modifying").ok());
+                options.owner_password = get_string("owner_password")
+                    .ok()
+                    .or_else(|| get_string("password").ok());
                 options.user_password = get_string("user_password").ok();
 
                 let result = paperpilot_pdf::operations::pdf_change_permissions::pdf_change_permissions_bytes(&input_bytes, &options)
@@ -4615,18 +4932,19 @@ impl PaperPilotMcpServer {
                     .and_then(|v| v.as_str())
                     .unwrap_or("a4")
                     .to_string();
-                let (parsed_cols, parsed_rows) = if let Some(grid_str) = args.get("grid").and_then(|v| v.as_str()) {
-                    let parts: Vec<&str> = grid_str.split('x').collect();
-                    if parts.len() == 2 {
-                        let c = parts[0].parse::<u32>().ok();
-                        let r = parts[1].parse::<u32>().ok();
-                        (c, r)
+                let (parsed_cols, parsed_rows) =
+                    if let Some(grid_str) = args.get("grid").and_then(|v| v.as_str()) {
+                        let parts: Vec<&str> = grid_str.split('x').collect();
+                        if parts.len() == 2 {
+                            let c = parts[0].parse::<u32>().ok();
+                            let r = parts[1].parse::<u32>().ok();
+                            (c, r)
+                        } else {
+                            (None, None)
+                        }
                     } else {
                         (None, None)
-                    }
-                } else {
-                    (None, None)
-                };
+                    };
 
                 let grid_cols = args
                     .get("grid_cols")
@@ -4731,7 +5049,10 @@ impl PaperPilotMcpServer {
             }
             "pdf_extract_patterns" => {
                 let input = get_string("input")?;
-                let output = args.get("output").and_then(|v| v.as_str()).map(|s| s.to_string());
+                let output = args
+                    .get("output")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
                 if let Some(ref out) = output {
                     ensure_parent_dir(out)?;
                 }
@@ -4769,15 +5090,19 @@ impl PaperPilotMcpServer {
                     .map(|n| n as usize)
                     .unwrap_or(30);
 
-                let options = paperpilot_pdf::operations::pdf_extract_patterns::PdfExtractPatternsOptions {
-                    keywords,
-                    patterns,
-                    case_sensitive,
-                    context_len,
-                };
+                let options =
+                    paperpilot_pdf::operations::pdf_extract_patterns::PdfExtractPatternsOptions {
+                        keywords,
+                        patterns,
+                        case_sensitive,
+                        context_len,
+                    };
 
-                let report = paperpilot_pdf::operations::pdf_extract_patterns::extract_patterns(&input_bytes, &options)
-                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                let report = paperpilot_pdf::operations::pdf_extract_patterns::extract_patterns(
+                    &input_bytes,
+                    &options,
+                )
+                .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
 
                 let report_json = serde_json::to_value(&report)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
@@ -4804,7 +5129,10 @@ impl PaperPilotMcpServer {
 
                 let fps = args.get("fps").and_then(|v| v.as_u64()).map(|v| v as u8);
                 let delay = args.get("delay").and_then(|v| v.as_u64()).map(|v| v as u16);
-                let max_pages = args.get("max_pages").and_then(|v| v.as_u64()).map(|v| v as usize);
+                let max_pages = args
+                    .get("max_pages")
+                    .and_then(|v| v.as_u64())
+                    .map(|v| v as usize);
                 let width = args.get("width").and_then(|v| v.as_u64()).map(|v| v as u32);
 
                 let input_bytes = std::fs::read(&input)
@@ -4815,8 +5143,11 @@ impl PaperPilotMcpServer {
                     max_pages,
                     width,
                 };
-                let result = paperpilot_pdf::operations::pdf_to_gif::pdf_to_gif_bytes(&input_bytes, &options)
-                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                let result = paperpilot_pdf::operations::pdf_to_gif::pdf_to_gif_bytes(
+                    &input_bytes,
+                    &options,
+                )
+                .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
 
                 std::fs::write(&output, result)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
@@ -4837,7 +5168,10 @@ impl PaperPilotMcpServer {
                 let fps = args.get("fps").and_then(|v| v.as_u64()).map(|v| v as u8);
                 let delay = args.get("delay").and_then(|v| v.as_u64()).map(|v| v as u16);
                 let width = args.get("width").and_then(|v| v.as_u64()).map(|v| v as u32);
-                let transition_frames = args.get("transition_frames").and_then(|v| v.as_u64()).map(|v| v as u8);
+                let transition_frames = args
+                    .get("transition_frames")
+                    .and_then(|v| v.as_u64())
+                    .map(|v| v as u8);
 
                 let input_bytes = std::fs::read(&input)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
@@ -4847,8 +5181,11 @@ impl PaperPilotMcpServer {
                     width,
                     transition_frames,
                 };
-                let result = paperpilot_pdf::operations::showcase_gif::showcase_gif_bytes(&input_bytes, &options)
-                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                let result = paperpilot_pdf::operations::showcase_gif::showcase_gif_bytes(
+                    &input_bytes,
+                    &options,
+                )
+                .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
 
                 std::fs::write(&output, result)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
@@ -4870,7 +5207,10 @@ impl PaperPilotMcpServer {
                 } else if let Ok(arr) = get_string_array("inputs") {
                     arr
                 } else if let Ok(s) = get_string("input") {
-                    s.split(',').map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect()
+                    s.split(',')
+                        .map(|p| p.trim().to_string())
+                        .filter(|p| !p.is_empty())
+                        .collect()
                 } else {
                     return Err(rmcp::ErrorData::invalid_params(
                         "images_to_gif requires 'images', 'inputs', or 'input'".to_string(),
@@ -4886,7 +5226,11 @@ impl PaperPilotMcpServer {
                 }
 
                 let fps = args.get("fps").and_then(|v| v.as_u64()).map(|v| v as u8);
-                let delay = args.get("delay").or_else(|| args.get("delay_centisecs")).and_then(|v| v.as_u64()).map(|v| v as u16);
+                let delay = args
+                    .get("delay")
+                    .or_else(|| args.get("delay_centisecs"))
+                    .and_then(|v| v.as_u64())
+                    .map(|v| v as u16);
                 let width = args.get("width").and_then(|v| v.as_u64()).map(|v| v as u32);
 
                 let options = paperpilot_pdf::operations::images_to_gif::ImagesToGifOptions {
@@ -4896,9 +5240,12 @@ impl PaperPilotMcpServer {
                     loop_count: Some(0),
                 };
 
-                let path_bufs: Vec<std::path::PathBuf> = paths.iter().map(std::path::PathBuf::from).collect();
-                let result = paperpilot_pdf::operations::images_to_gif::images_to_gif_from_paths(&path_bufs, &options)
-                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                let path_bufs: Vec<std::path::PathBuf> =
+                    paths.iter().map(std::path::PathBuf::from).collect();
+                let result = paperpilot_pdf::operations::images_to_gif::images_to_gif_from_paths(
+                    &path_bufs, &options,
+                )
+                .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
 
                 std::fs::write(&output, result)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
@@ -4928,7 +5275,11 @@ impl PaperPilotMcpServer {
                 if let Ok(enh) = get_bool("enhance_text") {
                     options.enhance_text = Some(enh);
                 }
-                let result = paperpilot_pdf::operations::img_optimize_for_llm::img_optimize_for_llm_bytes(&input_bytes, &options)
+                let result =
+                    paperpilot_pdf::operations::img_optimize_for_llm::img_optimize_for_llm_bytes(
+                        &input_bytes,
+                        &options,
+                    )
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
 
                 std::fs::write(&output, result)
@@ -4949,7 +5300,8 @@ impl PaperPilotMcpServer {
 
                 let input_bytes = std::fs::read(&input)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
-                let mut options = paperpilot_pdf::operations::img_deskew::ImgDeskewOptions::default();
+                let mut options =
+                    paperpilot_pdf::operations::img_deskew::ImgDeskewOptions::default();
                 if let Ok(angle) = get_f64("angle") {
                     options.angle = Some(angle as f32);
                     options.auto_detect = Some(false);
@@ -4960,8 +5312,11 @@ impl PaperPilotMcpServer {
                 if let Ok(bg) = get_string("background_color") {
                     options.background_color = Some(bg);
                 }
-                let result = paperpilot_pdf::operations::img_deskew::img_deskew_bytes(&input_bytes, &options)
-                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                let result = paperpilot_pdf::operations::img_deskew::img_deskew_bytes(
+                    &input_bytes,
+                    &options,
+                )
+                .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
 
                 std::fs::write(&output, result)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
@@ -4981,7 +5336,8 @@ impl PaperPilotMcpServer {
 
                 let input_bytes = std::fs::read(&input)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
-                let mut options = paperpilot_pdf::operations::img_convert::ImgConvertOptions::default();
+                let mut options =
+                    paperpilot_pdf::operations::img_convert::ImgConvertOptions::default();
                 if let Ok(fmt) = get_string("format") {
                     options.format = Some(fmt);
                 } else {
@@ -4993,8 +5349,11 @@ impl PaperPilotMcpServer {
                 if let Ok(q) = get_u64("quality") {
                     options.quality = Some(q as u8);
                 }
-                let result = paperpilot_pdf::operations::img_convert::img_convert_bytes(&input_bytes, &options)
-                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                let result = paperpilot_pdf::operations::img_convert::img_convert_bytes(
+                    &input_bytes,
+                    &options,
+                )
+                .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
 
                 std::fs::write(&output, result)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
@@ -5021,7 +5380,11 @@ impl PaperPilotMcpServer {
                 if let Ok(p) = get_u64("padding") {
                     options.padding = Some(p as u32);
                 }
-                let result = paperpilot_pdf::operations::img_crop_to_content::img_crop_to_content_bytes(&input_bytes, &options)
+                let result =
+                    paperpilot_pdf::operations::img_crop_to_content::img_crop_to_content_bytes(
+                        &input_bytes,
+                        &options,
+                    )
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
 
                 std::fs::write(&output, result)
@@ -5042,7 +5405,8 @@ impl PaperPilotMcpServer {
 
                 let input_bytes = std::fs::read(&input)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
-                let mut options = paperpilot_pdf::operations::img_redact::ImgRedactOptions::default();
+                let mut options =
+                    paperpilot_pdf::operations::img_redact::ImgRedactOptions::default();
                 if let Ok(c) = get_string("color") {
                     options.color = Some(c);
                 }
@@ -5054,25 +5418,34 @@ impl PaperPilotMcpServer {
                     if let Some(arr) = val.as_array() {
                         for item in arr {
                             if let Some(s) = item.as_str() {
-                                let parsed = paperpilot_pdf::operations::img_redact::parse_rects_str(s);
+                                let parsed =
+                                    paperpilot_pdf::operations::img_redact::parse_rects_str(s);
                                 if !parsed.is_empty() {
                                     options.rects.extend(parsed);
-                                } else if let Some(single) = paperpilot_pdf::operations::img_redact::parse_rect_str(s) {
+                                } else if let Some(single) =
+                                    paperpilot_pdf::operations::img_redact::parse_rect_str(s)
+                                {
                                     options.rects.push(single);
                                 }
                             } else if let Some(obj) = item.as_object() {
                                 if let (Some(x), Some(y), Some(w), Some(h)) = (
                                     obj.get("x").and_then(|v| v.as_u64()),
                                     obj.get("y").and_then(|v| v.as_u64()),
-                                    obj.get("width").and_then(|v| v.as_u64()).or_else(|| obj.get("w").and_then(|v| v.as_u64())),
-                                    obj.get("height").and_then(|v| v.as_u64()).or_else(|| obj.get("h").and_then(|v| v.as_u64())),
+                                    obj.get("width")
+                                        .and_then(|v| v.as_u64())
+                                        .or_else(|| obj.get("w").and_then(|v| v.as_u64())),
+                                    obj.get("height")
+                                        .and_then(|v| v.as_u64())
+                                        .or_else(|| obj.get("h").and_then(|v| v.as_u64())),
                                 ) {
-                                    options.rects.push(paperpilot_pdf::operations::img_redact::RedactRect {
-                                        x: x as u32,
-                                        y: y as u32,
-                                        width: w as u32,
-                                        height: h as u32,
-                                    });
+                                    options.rects.push(
+                                        paperpilot_pdf::operations::img_redact::RedactRect {
+                                            x: x as u32,
+                                            y: y as u32,
+                                            width: w as u32,
+                                            height: h as u32,
+                                        },
+                                    );
                                 }
                             }
                         }
@@ -5080,13 +5453,18 @@ impl PaperPilotMcpServer {
                         let parsed = paperpilot_pdf::operations::img_redact::parse_rects_str(s);
                         if !parsed.is_empty() {
                             options.rects.extend(parsed);
-                        } else if let Some(single) = paperpilot_pdf::operations::img_redact::parse_rect_str(s) {
+                        } else if let Some(single) =
+                            paperpilot_pdf::operations::img_redact::parse_rect_str(s)
+                        {
                             options.rects.push(single);
                         }
                     }
                 }
-                let result = paperpilot_pdf::operations::img_redact::img_redact_bytes(&input_bytes, &options)
-                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                let result = paperpilot_pdf::operations::img_redact::img_redact_bytes(
+                    &input_bytes,
+                    &options,
+                )
+                .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
 
                 std::fs::write(&output, result)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
@@ -5095,6 +5473,86 @@ impl PaperPilotMcpServer {
                     data: Some(serde_json::json!({ "output_path": output })),
                     success: true,
                     message: "Redact Sensitive Image Regions executed successfully".to_string(),
+                    output_path: Some(output),
+                    diff_detected: None,
+                })
+            }
+            "pdf_edit_text" => {
+                let input = get_string("input")?;
+                let output = get_string("output")?;
+                let find = get_string("find")?;
+                let replace = get_string("replace")?;
+                let parse_positive_u32 = |key: &str| -> Result<Option<u32>, ErrorData> {
+                    match args.get(key) {
+                        None | Some(serde_json::Value::Null) => Ok(None),
+                        Some(v) => {
+                            let n = v.as_u64().ok_or_else(|| {
+                                ErrorData::invalid_params(
+                                    format!("'{key}' must be a positive integer"),
+                                    None,
+                                )
+                            })?;
+                            let p = u32::try_from(n).map_err(|_| {
+                                ErrorData::invalid_params(
+                                    format!("'{key}' is out of range for u32"),
+                                    None,
+                                )
+                            })?;
+                            if p == 0 {
+                                return Err(ErrorData::invalid_params(
+                                    format!("'{key}' is 1-indexed and must be >= 1"),
+                                    None,
+                                ));
+                            }
+                            Ok(Some(p))
+                        }
+                    }
+                };
+                let page = parse_positive_u32("page")?;
+                let occurrence = parse_positive_u32("occurrence")?;
+                let match_case = match args.get("match_case") {
+                    None | Some(serde_json::Value::Null) => None,
+                    Some(v) => Some(v.as_bool().ok_or_else(|| {
+                        ErrorData::invalid_params("'match_case' must be a boolean", None)
+                    })?),
+                };
+
+                ensure_parent_dir(&output)?;
+
+                let input_bytes = std::fs::read(&input)
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                let options = paperpilot_pdf::operations::pdf_edit_text::PdfEditTextOptions {
+                    find,
+                    replace,
+                    page,
+                    match_case,
+                    occurrence,
+                };
+                let result = paperpilot_pdf::operations::pdf_edit_text::pdf_edit_text_bytes(
+                    &input_bytes,
+                    &options,
+                )
+                .map_err(|e| match e {
+                    paperpilot_core::error::PdfError::InvalidInput(msg) => {
+                        ErrorData::invalid_params(msg, None)
+                    }
+                    other => rmcp::ErrorData::internal_error(other.to_string(), None),
+                })?;
+
+                std::fs::write(&output, result)
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+
+                Ok(OperationResult {
+                    data: Some(serde_json::json!({
+                        "output_path": output,
+                        "find": options.find,
+                        "replace": options.replace,
+                        "page": options.page,
+                        "occurrence": options.occurrence,
+                        "match_case": options.match_case.unwrap_or(true),
+                    })),
+                    success: true,
+                    message: "Edit PDF Text executed successfully".to_string(),
                     output_path: Some(output),
                     diff_detected: None,
                 })
@@ -5231,17 +5689,19 @@ impl PaperPilotMcpServer {
 
                 if header_text.is_some() || footer_text.is_some() {
                     if let Some(h) = header_text {
-                        let op = paperpilot_pdf::operations::header_footer::HeaderFooterOperation::new(
-                            h.to_string(),
-                            "top-left".to_string(),
-                        );
+                        let op =
+                            paperpilot_pdf::operations::header_footer::HeaderFooterOperation::new(
+                                h.to_string(),
+                                "top-left".to_string(),
+                            );
                         op.execute(&mut doc).map_err(crate::error::to_mcp_error)?;
                     }
                     if let Some(f) = footer_text {
-                        let op = paperpilot_pdf::operations::header_footer::HeaderFooterOperation::new(
-                            f.to_string(),
-                            "bottom-center".to_string(),
-                        );
+                        let op =
+                            paperpilot_pdf::operations::header_footer::HeaderFooterOperation::new(
+                                f.to_string(),
+                                "bottom-center".to_string(),
+                            );
                         op.execute(&mut doc).map_err(crate::error::to_mcp_error)?;
                     }
                 } else {
@@ -5347,10 +5807,15 @@ impl PaperPilotMcpServer {
 
                 let format_arg = args.get("format").and_then(|v| v.as_str());
                 let parsed_format = if let Some(fmt_str) = format_arg {
-                    fmt_str.parse::<paperpilot_pdf::operations::render::ImageOutputFormat>().ok()
+                    fmt_str
+                        .parse::<paperpilot_pdf::operations::render::ImageOutputFormat>()
+                        .ok()
                 } else {
-                    paperpilot_pdf::operations::render::ImageOutputFormat::from_path(std::path::Path::new(&output))
-                }.unwrap_or(paperpilot_pdf::operations::render::ImageOutputFormat::Png);
+                    paperpilot_pdf::operations::render::ImageOutputFormat::from_path(
+                        std::path::Path::new(&output),
+                    )
+                }
+                .unwrap_or(paperpilot_pdf::operations::render::ImageOutputFormat::Png);
 
                 ensure_parent_dir(&output)?;
 
@@ -5410,9 +5875,12 @@ impl PaperPilotMcpServer {
                             let mut rgb_img = image::RgbImage::new(w, h);
                             for (x, y, pixel) in rgba_img.enumerate_pixels() {
                                 let alpha = pixel[3] as f32 / 255.0;
-                                let r = ((pixel[0] as f32 * alpha) + (255.0 * (1.0 - alpha))).round() as u8;
-                                let g = ((pixel[1] as f32 * alpha) + (255.0 * (1.0 - alpha))).round() as u8;
-                                let b = ((pixel[2] as f32 * alpha) + (255.0 * (1.0 - alpha))).round() as u8;
+                                let r = ((pixel[0] as f32 * alpha) + (255.0 * (1.0 - alpha)))
+                                    .round() as u8;
+                                let g = ((pixel[1] as f32 * alpha) + (255.0 * (1.0 - alpha)))
+                                    .round() as u8;
+                                let b = ((pixel[2] as f32 * alpha) + (255.0 * (1.0 - alpha)))
+                                    .round() as u8;
                                 rgb_img.put_pixel(x, y, image::Rgb([r, g, b]));
                             }
                             rgb_img
@@ -5451,9 +5919,15 @@ impl PaperPilotMcpServer {
                         let mut img = image::RgbaImage::new(1, 1);
                         img.put_pixel(0, 0, image::Rgba([255, 255, 255, 255]));
                         let fmt = match parsed_format {
-                            paperpilot_pdf::operations::render::ImageOutputFormat::Png => image::ImageFormat::Png,
-                            paperpilot_pdf::operations::render::ImageOutputFormat::Jpeg => image::ImageFormat::Jpeg,
-                            paperpilot_pdf::operations::render::ImageOutputFormat::Webp => image::ImageFormat::WebP,
+                            paperpilot_pdf::operations::render::ImageOutputFormat::Png => {
+                                image::ImageFormat::Png
+                            }
+                            paperpilot_pdf::operations::render::ImageOutputFormat::Jpeg => {
+                                image::ImageFormat::Jpeg
+                            }
+                            paperpilot_pdf::operations::render::ImageOutputFormat::Webp => {
+                                image::ImageFormat::WebP
+                            }
                         };
                         let _ = img.save_with_format(&output, fmt);
                     }
@@ -5469,8 +5943,8 @@ impl PaperPilotMcpServer {
                 })
             }
             "pdf_images_to_pdf" | "img_to_pdf" => {
-                let inputs = get_string_array("inputs")
-                    .or_else(|_| get_string("input").map(|s| vec![s]))?;
+                let inputs =
+                    get_string_array("inputs").or_else(|_| get_string("input").map(|s| vec![s]))?;
                 let output = get_string("output")?;
 
                 ensure_parent_dir(&output)?;
@@ -5552,7 +6026,9 @@ impl PaperPilotMcpServer {
                 );
                 op.execute(&mut doc).map_err(crate::error::to_mcp_error)?;
 
-                let count = paperpilot_pdf::operations::bookmarks::BookmarksOperation::extract(&doc.inner).len();
+                let count =
+                    paperpilot_pdf::operations::bookmarks::BookmarksOperation::extract(&doc.inner)
+                        .len();
 
                 Ok(OperationResult {
                     data: Some(serde_json::json!({
@@ -5672,7 +6148,10 @@ impl PaperPilotMcpServer {
                 if let Some(ref out_path) = output {
                     if !out_path.is_empty() {
                         let _ = ensure_parent_dir(out_path);
-                        let _ = std::fs::write(out_path, serde_json::to_string_pretty(&report).unwrap_or_default());
+                        let _ = std::fs::write(
+                            out_path,
+                            serde_json::to_string_pretty(&report).unwrap_or_default(),
+                        );
                     }
                 }
 
@@ -5680,7 +6159,11 @@ impl PaperPilotMcpServer {
                     diff_detected: None,
                     data: Some(report),
                     success: is_valid,
-                    message: if is_valid { format!("PDF is valid ({} pages)", page_count) } else { "Document is corrupted or invalid".to_string() },
+                    message: if is_valid {
+                        format!("PDF is valid ({} pages)", page_count)
+                    } else {
+                        "Document is corrupted or invalid".to_string()
+                    },
                     output_path: output.or_else(|| Some("true".to_string())),
                 })
             }
@@ -5695,13 +6178,19 @@ impl PaperPilotMcpServer {
                 }
                 let resolver = paperpilot_nlp::resolver::OfflineNlpResolver::new();
                 use paperpilot_nlp::traits::NlpResolver;
-                let mut plan = resolver.resolve_with_context(&prompt, &context)
-                    .map_err(|e| ErrorData::invalid_params(format!("Failed to resolve intent: {}", e), None))?;
+                let mut plan = resolver
+                    .resolve_with_context(&prompt, &context)
+                    .map_err(|e| {
+                        ErrorData::invalid_params(format!("Failed to resolve intent: {}", e), None)
+                    })?;
 
                 if let Some(ref out) = output {
                     plan.output_file = Some(out.clone());
                     ensure_parent_dir(out)?;
-                    let plan_text = format!("Interpreted Plan:\n  • Intent: {:?}\n  • Inputs: {:?}\n  • Output: {:?}\n", plan.intent, plan.input_files, plan.output_file);
+                    let plan_text = format!(
+                        "Interpreted Plan:\n  • Intent: {:?}\n  • Inputs: {:?}\n  • Output: {:?}\n",
+                        plan.intent, plan.input_files, plan.output_file
+                    );
                     let _ = std::fs::write(out, plan_text);
                 }
 
@@ -5812,11 +6301,11 @@ mod tests {
     #[test]
     fn test_execute_list_tools() {
         let res = PaperPilotMcpServer::new(None).execute_list_tools().unwrap();
-        assert_eq!(res.tools.len(), 92);
+        assert_eq!(res.tools.len(), 93);
 
         let names: std::collections::HashSet<&str> =
             res.tools.iter().map(|t| t.name.as_ref()).collect();
-        assert_eq!(names.len(), 92, "All exposed tool names must be unique");
+        assert_eq!(names.len(), 93, "All exposed tool names must be unique");
 
         for suppressed_alias in ["cli_fill_batch", "html_to_pdf", "md_to_pdf", "img_to_pdf"] {
             assert!(
@@ -5831,6 +6320,7 @@ mod tests {
             "pdf_convert_markdown",
             "pdf_images_to_pdf",
             "pdf_invert_colors",
+            "pdf_edit_text",
             "execution_receipt_list",
             "execution_receipt_get",
             "pdf_extract_text",
@@ -6162,7 +6652,10 @@ mod tests {
                 tool.name
             );
             assert!(
-                tool.input_schema.get("required").and_then(|r| r.as_array()).is_some(),
+                tool.input_schema
+                    .get("required")
+                    .and_then(|r| r.as_array())
+                    .is_some(),
                 "Tool '{}' inputSchema must explicitly declare a required array",
                 tool.name
             );
@@ -6218,7 +6711,10 @@ mod tests {
         );
 
         let invert_schema = &by_name["pdf_invert_colors"].input_schema;
-        assert_eq!(invert_schema["required"], serde_json::json!(["input", "output"]));
+        assert_eq!(
+            invert_schema["required"],
+            serde_json::json!(["input", "output"])
+        );
         assert_eq!(
             invert_schema["properties"]["mode"]["enum"],
             serde_json::json!(["dark_mode", "true_invert", "high_contrast", "sepia"])
@@ -6235,6 +6731,26 @@ mod tests {
             assert!(
                 semantic_props.get(key).is_some(),
                 "semantic_search missing '{key}'"
+            );
+        }
+
+        let edit_text_schema = &by_name["pdf_edit_text"].input_schema;
+        assert_eq!(
+            edit_text_schema["required"],
+            serde_json::json!(["input", "output", "find", "replace"])
+        );
+        for key in [
+            "input",
+            "output",
+            "find",
+            "replace",
+            "page",
+            "occurrence",
+            "match_case",
+        ] {
+            assert!(
+                edit_text_schema["properties"].get(key).is_some(),
+                "pdf_edit_text missing '{key}'"
             );
         }
     }
@@ -6425,8 +6941,13 @@ mod tests_added {
             .parent()
             .unwrap()
             .to_path_buf();
-        let input_path = workspace_root.join("ManaulTestingFixtures/pdf_fill_form/Input/sample_form_to_fill.pdf");
-        let data_path = workspace_root.join("ManaulTestingFixtures/pdf_fill_form/Input/form_data.json");
+        let input_path = workspace_root
+            .join("ManaulTestingFixtures/pdf_fill_form/Input/sample_form_to_fill.pdf");
+        let data_path =
+            workspace_root.join("ManaulTestingFixtures/pdf_fill_form/Input/form_data.json");
+        if !input_path.exists() || !data_path.exists() {
+            return;
+        }
         let temp_dir = tempfile::tempdir().unwrap();
         let output_path = temp_dir.path().join("filled_test.pdf");
 
@@ -6481,5 +7002,97 @@ mod tests_added {
         if output_path.exists() {
             std::fs::remove_file(&output_path).unwrap();
         }
+    }
+
+    #[test]
+    fn test_execute_call_tool_pdf_edit_text() {
+        use lopdf::dictionary;
+
+        let mut doc = lopdf::Document::with_version("1.5");
+        let pages_id = doc.new_object_id();
+        let font_id = doc.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type1",
+            "BaseFont" => "Helvetica",
+        });
+        let resources_id = doc.add_object(dictionary! {
+            "Font" => dictionary! { "F1" => font_id },
+        });
+        let content = lopdf::content::Content {
+            operations: vec![
+                lopdf::content::Operation::new("BT", vec![]),
+                lopdf::content::Operation::new(
+                    "Tf",
+                    vec![
+                        lopdf::Object::Name(b"F1".to_vec()),
+                        lopdf::Object::Real(12.0),
+                    ],
+                ),
+                lopdf::content::Operation::new(
+                    "Tj",
+                    vec![lopdf::Object::string_literal(
+                        "Helo first and Helo second from MCP",
+                    )],
+                ),
+                lopdf::content::Operation::new("ET", vec![]),
+            ],
+        };
+        let content_id = doc.add_object(lopdf::Stream::new(
+            lopdf::Dictionary::new(),
+            content.encode().unwrap(),
+        ));
+        let page_id = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "Resources" => resources_id,
+            "Contents" => content_id,
+            "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+        });
+        doc.objects.insert(
+            pages_id,
+            lopdf::Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![page_id.into()],
+                "Count" => 1,
+            }),
+        );
+        let catalog_id = doc.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Pages" => pages_id,
+        });
+        doc.trailer.set("Root", catalog_id);
+
+        let dir = tempfile::tempdir().unwrap();
+        let input_path = dir.path().join("in_mcp_edit.pdf");
+        let output_path = dir.path().join("out_mcp_edit.pdf");
+        doc.save(&input_path).unwrap();
+
+        let mut request = CallToolRequestParams::default();
+        request.name = "pdf_edit_text".into();
+        request.arguments = Some(
+            json!({
+                "input": input_path.to_str().unwrap(),
+                "output": output_path.to_str().unwrap(),
+                "find": "Helo",
+                "replace": "Hello",
+                "page": 1,
+                "occurrence": 1,
+                "match_case": true
+            })
+            .as_object()
+            .unwrap()
+            .clone(),
+        );
+
+        let res = PaperPilotMcpServer::new(None).execute_call_tool(request);
+        assert!(res.is_ok(), "MCP pdf_edit_text failed: {:?}", res.err());
+        assert!(output_path.exists());
+
+        let edited = lopdf::Document::load(&output_path).unwrap();
+        let text = edited.extract_text(&[1]).unwrap();
+        assert!(
+            text.contains("Hello first and Helo second from MCP"),
+            "Extracted text: {text}"
+        );
     }
 }

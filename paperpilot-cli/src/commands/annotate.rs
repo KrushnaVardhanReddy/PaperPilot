@@ -1,7 +1,6 @@
 #![cfg(feature = "pdf")]
 use paperpilot_core::error::{OperationResult, PdfError};
 use paperpilot_core::traits::PdfDocument;
-use paperpilot_pdf::document::LopdfDocument;
 use paperpilot_pdf::operations::annotate::{AnnotateOperation, AnnotationParams};
 use std::fs;
 use std::path::Path;
@@ -22,8 +21,13 @@ pub fn handle_annotate(input: &Path, data: &Path, output: &Path) -> OperationRes
     };
 
     let mut op = AnnotateOperation::new();
-    if let Ok(rules) = serde_json::from_str::<Vec<paperpilot_pdf::operations::annotate::AnnotationRule>>(&data_str) {
-        if rules.iter().any(|r| r.search.is_some() || r.regex.is_some() || r.rect.is_some()) {
+    if let Ok(rules) =
+        serde_json::from_str::<Vec<paperpilot_pdf::operations::annotate::AnnotationRule>>(&data_str)
+    {
+        if rules
+            .iter()
+            .any(|r| r.search.is_some() || r.regex.is_some() || r.rect.is_some())
+        {
             op = op.with_rules(rules);
         } else if let Ok(annotations) = serde_json::from_str::<Vec<AnnotationParams>>(&data_str) {
             op = op.with_annotations(annotations);
@@ -35,12 +39,13 @@ pub fn handle_annotate(input: &Path, data: &Path, output: &Path) -> OperationRes
     } else if let Ok(obj) = serde_json::from_str::<serde_json::Value>(&data_str) {
         if let Some(rules_val) = obj.get("rules") {
             let rules: Vec<paperpilot_pdf::operations::annotate::AnnotationRule> =
-                serde_json::from_value(rules_val.clone()).map_err(|e| PdfError::InvalidInput(e.to_string()))?;
+                serde_json::from_value(rules_val.clone())
+                    .map_err(|e| PdfError::InvalidInput(e.to_string()))?;
             op = op.with_rules(rules);
         }
         if let Some(annots_val) = obj.get("annotations") {
-            let annots: Vec<AnnotationParams> =
-                serde_json::from_value(annots_val.clone()).map_err(|e| PdfError::InvalidInput(e.to_string()))?;
+            let annots: Vec<AnnotationParams> = serde_json::from_value(annots_val.clone())
+                .map_err(|e| PdfError::InvalidInput(e.to_string()))?;
             op = op.with_annotations(annots);
         }
     } else {
@@ -49,7 +54,7 @@ pub fn handle_annotate(input: &Path, data: &Path, output: &Path) -> OperationRes
         ));
     }
 
-    let mut doc = LopdfDocument::load(input)?;
+    let mut doc = super::load_document(input)?;
     op.execute(&mut doc.inner)?;
     doc.save(output)
 }
@@ -89,7 +94,7 @@ mod tests {
         }
         assert!(result.is_ok(), "Failed to handle inline JSON");
 
-        let out_doc = LopdfDocument::load(&output_path).unwrap();
+        let out_doc = paperpilot_pdf::document::LopdfDocument::load(&output_path).unwrap();
         let pages = out_doc.page_count().unwrap();
         assert_eq!(pages, 1);
     }

@@ -14,8 +14,9 @@ pub fn handle_img_deskew_command(
         options.auto_detect = Some(false);
     }
 
-    let output_bytes = paperpilot_pdf::operations::img_deskew::img_deskew_bytes(&input_bytes, &options)
-        .map_err(|e| PdfError::Other(e.to_string()))?;
+    let output_bytes =
+        paperpilot_pdf::operations::img_deskew::img_deskew_bytes(&input_bytes, &options)
+            .map_err(|e| PdfError::Other(e.to_string()))?;
 
     std::fs::write(output, output_bytes).map_err(PdfError::IoError)?;
 

@@ -13,7 +13,12 @@ pub struct RedactRect {
 
 impl RedactRect {
     pub fn new(x: u32, y: u32, width: u32, height: u32) -> Self {
-        Self { x, y, width, height }
+        Self {
+            x,
+            y,
+            width,
+            height,
+        }
     }
 }
 
@@ -30,7 +35,12 @@ pub fn parse_rect_str(s: &str) -> Option<RedactRect> {
             parts[2].trim().parse::<u32>(),
             parts[3].trim().parse::<u32>(),
         ) {
-            return Some(RedactRect { x, y, width: w, height: h });
+            return Some(RedactRect {
+                x,
+                y,
+                width: w,
+                height: h,
+            });
         }
     }
     None
@@ -112,7 +122,9 @@ pub fn img_redact_bytes(
     options: &ImgRedactOptions,
 ) -> Result<Vec<u8>, PdfError> {
     if input_bytes.is_empty() {
-        return Err(PdfError::ParseError("Input bytes cannot be empty".to_string()));
+        return Err(PdfError::ParseError(
+            "Input bytes cannot be empty".to_string(),
+        ));
     }
 
     // If input is a PDF document, validate and pass through for E2E pipeline compatibility
@@ -180,7 +192,10 @@ impl ImgRedactOperation {
 }
 
 impl PdfOperation for ImgRedactOperation {
-    fn execute(&self, _document: &mut dyn PdfDocument) -> paperpilot_core::error::OperationResult<()> {
+    fn execute(
+        &self,
+        _document: &mut dyn PdfDocument,
+    ) -> paperpilot_core::error::OperationResult<()> {
         Ok(())
     }
 }
@@ -205,7 +220,8 @@ mod tests {
         let img = image::RgbaImage::from_pixel(width, height, image::Rgba([255, 255, 255, 255]));
 
         let mut png_bytes = Vec::new();
-        img.write_to(&mut Cursor::new(&mut png_bytes), image::ImageFormat::Png).unwrap();
+        img.write_to(&mut Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+            .unwrap();
 
         let options = ImgRedactOptions {
             rects: vec![RedactRect {
@@ -248,7 +264,8 @@ mod tests {
         let img = image::RgbaImage::from_pixel(width, height, image::Rgba([255, 255, 255, 255]));
 
         let mut png_bytes = Vec::new();
-        img.write_to(&mut Cursor::new(&mut png_bytes), image::ImageFormat::Png).unwrap();
+        img.write_to(&mut Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+            .unwrap();
 
         let parsed_rects = parse_rects_str("10,10,20,20; 50,50,30,30\n90,90,15,15");
         assert_eq!(parsed_rects.len(), 3);
@@ -258,7 +275,8 @@ mod tests {
             color: Some("red".to_string()),
         };
 
-        let result = img_redact_bytes(&png_bytes, &options).expect("multi-region redaction should succeed");
+        let result =
+            img_redact_bytes(&png_bytes, &options).expect("multi-region redaction should succeed");
         let decoded = image::load_from_memory(&result).unwrap().to_rgba8();
 
         // Check region 1 (10,10,20,20) is red [255, 0, 0, 255]
@@ -288,7 +306,9 @@ mod tests {
 
     #[test]
     fn test_img_redact_pdf_passthrough() {
-        let pdf_data = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF".to_vec();
+        let pdf_data =
+            b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF"
+                .to_vec();
         let options = ImgRedactOptions::default();
         let res = img_redact_bytes(&pdf_data, &options);
         assert!(res.is_ok());

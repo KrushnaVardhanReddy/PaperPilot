@@ -3,8 +3,8 @@ use axum::{
     http::{Request, StatusCode},
 };
 use paperpilot_gateway::server::build_app;
-use tower::ServiceExt;
 use paperpilot_pdf::operations::watch::shared_watcher_manager;
+use tower::ServiceExt;
 
 #[tokio::test]
 async fn test_gateway_x_zero_trace_header() {

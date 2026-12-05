@@ -84,7 +84,9 @@ async fn test_wave3_penta_interface() -> Result<()> {
             "pdf_to_markdown",
             json!({ "input": sample_pdf, "output": out_file }),
         );
-        let out_size = fs::metadata(&out_file).map(|m| m.len() as usize).unwrap_or(0);
+        let out_size = fs::metadata(&out_file)
+            .map(|m| m.len() as usize)
+            .unwrap_or(0);
         results.push(TestExecutionResult {
             tool_id: "pdf_to_markdown".to_string(),
             interface: "MCP".to_string(),
@@ -102,7 +104,9 @@ async fn test_wave3_penta_interface() -> Result<()> {
             "pdf_to_html",
             json!({ "input": sample_pdf, "output": out_file }),
         );
-        let out_size = fs::metadata(&out_file).map(|m| m.len() as usize).unwrap_or(0);
+        let out_size = fs::metadata(&out_file)
+            .map(|m| m.len() as usize)
+            .unwrap_or(0);
         results.push(TestExecutionResult {
             tool_id: "pdf_to_html".to_string(),
             interface: "MCP".to_string(),
@@ -120,7 +124,9 @@ async fn test_wave3_penta_interface() -> Result<()> {
             "pdf_to_json",
             json!({ "input": sample_pdf, "output": out_file }),
         );
-        let out_size = fs::metadata(&out_file).map(|m| m.len() as usize).unwrap_or(0);
+        let out_size = fs::metadata(&out_file)
+            .map(|m| m.len() as usize)
+            .unwrap_or(0);
         results.push(TestExecutionResult {
             tool_id: "pdf_to_json".to_string(),
             interface: "MCP".to_string(),
@@ -138,7 +144,9 @@ async fn test_wave3_penta_interface() -> Result<()> {
             "json_to_pdf",
             json!({ "input": sample_json, "output": out_file }),
         );
-        let out_size = fs::metadata(&out_file).map(|m| m.len() as usize).unwrap_or(0);
+        let out_size = fs::metadata(&out_file)
+            .map(|m| m.len() as usize)
+            .unwrap_or(0);
         results.push(TestExecutionResult {
             tool_id: "json_to_pdf".to_string(),
             interface: "MCP".to_string(),
@@ -151,12 +159,17 @@ async fn test_wave3_penta_interface() -> Result<()> {
 
     // 5. pdf_rag_chunks
     {
-        let out_file = out_dir.join("rag_chunks.json").to_string_lossy().to_string();
+        let out_file = out_dir
+            .join("rag_chunks.json")
+            .to_string_lossy()
+            .to_string();
         let (passed, _, err, latency) = call_mcp_tool(
             "pdf_rag_chunks",
             json!({ "input": sample_pdf, "output": out_file }),
         );
-        let out_size = fs::metadata(&out_file).map(|m| m.len() as usize).unwrap_or(0);
+        let out_size = fs::metadata(&out_file)
+            .map(|m| m.len() as usize)
+            .unwrap_or(0);
         results.push(TestExecutionResult {
             tool_id: "pdf_rag_chunks".to_string(),
             interface: "MCP".to_string(),
@@ -178,9 +191,17 @@ async fn test_wave3_penta_interface() -> Result<()> {
             tool_id: "doc_rag_query".to_string(),
             interface: "Engine".to_string(),
             latency_ms: latency,
-            output_size: if ans.is_some() { ans.unwrap().cli_example.len() } else { 0 },
+            output_size: if ans.is_some() {
+                ans.unwrap().cli_example.len()
+            } else {
+                0
+            },
             passed,
-            error: if passed { String::new() } else { "No RAG match".to_string() },
+            error: if passed {
+                String::new()
+            } else {
+                "No RAG match".to_string()
+            },
         });
     }
 
@@ -193,8 +214,12 @@ async fn test_wave3_penta_interface() -> Result<()> {
     report.push_str(&format!("- **Total Tests Evaluated:** {}\n", total_tests));
     report.push_str(&format!("- **Total Passed:** {}\n\n", total_passed));
     report.push_str("## Operations Status\n\n");
-    report.push_str("| Tool Name | Interface | Latency (ms) | Output Size (bytes) | Status | Error |\n");
-    report.push_str("|-----------|-----------|--------------|---------------------|--------|-------|\n");
+    report.push_str(
+        "| Tool Name | Interface | Latency (ms) | Output Size (bytes) | Status | Error |\n",
+    );
+    report.push_str(
+        "|-----------|-----------|--------------|---------------------|--------|-------|\n",
+    );
 
     for r in &results {
         let status_str = if r.passed { "✅ PASS" } else { "❌ FAIL" };
