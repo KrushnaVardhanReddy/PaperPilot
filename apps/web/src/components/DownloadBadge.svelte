@@ -50,7 +50,7 @@
       const [ghRes, npmRes, pypiRes] = await Promise.allSettled([
         fetch(`https://api.github.com/repos/${repo}/releases`),
         fetch(`https://api.npmjs.org/downloads/range/2026-01-01:${new Date().toISOString().slice(0, 10)}/${npmPackage}`),
-        fetch('https://img.shields.io/pepy/dt/usepaperpilot.json')
+        fetch('https://img.shields.io/pypi/dm/usepaperpilot.json')
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null)
       ]);
@@ -83,7 +83,7 @@
       }
 
       if (pypiRes.status === 'fulfilled' && pypiRes.value?.value) {
-        const raw = String(pypiRes.value.value).trim().toLowerCase().replace(/,/g, '');
+        const raw = String(pypiRes.value.value).trim().toLowerCase().replace(/,/g, '').replace(/\/(month|week|day)$/, '');
         if (raw.endsWith('m')) {
           pypiTotal = Math.round(parseFloat(raw) * 1_000_000) || 0;
         } else if (raw.endsWith('k')) {
