@@ -48,7 +48,7 @@
       const [ghRes, npmRes, pypiRes] = await Promise.allSettled([
         fetch(`https://api.github.com/repos/${repo}/releases`),
         fetch(`https://api.npmjs.org/downloads/range/2026-01-01:${new Date().toISOString().slice(0, 10)}/${npmPackage}`),
-        fetch('https://pypistats.org/api/packages/usepaperpilot/overall')
+        fetch('https://img.shields.io/pepy/dt/usepaperpilot.json')
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null)
       ]);
@@ -81,12 +81,14 @@
         }
       }
 
-      if (pypiRes.status === 'fulfilled' && Array.isArray(pypiRes.value?.data)) {
-        const rows = pypiRes.value.data;
-        const withoutMirrors = rows.filter((d: { category?: string }) => d.category === 'without_mirrors');
-        const targetRows = withoutMirrors.length > 0 ? withoutMirrors : rows;
-        for (const item of targetRows) {
-          pypiTotal += Number(item.downloads) || 0;
+      if (pypiRes.status === 'fulfilled' && pypiRes.value?.value) {
+        const raw = String(pypiRes.value.value).trim().toLowerCase().replace(/,/g, '');
+        if (raw.endsWith('m')) {
+          pypiTotal = Math.round(parseFloat(raw) * 1_000_000) || 0;
+        } else if (raw.endsWith('k')) {
+          pypiTotal = Math.round(parseFloat(raw) * 1_000) || 0;
+        } else {
+          pypiTotal = parseInt(raw, 10) || 0;
         }
       }
 
