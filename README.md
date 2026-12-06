@@ -8,7 +8,7 @@
 [![CI](https://github.com/KrushnaVardhanReddy/PaperPilot/actions/workflows/rust.yml/badge.svg)](https://github.com/KrushnaVardhanReddy/PaperPilot/actions)
 [![Downloads](https://img.shields.io/github/downloads/KrushnaVardhanReddy/PaperPilot/total?color=2563eb&label=desktop%20downloads)](https://github.com/KrushnaVardhanReddy/PaperPilot/releases)
 [![npm downloads](https://img.shields.io/npm/dt/@usepaperpilot/mcp?color=cb3837&label=npm%20downloads)](https://www.npmjs.com/package/@usepaperpilot/mcp)
-[![PyPI downloads](https://img.shields.io/pepy/dt/usepaperpilot?color=3775a9&label=pypi%20downloads)](https://pypi.org/project/usepaperpilot/)
+[![PyPI downloads](https://img.shields.io/pypi/dm/usepaperpilot?color=3775a9&label=pypi%20downloads)](https://pypi.org/project/usepaperpilot/)
 [![Awesome Rust](https://awesome.re/mentioned-badge.svg)](https://github.com/rust-unofficial/awesome-rust#utilities)
 [![npm version](https://img.shields.io/npm/v/@usepaperpilot/mcp.svg?color=cb3837)](https://www.npmjs.com/package/@usepaperpilot/mcp)
 [![Glama MCP Server](https://glama.ai/mcp/servers/KrushnaVardhanReddy/PaperPilot/badges/score.svg)](https://glama.ai/mcp/servers/KrushnaVardhanReddy/PaperPilot)
