@@ -4,15 +4,23 @@ use paperpilot_core::error::PdfError;
 use paperpilot_core::traits::PdfOperation;
 use paperpilot_pdf::document::LopdfDocument;
 use paperpilot_pdf::operations::{
+    compare::CompareOperation,
     compress::CompressOperation,
+    crop::{CropBox, CropPagesOperation},
+    decrypt::DecryptOperation,
+    delete::DeletePagesOperation,
     encrypt::EncryptOperation,
+    extract::ExtractPagesOperation,
     extract_text::run_extract_text_bytes,
+    flatten::FlattenOperation,
     info::InfoOperation,
     merge::MergeOperation,
     pdf_chunk::{ChunkOptions, chunk_pdf_bytes},
     redact::RedactOperation,
+    reorder::ReorderPagesOperation,
     repair::RepairOperation,
     rotate::RotatePagesOperation,
+    sanitize::{SanitizeOptions, sanitize_pdf},
     split::SplitOperation,
     watermark::WatermarkOperation,
 };
@@ -411,6 +419,231 @@ fn watermark_bytes<'py>(
     watermark(py, pdf, text, angle, opacity, font_size, color, pages)
 }
 
+/// In-memory bytes alias for `split` (for RAG/FastAPI pipelines).
+#[pyfunction]
+fn split_bytes<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    ranges: &str,
+) -> PyResult<Vec<Bound<'py, PyBytes>>> {
+    split(py, pdf, ranges)
+}
+
+/// In-memory bytes alias for `redact` (for RAG/FastAPI pipelines).
+#[pyfunction]
+#[pyo3(signature = (pdf, terms, overlay_text=None))]
+fn redact_bytes<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    terms: Vec<String>,
+    overlay_text: Option<String>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    redact(py, pdf, terms, overlay_text)
+}
+
+/// In-memory bytes alias for `encrypt` (for RAG/FastAPI pipelines).
+#[pyfunction]
+#[pyo3(signature = (pdf, user_password, owner_password=None))]
+fn encrypt_bytes<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    user_password: String,
+    owner_password: Option<String>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    encrypt(py, pdf, user_password, owner_password)
+}
+
+/// In-memory bytes alias for `repair` (for RAG/FastAPI pipelines).
+#[pyfunction]
+fn repair_bytes<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
+    repair(py, pdf)
+}
+
+fn save_doc(mut doc: LopdfDocument) -> Result<Vec<u8>, PdfError> {
+    let mut out = Vec::new();
+    doc.inner.save_to(&mut out).map_err(PdfError::IoError)?;
+    Ok(out)
+}
+
+/// Decrypt a password-protected PDF document.
+#[pyfunction]
+#[pyo3(signature = (pdf, password=None))]
+fn decrypt<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    password: Option<String>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let op = DecryptOperation::new(password);
+            op.execute(&mut doc)?;
+            save_doc(doc)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+/// Sanitize a PDF by stripping metadata, attachments, scripts, thumbnails, and private data.
+#[pyfunction]
+#[pyo3(signature = (
+    pdf,
+    remove_metadata=true,
+    remove_attachments=true,
+    remove_scripts=true,
+    remove_thumbnails=true,
+    remove_private_data=true
+))]
+fn sanitize<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    remove_metadata: bool,
+    remove_attachments: bool,
+    remove_scripts: bool,
+    remove_thumbnails: bool,
+    remove_private_data: bool,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let opts = SanitizeOptions {
+        remove_metadata,
+        remove_attachments,
+        remove_scripts,
+        remove_thumbnails,
+        remove_private_data,
+    };
+    let bytes = py
+        .allow_threads(|| sanitize_pdf(&pdf, &opts).map(|(out, _)| out))
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+/// Flatten interactive form widgets and annotations into static page content.
+#[pyfunction]
+fn flatten<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let op = FlattenOperation::new();
+            op.execute(&mut doc)?;
+            save_doc(doc)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+/// Delete specific 1-based pages from a PDF.
+#[pyfunction]
+fn delete_pages<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    pages: Vec<u32>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let op = DeletePagesOperation::new(pages);
+            op.execute(&mut doc)?;
+            save_doc(doc)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+/// Reorder pages in a PDF according to a 1-based page order.
+#[pyfunction]
+fn reorder_pages<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    order: Vec<u32>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let op = ReorderPagesOperation::new(order);
+            op.execute(&mut doc)?;
+            save_doc(doc)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+/// Extract specific 1-based pages into a new PDF.
+#[pyfunction]
+fn extract_pages<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    pages: Vec<u32>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let op = ExtractPagesOperation::new(pages);
+            op.execute(&mut doc)?;
+            save_doc(doc)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+/// Crop all pages in a PDF to the given bounding box (in points).
+#[pyfunction]
+fn crop<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    left: f32,
+    bottom: f32,
+    right: f32,
+    top: f32,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let op = CropPagesOperation::new(CropBox {
+                left,
+                bottom,
+                right,
+                top,
+            });
+            op.execute(&mut doc)?;
+            save_doc(doc)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+/// Compare two PDFs and return a dict with `diff_detected` (bool) and `pages` (list[int]).
+#[pyfunction]
+fn compare<'py>(
+    py: Python<'py>,
+    pdf_a: Vec<u8>,
+    pdf_b: Vec<u8>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let result = py
+        .allow_threads(|| -> Result<(bool, Vec<u32>), PdfError> {
+            let mut doc_a = LopdfDocument::from_bytes(&pdf_a)?;
+            let mut tmp_b = tempfile::NamedTempFile::new()
+                .map_err(|e| PdfError::IoError(e))?;
+            std::io::Write::write_all(&mut tmp_b, &pdf_b)
+                .map_err(|e| PdfError::IoError(e))?;
+            let op = CompareOperation {
+                input_b: Some(tmp_b.path().to_string_lossy().into_owned()),
+                result: std::sync::Mutex::new(None),
+            };
+            op.execute(&mut doc_a)?;
+            let res = op
+                .result
+                .lock()
+                .map_err(|_| PdfError::InvalidInput("Compare mutex poisoned".to_string()))?
+                .take()
+                .unwrap_or_default();
+            Ok((res.diff_detected, res.pages))
+        })
+        .map_err(map_pdf_err)?;
+    let dict = PyDict::new(py);
+    dict.set_item("diff_detected", result.0)?;
+    dict.set_item("pages", result.1)?;
+    Ok(dict)
+}
+
 struct ToolCatalogEntry {
     id: &'static str,
     name: &'static str,
@@ -617,6 +850,18 @@ fn paperpilot(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(info_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(rotate_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(watermark_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(split_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(redact_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(encrypt_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(repair_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(decrypt, m)?)?;
+    m.add_function(wrap_pyfunction!(sanitize, m)?)?;
+    m.add_function(wrap_pyfunction!(flatten, m)?)?;
+    m.add_function(wrap_pyfunction!(delete_pages, m)?)?;
+    m.add_function(wrap_pyfunction!(reorder_pages, m)?)?;
+    m.add_function(wrap_pyfunction!(extract_pages, m)?)?;
+    m.add_function(wrap_pyfunction!(crop, m)?)?;
+    m.add_function(wrap_pyfunction!(compare, m)?)?;
     Ok(())
 }
 
