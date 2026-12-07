@@ -175,3 +175,66 @@ def test_list_tools_and_run_tool(tmp_path):
         paperpilot.run_tool("extract_text", json.dumps({"input_path": str(pdf_path)}))
     )
     assert "RunTool Disk Test" in "".join(text_res["text"])
+
+
+def test_batch1_bytes_variants():
+    p1 = _make_minimal_pdf("Page One Secret")
+    p2 = _make_minimal_pdf("Page Two Public")
+    merged = paperpilot.merge_bytes([p1, p2])
+
+    parts = paperpilot.split_bytes(merged, "1")
+    assert len(parts) == 2
+    assert paperpilot.info(parts[0])["page_count"] == 1
+
+    redacted = paperpilot.redact_bytes(p1, ["Secret"], overlay_text="[REDACTED]")
+    assert redacted.startswith(b"%PDF-")
+
+    encrypted = paperpilot.encrypt_bytes(p1, "user123", owner_password="owner456")
+    assert encrypted.startswith(b"%PDF-")
+
+    repaired = paperpilot.repair_bytes(p1)
+    assert paperpilot.info(repaired)["page_count"] == 1
+
+
+def test_batch1_new_tools():
+    p1 = _make_minimal_pdf("Alpha Page")
+    p2 = _make_minimal_pdf("Beta Page")
+    merged = paperpilot.merge([p1, p2])
+
+    # delete_pages
+    deleted = paperpilot.delete_pages(merged, [1])
+    assert paperpilot.info(deleted)["page_count"] == 1
+    assert "Beta" in paperpilot.extract_text(deleted)
+
+    # reorder_pages
+    reordered = paperpilot.reorder_pages(merged, [2, 1])
+    assert paperpilot.info(reordered)["page_count"] == 2
+
+    # extract_pages
+    extracted = paperpilot.extract_pages(merged, [2])
+    assert paperpilot.info(extracted)["page_count"] == 1
+    assert "Beta" in paperpilot.extract_text(extracted)
+
+    # crop
+    cropped = paperpilot.crop(p1, 10.0, 10.0, 300.0, 400.0)
+    assert paperpilot.info(cropped)["page_count"] == 1
+
+    # sanitize & flatten
+    sanitized = paperpilot.sanitize(p1)
+    assert sanitized.startswith(b"%PDF-")
+    flattened = paperpilot.flatten(p1)
+    assert flattened.startswith(b"%PDF-")
+
+    # decrypt (encrypt -> decrypt roundtrip)
+    encrypted = paperpilot.encrypt(p1, "secret123")
+    decrypted = paperpilot.decrypt(encrypted, "secret123")
+    assert paperpilot.info(decrypted)["page_count"] == 1
+
+    # compare
+    same = paperpilot.compare(p1, p1)
+    assert same["diff_detected"] is False
+    assert same["pages"] == []
+
+    diff = paperpilot.compare(p1, p2)
+    assert diff["diff_detected"] is True
+    assert diff["pages"] == [1]

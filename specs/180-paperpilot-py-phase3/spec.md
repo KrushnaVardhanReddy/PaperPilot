@@ -16,3 +16,9 @@
    - Real non-mocked Python integration tests in `paperpilot-py/tests/test_paperpilot.py`.
    - `cargo test --offline -p paperpilot-py -j 4` and `cargo check --offline -p penta-scaffold -j 4` pass with 0 errors.
    - `ROADMAP.md` updated and `graphify-rs build .` run.
+
+
+## Batch 1: Missing `_bytes` Variants & 8 Typed Tools (`feature/python-sdk-all-tools`)
+- **4 Missing `_bytes` Variants:** `split_bytes`, `redact_bytes`, `encrypt_bytes`, `repair_bytes`.
+- **8 New Typed Tools:** `decrypt`, `sanitize`, `flatten`, `delete_pages`, `reorder_pages`, `extract_pages`, `crop`, `compare`.
+- **Type Stubs & Tests:** Updated `paperpilot-py/paperpilot.pyi` and `paperpilot-py/tests/test_paperpilot.py`.
