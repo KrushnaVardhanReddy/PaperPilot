@@ -90,7 +90,7 @@ import DefaultHeader from '@astrojs/starlight/components/Header.astro';
       }
     });
 
-    document.querySelectorAll<HTMLElement>('nav.sidebar details').forEach((details) => {
+    document.querySelectorAll<HTMLElement>('aside details, nav.sidebar details').forEach((details) => {
       const summary = details.querySelector('summary');
       if (summary && summary.textContent?.includes('Python SDK')) {
         const parentLi = details.closest('li') || details;
