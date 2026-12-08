@@ -4,8 +4,10 @@ use paperpilot_core::error::PdfError;
 use paperpilot_core::traits::PdfOperation;
 use paperpilot_pdf::document::LopdfDocument;
 use paperpilot_pdf::operations::{
+    bookmarks::BookmarksOperation,
     compare::CompareOperation,
     compress::CompressOperation,
+    conversion::{PdfToHtmlOperation, PdfToJsonOperation},
     crop::{CropBox, CropPagesOperation},
     decrypt::DecryptOperation,
     delete::DeletePagesOperation,
@@ -15,13 +17,19 @@ use paperpilot_pdf::operations::{
     flatten::FlattenOperation,
     info::InfoOperation,
     merge::MergeOperation,
+    metadata::MetadataOperation,
+    page_numbers::PageNumbersOperation,
     pdf_chunk::{ChunkOptions, chunk_pdf_bytes},
+    pdf_scale_pages::{PdfScalePagesOptions, pdf_scale_pages_bytes},
+    pii::{PiiScanOptions, scan_pii as run_scan_pii},
     redact::RedactOperation,
     reorder::ReorderPagesOperation,
     repair::RepairOperation,
     rotate::RotatePagesOperation,
     sanitize::{SanitizeOptions, sanitize_pdf},
+    search::search_pdf_bytes,
     split::SplitOperation,
+    table::{TableExtractOptions, extract_tables_bytes},
     watermark::WatermarkOperation,
 };
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
@@ -644,6 +652,218 @@ fn compare<'py>(
     Ok(dict)
 }
 
+#[pyfunction]
+#[pyo3(signature = (pdf, password = None))]
+fn decrypt_bytes<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    password: Option<String>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    decrypt(py, pdf, password)
+}
+
+#[pyfunction]
+#[pyo3(signature = (
+    pdf,
+    remove_metadata = true,
+    remove_annotations = true,
+    remove_javascript = true,
+    remove_links = false,
+    remove_embedded_files = true
+))]
+fn sanitize_bytes<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    remove_metadata: bool,
+    remove_annotations: bool,
+    remove_javascript: bool,
+    remove_links: bool,
+    remove_embedded_files: bool,
+) -> PyResult<Bound<'py, PyBytes>> {
+    sanitize(
+        py,
+        pdf,
+        remove_metadata,
+        remove_annotations,
+        remove_javascript,
+        remove_links,
+        remove_embedded_files,
+    )
+}
+
+#[pyfunction]
+fn extract_pages_bytes<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    pages: Vec<u32>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    extract_pages(py, pdf, pages)
+}
+
+#[pyfunction]
+#[pyo3(signature = (pdf, format = "json".to_string(), pages = None))]
+fn extract_tables(
+    py: Python<'_>,
+    pdf: Vec<u8>,
+    format: String,
+    pages: Option<String>,
+) -> PyResult<String> {
+    py.allow_threads(|| {
+        let mut options = TableExtractOptions::default();
+        options.format = format;
+        if let Some(p) = pages {
+            options.pages = p;
+        }
+        let result = extract_tables_bytes(&pdf, &options)?;
+        serde_json::to_string(&result)
+            .map_err(|e| PdfError::InvalidInput(format!("Serialization error: {e}")))
+    })
+    .map_err(map_pdf_err)
+}
+
+#[pyfunction]
+fn search(py: Python<'_>, pdf: Vec<u8>, query: String) -> PyResult<Vec<u32>> {
+    py.allow_threads(|| search_pdf_bytes(&pdf, &query))
+        .map_err(map_pdf_err)
+}
+
+#[pyfunction]
+fn scan_pii(py: Python<'_>, pdf: Vec<u8>) -> PyResult<String> {
+    py.allow_threads(|| {
+        let options = PiiScanOptions::default();
+        let report = run_scan_pii(&pdf, &options)?;
+        serde_json::to_string(&report)
+            .map_err(|e| PdfError::InvalidInput(format!("Serialization error: {e}")))
+    })
+    .map_err(map_pdf_err)
+}
+
+#[pyfunction]
+fn bookmarks(py: Python<'_>, pdf: Vec<u8>) -> PyResult<String> {
+    py.allow_threads(|| {
+        let doc = LopdfDocument::from_bytes(&pdf)?;
+        let items = BookmarksOperation::extract(&doc.inner);
+        serde_json::to_string(&items)
+            .map_err(|e| PdfError::InvalidInput(format!("Serialization error: {e}")))
+    })
+    .map_err(map_pdf_err)
+}
+
+#[pyfunction]
+#[pyo3(signature = (pdf, preset = None, custom_css = None))]
+fn to_html(
+    py: Python<'_>,
+    pdf: Vec<u8>,
+    preset: Option<String>,
+    custom_css: Option<String>,
+) -> PyResult<String> {
+    py.allow_threads(|| {
+        let mut doc = LopdfDocument::from_bytes(&pdf)?;
+        let op = PdfToHtmlOperation::with_options(preset, custom_css);
+        op.execute(&mut doc)?;
+        let html = op
+            .extracted_html
+            .lock()
+            .map_err(|_| PdfError::InvalidInput("HTML mutex poisoned".to_string()))?
+            .take()
+            .unwrap_or_default();
+        Ok(html)
+    })
+    .map_err(map_pdf_err)
+}
+
+#[pyfunction]
+#[pyo3(signature = (pdf, document_name = "document.pdf".to_string()))]
+fn to_json(py: Python<'_>, pdf: Vec<u8>, document_name: String) -> PyResult<String> {
+    py.allow_threads(|| {
+        let mut doc = LopdfDocument::from_bytes(&pdf)?;
+        let op = PdfToJsonOperation::new(document_name);
+        op.execute(&mut doc)?;
+        let json = op
+            .extracted_json
+            .lock()
+            .map_err(|_| PdfError::InvalidInput("JSON mutex poisoned".to_string()))?
+            .take()
+            .unwrap_or_default();
+        Ok(json)
+    })
+    .map_err(map_pdf_err)
+}
+
+#[pyfunction]
+#[pyo3(signature = (pdf, title = None, author = None, subject = None, keywords = None))]
+fn set_metadata<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    title: Option<String>,
+    author: Option<String>,
+    subject: Option<String>,
+    keywords: Option<String>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let mut op = MetadataOperation::new();
+            op.title = title;
+            op.author = author;
+            op.subject = subject;
+            op.keywords = keywords;
+            op.execute(&mut doc)?;
+            save_doc(doc)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
+#[pyo3(signature = (pdf, position = "bottom-center".to_string(), format = "{page}/{total}".to_string()))]
+fn page_numbers<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    position: String,
+    format: String,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let op = PageNumbersOperation::new(position, format);
+            op.execute(&mut doc)?;
+            save_doc(doc)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
+#[pyo3(signature = (
+    pdf,
+    target_size = "A4".to_string(),
+    scale_factor = 1.0,
+    maintain_aspect_ratio = true,
+    center_content = true
+))]
+fn scale_pages<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    target_size: String,
+    scale_factor: f32,
+    maintain_aspect_ratio: bool,
+    center_content: bool,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let options = PdfScalePagesOptions {
+                target_size,
+                scale_factor,
+                maintain_aspect_ratio,
+                center_content,
+            };
+            pdf_scale_pages_bytes(&pdf, &options)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
 struct ToolCatalogEntry {
     id: &'static str,
     name: &'static str,
@@ -862,6 +1082,18 @@ fn paperpilot(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(extract_pages, m)?)?;
     m.add_function(wrap_pyfunction!(crop, m)?)?;
     m.add_function(wrap_pyfunction!(compare, m)?)?;
+    m.add_function(wrap_pyfunction!(decrypt_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(sanitize_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(extract_pages_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(extract_tables, m)?)?;
+    m.add_function(wrap_pyfunction!(search, m)?)?;
+    m.add_function(wrap_pyfunction!(scan_pii, m)?)?;
+    m.add_function(wrap_pyfunction!(bookmarks, m)?)?;
+    m.add_function(wrap_pyfunction!(to_html, m)?)?;
+    m.add_function(wrap_pyfunction!(to_json, m)?)?;
+    m.add_function(wrap_pyfunction!(set_metadata, m)?)?;
+    m.add_function(wrap_pyfunction!(page_numbers, m)?)?;
+    m.add_function(wrap_pyfunction!(scale_pages, m)?)?;
     Ok(())
 }
 

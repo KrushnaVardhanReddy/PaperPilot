@@ -238,3 +238,62 @@ def test_batch1_new_tools():
     diff = paperpilot.compare(p1, p2)
     assert diff["diff_detected"] is True
     assert diff["pages"] == [1]
+
+
+def test_batch2_bytes_variants():
+    p1 = _make_minimal_pdf("Batch 2 Secret")
+    p2 = _make_minimal_pdf("Batch 2 Public")
+    merged = paperpilot.merge_bytes([p1, p2])
+
+    encrypted = paperpilot.encrypt_bytes(p1, "pass123")
+    decrypted = paperpilot.decrypt_bytes(encrypted, "pass123")
+    assert paperpilot.info(decrypted)["page_count"] == 1
+
+    sanitized = paperpilot.sanitize_bytes(p1)
+    assert sanitized.startswith(b"%PDF-")
+
+    extracted = paperpilot.extract_pages_bytes(merged, [2])
+    assert paperpilot.info(extracted)["page_count"] == 1
+    assert "Public" in paperpilot.extract_text(extracted)
+
+
+def test_batch2_ai_rag_and_automation():
+    import json
+    p1 = _make_minimal_pdf("Contact alice@example.com for PaperPilot")
+    p2 = _make_minimal_pdf("Second page without email")
+    merged = paperpilot.merge([p1, p2])
+
+    # search
+    hits = paperpilot.search(merged, "PaperPilot")
+    assert hits == [1]
+
+    # scan_pii
+    pii_report = json.loads(paperpilot.scan_pii(p1))
+    assert pii_report["total_findings"] >= 1
+
+    # extract_tables
+    tables_res = json.loads(paperpilot.extract_tables(p1))
+    assert "total_tables" in tables_res
+
+    # bookmarks
+    bm = json.loads(paperpilot.bookmarks(p1))
+    assert isinstance(bm, list)
+
+    # to_html & to_json
+    html = paperpilot.to_html(p1)
+    assert "<html" in html.lower() or "<div" in html.lower() or "PaperPilot" in html
+
+    doc_json = json.loads(paperpilot.to_json(p1, "test.pdf"))
+    assert isinstance(doc_json, dict)
+
+    # set_metadata
+    with_meta = paperpilot.set_metadata(p1, title="Test Title", author="Test Author")
+    assert paperpilot.info(with_meta)["page_count"] == 1
+
+    # page_numbers
+    numbered = paperpilot.page_numbers(merged, position="bottom-center", format="{page}/{total}")
+    assert paperpilot.info(numbered)["page_count"] == 2
+
+    # scale_pages
+    scaled = paperpilot.scale_pages(p1, target_size="A4", scale_factor=1.0)
+    assert paperpilot.info(scaled)["page_count"] == 1
