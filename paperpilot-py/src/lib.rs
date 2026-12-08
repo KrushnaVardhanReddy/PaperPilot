@@ -201,9 +201,11 @@ fn chunk_rag<'py>(
 ) -> PyResult<Bound<'py, PyList>> {
     let chunk_result = py
         .allow_threads(|| {
-            let mut opts = ChunkOptions::default();
-            opts.target_tokens = max_tokens;
-            opts.overlap_tokens = overlap;
+            let opts = ChunkOptions {
+                target_tokens: max_tokens,
+                overlap_tokens: overlap,
+                ..Default::default()
+            };
             chunk_pdf_bytes(&pdf, opts)
         })
         .map_err(map_pdf_err)?;
@@ -339,6 +341,7 @@ fn rotate<'py>(
 
 /// Add a diagonal text watermark to a PDF.
 #[pyfunction]
+#[allow(clippy::too_many_arguments)]
 #[pyo3(signature = (pdf, text, angle=45.0, opacity=0.2, font_size=None, color=None, pages=None))]
 fn watermark<'py>(
     py: Python<'py>,
@@ -435,6 +438,7 @@ fn rotate_bytes<'py>(
 
 /// In-memory bytes alias for `watermark` (for RAG/FastAPI pipelines).
 #[pyfunction]
+#[allow(clippy::too_many_arguments)]
 #[pyo3(signature = (pdf, text, angle=45.0, opacity=0.2, font_size=None, color=None, pages=None))]
 fn watermark_bytes<'py>(
     py: Python<'py>,
@@ -651,9 +655,9 @@ fn compare<'py>(
         .allow_threads(|| -> Result<(bool, Vec<u32>), PdfError> {
             let mut doc_a = LopdfDocument::from_bytes(&pdf_a)?;
             let mut tmp_b = tempfile::NamedTempFile::new()
-                .map_err(|e| PdfError::IoError(e))?;
+                .map_err(PdfError::IoError)?;
             std::io::Write::write_all(&mut tmp_b, &pdf_b)
-                .map_err(|e| PdfError::IoError(e))?;
+                .map_err(PdfError::IoError)?;
             let op = CompareOperation {
                 input_b: Some(tmp_b.path().to_string_lossy().into_owned()),
                 result: std::sync::Mutex::new(None),
@@ -731,8 +735,10 @@ fn extract_tables(
     pages: Option<String>,
 ) -> PyResult<String> {
     py.allow_threads(|| {
-        let mut options = TableExtractOptions::default();
-        options.format = format;
+        let mut options = TableExtractOptions {
+            format,
+            ..Default::default()
+        };
         if let Some(p) = pages {
             options.pages = p;
         }

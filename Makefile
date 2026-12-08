@@ -1,4 +1,4 @@
-.PHONY: all build build-release build-cli run run-release dist check test test-backend test-frontend test-e2e test-e2e-all-90 test-e2e-suite-1 test-e2e-suite-2 test-e2e-suite-3 gen-corpus-suite-1 gen-corpus-suite-2 gen-corpus-suite-3 gen-corpus test-all test-wasm build-wasm check-wasm lint format clean clean-sweep clean-cache clean-all-cache dev dev-ui test-tri-e2e preview-docs build-docs run-docs build-linux build-windows build-macos dist-linux dist-windows dist-macos docker-build docker-up docker-down docker-logs docker-shell build-android build-android-release run-android install-android install-android-release log-android test-wave1 test-wave2 test-wave3 test-wave4 test-wave5 test-wave6 test-wave7 test-wave8 test-waves test-waves-all test-e2e-real-90 test-e2e-real-s1 test-e2e-real-s2 test-e2e-real-s3 test-desktop-e2e test-desktop-e2e-batch1 test-desktop-e2e-batch2 test-desktop-e2e-batch3 test-desktop-e2e-batch4 test-desktop-e2e-batch5 test-desktop-e2e-batch6 test-desktop-e2e-batch7 test-desktop-e2e-batch8 test-desktop-e2e-batch9 test-desktop-e2e-batch10
+.PHONY: all build build-release build-cli run run-release dist check review-check test test-backend test-frontend test-e2e test-e2e-all-90 test-e2e-suite-1 test-e2e-suite-2 test-e2e-suite-3 gen-corpus-suite-1 gen-corpus-suite-2 gen-corpus-suite-3 gen-corpus test-all test-wasm build-wasm check-wasm lint format clean clean-sweep clean-cache clean-all-cache dev dev-ui test-tri-e2e preview-docs build-docs run-docs build-linux build-windows build-macos dist-linux dist-windows dist-macos docker-build docker-up docker-down docker-logs docker-shell build-android build-android-release run-android install-android install-android-release log-android test-wave1 test-wave2 test-wave3 test-wave4 test-wave5 test-wave6 test-wave7 test-wave8 test-waves test-waves-all test-e2e-real-90 test-e2e-real-s1 test-e2e-real-s2 test-e2e-real-s3 test-desktop-e2e test-desktop-e2e-batch1 test-desktop-e2e-batch2 test-desktop-e2e-batch3 test-desktop-e2e-batch4 test-desktop-e2e-batch5 test-desktop-e2e-batch6 test-desktop-e2e-batch7 test-desktop-e2e-batch8 test-desktop-e2e-batch9 test-desktop-e2e-batch10
 
 # Auto-detect Windows and configure Git Bash / tools in PATH for GNU Make
 ifeq ($(OS),Windows_NT)
@@ -674,3 +674,15 @@ stats-watch:
 
 
 
+
+
+# Pre-push CodeRabbit-style static review check
+review-check:
+	cargo clippy --offline -p paperpilot-py -j 4 --no-deps -- -D warnings
+	@if command -v mypy >/dev/null 2>&1; then \
+		mypy paperpilot-py/paperpilot.pyi paperpilot-py/python/; \
+	else \
+		python3 -m py_compile paperpilot-py/paperpilot.pyi; \
+		find paperpilot-py/python -name '*.py' -exec python3 -m py_compile {} +; \
+	fi
+	npm --prefix packages/obsidian-paperpilot run typecheck
