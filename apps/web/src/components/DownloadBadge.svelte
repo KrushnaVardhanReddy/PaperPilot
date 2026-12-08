@@ -141,7 +141,7 @@
 
 {#if shouldRender}
 <a
-  href={`https://github.com/${repo}/releases`}
+  href={`https://github.com/${repo}/releases/latest`}
   target="_blank"
   rel="noopener noreferrer"
   class="downloads-badge"
