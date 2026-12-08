@@ -1,4 +1,6 @@
 import esbuild from "esbuild";
+import fs from "fs";
+import path from "path";
 import { createRequire } from "module";
 import process from "process";
 
@@ -30,7 +32,10 @@ const external = [
   "node:*"
 ];
 
-if (!hasWasmPkg) {
+const localWasmEntry = path.resolve("../../paperpilot-wasm/pkg/paperpilot_wasm.js");
+const hasLocalWasm = fs.existsSync(localWasmEntry);
+
+if (!hasWasmPkg && !hasLocalWasm) {
   external.push("paperpilot-wasm");
 }
 
@@ -38,6 +43,7 @@ const context = await esbuild.context({
   entryPoints: ["src/main.ts"],
   bundle: true,
   external,
+  alias: !hasWasmPkg && hasLocalWasm ? { "paperpilot-wasm": localWasmEntry } : undefined,
   loader: {
     ".wasm": "binary"
   },
