@@ -22,3 +22,8 @@
 - **4 Missing `_bytes` Variants:** `split_bytes`, `redact_bytes`, `encrypt_bytes`, `repair_bytes`.
 - **8 New Typed Tools:** `decrypt`, `sanitize`, `flatten`, `delete_pages`, `reorder_pages`, `extract_pages`, `crop`, `compare`.
 - **Type Stubs & Tests:** Updated `paperpilot-py/paperpilot.pyi` and `paperpilot-py/tests/test_paperpilot.py`.
+
+## Batch 2: AI/RAG & Python Automation Tools (`feature/python-sdk-all-tools`)
+- **3 Missing `_bytes` Variants:** `decrypt_bytes`, `sanitize_bytes`, `extract_pages_bytes`.
+- **9 New Typed Tools:** `extract_tables`, `search`, `scan_pii`, `bookmarks`, `to_html`, `to_json`, `set_metadata`, `page_numbers`, `scale_pages`.
+- **Type Stubs & Tests:** Updated `paperpilot-py/paperpilot.pyi` and `paperpilot-py/tests/test_paperpilot.py`.
