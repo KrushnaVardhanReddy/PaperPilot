@@ -73,7 +73,7 @@ import DefaultHeader from '@astrojs/starlight/components/Header.astro';
       }
     });
 
-    const isPrePython = ['v0.8.2', 'v0.8.1', 'v0.8.0', 'v0.7.0', 'v0.6.0', 'v0.5.0'].includes(version);
+    const isPrePython = ['v0.8.2', 'v0.8.1', 'v0.8.0', 'v0.7.0', 'v0.6.0', 'v0.5.0'].includes(ver);
 
     // B) Hide individual new tool links & Python SDK group for older versions
     const toolLinks = document.querySelectorAll<HTMLAnchorElement>('nav.sidebar a');
@@ -92,9 +92,10 @@ import DefaultHeader from '@astrojs/starlight/components/Header.astro';
 
     document.querySelectorAll<HTMLElement>('aside details, nav.sidebar details').forEach((details) => {
       const summary = details.querySelector('summary');
-      if (summary && summary.textContent?.includes('Python SDK')) {
-        const parentLi = details.closest('li') || details;
-        (parentLi as HTMLElement).style.display = isPrePython ? 'none' : '';
+      if (summary && (summary.textContent || '').includes('Python SDK')) {
+        const parentLi = (details.closest('li') || details) as HTMLElement;
+        parentLi.hidden = isPrePython;
+        parentLi.style.setProperty('display', isPrePython ? 'none' : '', isPrePython ? 'important' : '');
       }
     });
 
