@@ -27,3 +27,7 @@
 - **3 Missing `_bytes` Variants:** `decrypt_bytes`, `sanitize_bytes`, `extract_pages_bytes`.
 - **9 New Typed Tools:** `extract_tables`, `search`, `scan_pii`, `bookmarks`, `to_html`, `to_json`, `set_metadata`, `page_numbers`, `scale_pages`.
 - **Type Stubs & Tests:** Updated `paperpilot-py/paperpilot.pyi` and `paperpilot-py/tests/test_paperpilot.py`.
+
+## Batch 3: Remaining Core PDF Operations (`feature/python-sdk-all-tools`)
+- **22 New Typed Tools:** `validate`, `hash_pdf`, `burst`, `bates`, `header_footer`, `linearize`, `cleanup`, `classify`, `extract_images`, `auto_rotate`, `booklet`, `dedup_streams`, `extract_patterns`, `invert_colors`, `merge_alternate`, `nup`, `posterize`, `remove_signatures`, `split_by_outline`, `stamp`, `to_epub`, `to_pdfa`.
+- **Type Stubs & Tests:** Updated `paperpilot-py/paperpilot.pyi` and `paperpilot-py/tests/test_real_pdfs.py` with unmocked real-PDF tests.
