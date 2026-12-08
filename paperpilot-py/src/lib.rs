@@ -4,16 +4,54 @@ use paperpilot_core::error::PdfError;
 use paperpilot_core::traits::PdfOperation;
 use paperpilot_pdf::document::LopdfDocument;
 use paperpilot_pdf::operations::{
+    bates::BatesNumberingOperation,
+    bookmarks::BookmarksOperation,
+    burst::BurstOperation,
+    classify::PdfClassifyOperation,
+    cleanup::RemoveBlankPagesOperation,
+    compare::CompareOperation,
     compress::CompressOperation,
+    conversion::{PdfToHtmlOperation, PdfToJsonOperation},
+    crop::{CropBox, CropPagesOperation},
+    decrypt::DecryptOperation,
+    delete::DeletePagesOperation,
     encrypt::EncryptOperation,
+    extract::ExtractPagesOperation,
+    extract_images::ExtractImagesOperation,
     extract_text::run_extract_text_bytes,
+    flatten::FlattenOperation,
+    hash::IntegrityHashOperation,
+    header_footer::HeaderFooterOperation,
     info::InfoOperation,
+    linearize::LinearizeOperation,
     merge::MergeOperation,
+    metadata::MetadataOperation,
+    page_numbers::PageNumbersOperation,
+    pdf_a::PdfAConversionOperation,
+    pdf_auto_rotate::{PdfAutoRotateOptions, pdf_auto_rotate_bytes},
+    pdf_booklet::{PdfBookletOptions, pdf_booklet_bytes},
     pdf_chunk::{ChunkOptions, chunk_pdf_bytes},
+    pdf_dedup_streams::{PdfDedupStreamsOptions, pdf_dedup_streams_bytes},
+    pdf_extract_patterns::{PdfExtractPatternsOptions, pdf_extract_patterns_bytes},
+    pdf_invert_colors::{InvertColorsOptions, invert_pdf_colors},
+    pdf_merge_alternate::{PdfMergeAlternateOptions, pdf_merge_alternate_bytes},
+    pdf_nup::{PdfNupOptions, pdf_nup_bytes},
+    pdf_posterize::{PdfPosterizeOptions, pdf_posterize_bytes},
+    pdf_remove_signatures::{PdfRemoveSignaturesOptions, pdf_remove_signatures_bytes},
+    pdf_scale_pages::{PdfScalePagesOptions, pdf_scale_pages_bytes},
+    pdf_split_by_outline::{PdfSplitByOutlineOptions, pdf_split_by_outline_bytes},
+    pdf_stamp::{PdfStampOptions, pdf_stamp_bytes},
+    pdf_to_epub::{PdfToEpubOptions, pdf_to_epub_bytes},
+    pii::{PiiScanOptions, scan_pii as run_scan_pii},
     redact::RedactOperation,
+    reorder::ReorderPagesOperation,
     repair::RepairOperation,
     rotate::RotatePagesOperation,
+    sanitize::{SanitizeOptions, sanitize_pdf},
+    search::search_pdf_bytes,
     split::SplitOperation,
+    table::{TableExtractOptions, extract_tables_bytes},
+    validate::ValidateOperation,
     watermark::WatermarkOperation,
 };
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
@@ -163,9 +201,11 @@ fn chunk_rag<'py>(
 ) -> PyResult<Bound<'py, PyList>> {
     let chunk_result = py
         .allow_threads(|| {
-            let mut opts = ChunkOptions::default();
-            opts.target_tokens = max_tokens;
-            opts.overlap_tokens = overlap;
+            let opts = ChunkOptions {
+                target_tokens: max_tokens,
+                overlap_tokens: overlap,
+                ..Default::default()
+            };
             chunk_pdf_bytes(&pdf, opts)
         })
         .map_err(map_pdf_err)?;
@@ -301,6 +341,7 @@ fn rotate<'py>(
 
 /// Add a diagonal text watermark to a PDF.
 #[pyfunction]
+#[allow(clippy::too_many_arguments)]
 #[pyo3(signature = (pdf, text, angle=45.0, opacity=0.2, font_size=None, color=None, pages=None))]
 fn watermark<'py>(
     py: Python<'py>,
@@ -397,6 +438,7 @@ fn rotate_bytes<'py>(
 
 /// In-memory bytes alias for `watermark` (for RAG/FastAPI pipelines).
 #[pyfunction]
+#[allow(clippy::too_many_arguments)]
 #[pyo3(signature = (pdf, text, angle=45.0, opacity=0.2, font_size=None, color=None, pages=None))]
 fn watermark_bytes<'py>(
     py: Python<'py>,
@@ -409,6 +451,804 @@ fn watermark_bytes<'py>(
     pages: Option<Vec<u32>>,
 ) -> PyResult<Bound<'py, PyBytes>> {
     watermark(py, pdf, text, angle, opacity, font_size, color, pages)
+}
+
+/// In-memory bytes alias for `split` (for RAG/FastAPI pipelines).
+#[pyfunction]
+fn split_bytes<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    ranges: &str,
+) -> PyResult<Vec<Bound<'py, PyBytes>>> {
+    split(py, pdf, ranges)
+}
+
+/// In-memory bytes alias for `redact` (for RAG/FastAPI pipelines).
+#[pyfunction]
+#[pyo3(signature = (pdf, terms, overlay_text=None))]
+fn redact_bytes<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    terms: Vec<String>,
+    overlay_text: Option<String>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    redact(py, pdf, terms, overlay_text)
+}
+
+/// In-memory bytes alias for `encrypt` (for RAG/FastAPI pipelines).
+#[pyfunction]
+#[pyo3(signature = (pdf, user_password, owner_password=None))]
+fn encrypt_bytes<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    user_password: String,
+    owner_password: Option<String>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    encrypt(py, pdf, user_password, owner_password)
+}
+
+/// In-memory bytes alias for `repair` (for RAG/FastAPI pipelines).
+#[pyfunction]
+fn repair_bytes<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
+    repair(py, pdf)
+}
+
+fn save_doc(mut doc: LopdfDocument) -> Result<Vec<u8>, PdfError> {
+    let mut out = Vec::new();
+    doc.inner.save_to(&mut out).map_err(PdfError::IoError)?;
+    Ok(out)
+}
+
+/// Decrypt a password-protected PDF document.
+#[pyfunction]
+#[pyo3(signature = (pdf, password=None))]
+fn decrypt<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    password: Option<String>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let op = DecryptOperation::new(password);
+            op.execute(&mut doc)?;
+            save_doc(doc)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+/// Sanitize a PDF by stripping metadata, attachments, scripts, thumbnails, and private data.
+#[pyfunction]
+#[pyo3(signature = (
+    pdf,
+    remove_metadata=true,
+    remove_attachments=true,
+    remove_scripts=true,
+    remove_thumbnails=true,
+    remove_private_data=true
+))]
+fn sanitize<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    remove_metadata: bool,
+    remove_attachments: bool,
+    remove_scripts: bool,
+    remove_thumbnails: bool,
+    remove_private_data: bool,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let opts = SanitizeOptions {
+        remove_metadata,
+        remove_attachments,
+        remove_scripts,
+        remove_thumbnails,
+        remove_private_data,
+    };
+    let bytes = py
+        .allow_threads(|| sanitize_pdf(&pdf, &opts).map(|(out, _)| out))
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+/// Flatten interactive form widgets and annotations into static page content.
+#[pyfunction]
+fn flatten<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let op = FlattenOperation::new();
+            op.execute(&mut doc)?;
+            save_doc(doc)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+/// Delete specific 1-based pages from a PDF.
+#[pyfunction]
+fn delete_pages<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    pages: Vec<u32>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let op = DeletePagesOperation::new(pages);
+            op.execute(&mut doc)?;
+            save_doc(doc)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+/// Reorder pages in a PDF according to a 1-based page order.
+#[pyfunction]
+fn reorder_pages<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    order: Vec<u32>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let op = ReorderPagesOperation::new(order);
+            op.execute(&mut doc)?;
+            save_doc(doc)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+/// Extract specific 1-based pages into a new PDF.
+#[pyfunction]
+fn extract_pages<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    pages: Vec<u32>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let op = ExtractPagesOperation::new(pages);
+            op.execute(&mut doc)?;
+            save_doc(doc)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+/// Crop all pages in a PDF to the given bounding box (in points).
+#[pyfunction]
+fn crop<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    left: f32,
+    bottom: f32,
+    right: f32,
+    top: f32,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let op = CropPagesOperation::new(CropBox {
+                left,
+                bottom,
+                right,
+                top,
+            });
+            op.execute(&mut doc)?;
+            save_doc(doc)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+/// Compare two PDFs and return a dict with `diff_detected` (bool) and `pages` (list[int]).
+#[pyfunction]
+fn compare<'py>(
+    py: Python<'py>,
+    pdf_a: Vec<u8>,
+    pdf_b: Vec<u8>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let result = py
+        .allow_threads(|| -> Result<(bool, Vec<u32>), PdfError> {
+            let mut doc_a = LopdfDocument::from_bytes(&pdf_a)?;
+            let mut tmp_b = tempfile::NamedTempFile::new()
+                .map_err(PdfError::IoError)?;
+            std::io::Write::write_all(&mut tmp_b, &pdf_b)
+                .map_err(PdfError::IoError)?;
+            let op = CompareOperation {
+                input_b: Some(tmp_b.path().to_string_lossy().into_owned()),
+                result: std::sync::Mutex::new(None),
+            };
+            op.execute(&mut doc_a)?;
+            let res = op
+                .result
+                .lock()
+                .map_err(|_| PdfError::InvalidInput("Compare mutex poisoned".to_string()))?
+                .take()
+                .unwrap_or_default();
+            Ok((res.diff_detected, res.pages))
+        })
+        .map_err(map_pdf_err)?;
+    let dict = PyDict::new(py);
+    dict.set_item("diff_detected", result.0)?;
+    dict.set_item("pages", result.1)?;
+    Ok(dict)
+}
+
+#[pyfunction]
+#[pyo3(signature = (pdf, password = None))]
+fn decrypt_bytes<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    password: Option<String>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    decrypt(py, pdf, password)
+}
+
+#[pyfunction]
+#[pyo3(signature = (
+    pdf,
+    remove_metadata = true,
+    remove_attachments = true,
+    remove_scripts = true,
+    remove_thumbnails = true,
+    remove_private_data = true
+))]
+fn sanitize_bytes<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    remove_metadata: bool,
+    remove_attachments: bool,
+    remove_scripts: bool,
+    remove_thumbnails: bool,
+    remove_private_data: bool,
+) -> PyResult<Bound<'py, PyBytes>> {
+    sanitize(
+        py,
+        pdf,
+        remove_metadata,
+        remove_attachments,
+        remove_scripts,
+        remove_thumbnails,
+        remove_private_data,
+    )
+}
+
+#[pyfunction]
+fn extract_pages_bytes<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    pages: Vec<u32>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    extract_pages(py, pdf, pages)
+}
+
+#[pyfunction]
+#[pyo3(signature = (pdf, format = "json".to_string(), pages = None))]
+fn extract_tables(
+    py: Python<'_>,
+    pdf: Vec<u8>,
+    format: String,
+    pages: Option<String>,
+) -> PyResult<String> {
+    py.allow_threads(|| {
+        let mut options = TableExtractOptions {
+            format,
+            ..Default::default()
+        };
+        if let Some(p) = pages {
+            options.pages = p;
+        }
+        let result = extract_tables_bytes(&pdf, &options)?;
+        serde_json::to_string(&result)
+            .map_err(|e| PdfError::InvalidInput(format!("Serialization error: {e}")))
+    })
+    .map_err(map_pdf_err)
+}
+
+#[pyfunction]
+fn search(py: Python<'_>, pdf: Vec<u8>, query: String) -> PyResult<Vec<u32>> {
+    py.allow_threads(|| search_pdf_bytes(&pdf, &query))
+        .map_err(map_pdf_err)
+}
+
+#[pyfunction]
+fn scan_pii(py: Python<'_>, pdf: Vec<u8>) -> PyResult<String> {
+    py.allow_threads(|| {
+        let options = PiiScanOptions::default();
+        let report = run_scan_pii(&pdf, &options)?;
+        serde_json::to_string(&report)
+            .map_err(|e| PdfError::InvalidInput(format!("Serialization error: {e}")))
+    })
+    .map_err(map_pdf_err)
+}
+
+#[pyfunction]
+fn bookmarks(py: Python<'_>, pdf: Vec<u8>) -> PyResult<String> {
+    py.allow_threads(|| {
+        let doc = LopdfDocument::from_bytes(&pdf)?;
+        let items = BookmarksOperation::extract(&doc.inner);
+        serde_json::to_string(&items)
+            .map_err(|e| PdfError::InvalidInput(format!("Serialization error: {e}")))
+    })
+    .map_err(map_pdf_err)
+}
+
+#[pyfunction]
+#[pyo3(signature = (pdf, preset = None, custom_css = None))]
+fn to_html(
+    py: Python<'_>,
+    pdf: Vec<u8>,
+    preset: Option<String>,
+    custom_css: Option<String>,
+) -> PyResult<String> {
+    py.allow_threads(|| {
+        let mut doc = LopdfDocument::from_bytes(&pdf)?;
+        let op = PdfToHtmlOperation::with_options(preset, custom_css);
+        op.execute(&mut doc)?;
+        let html = op
+            .extracted_html
+            .lock()
+            .map_err(|_| PdfError::InvalidInput("HTML mutex poisoned".to_string()))?
+            .take()
+            .unwrap_or_default();
+        Ok(html)
+    })
+    .map_err(map_pdf_err)
+}
+
+#[pyfunction]
+#[pyo3(signature = (pdf, document_name = "document.pdf".to_string()))]
+fn to_json(py: Python<'_>, pdf: Vec<u8>, document_name: String) -> PyResult<String> {
+    py.allow_threads(|| {
+        let mut doc = LopdfDocument::from_bytes(&pdf)?;
+        let op = PdfToJsonOperation::new(document_name);
+        op.execute(&mut doc)?;
+        let json = op
+            .extracted_json
+            .lock()
+            .map_err(|_| PdfError::InvalidInput("JSON mutex poisoned".to_string()))?
+            .take()
+            .unwrap_or_default();
+        Ok(json)
+    })
+    .map_err(map_pdf_err)
+}
+
+#[pyfunction]
+#[pyo3(signature = (pdf, title = None, author = None, subject = None, keywords = None))]
+fn set_metadata<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    title: Option<String>,
+    author: Option<String>,
+    subject: Option<String>,
+    keywords: Option<String>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let mut op = MetadataOperation::new();
+            op.title = title;
+            op.author = author;
+            op.subject = subject;
+            op.keywords = keywords;
+            op.execute(&mut doc)?;
+            save_doc(doc)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
+#[pyo3(signature = (pdf, position = "bottom-center".to_string(), format = "{n}/{total}".to_string()))]
+fn page_numbers<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    position: String,
+    format: String,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let op = PageNumbersOperation::new(position, format);
+            op.execute(&mut doc)?;
+            save_doc(doc)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
+#[pyo3(signature = (
+    pdf,
+    target_size = "A4".to_string(),
+    scale_factor = 1.0,
+    maintain_aspect_ratio = true,
+    center_content = true
+))]
+fn scale_pages<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    target_size: String,
+    scale_factor: f32,
+    maintain_aspect_ratio: bool,
+    center_content: bool,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let options = PdfScalePagesOptions {
+                target_size,
+                scale_factor,
+                maintain_aspect_ratio,
+                center_content,
+            };
+            pdf_scale_pages_bytes(&pdf, &options)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
+fn validate<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyDict>> {
+    let valid = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let op = ValidateOperation::new();
+            Ok::<bool, PdfError>(op.execute(&mut doc).is_ok())
+        })
+        .map_err(map_pdf_err)?;
+    let dict = PyDict::new(py);
+    dict.set_item("valid", valid)?;
+    Ok(dict)
+}
+
+#[pyfunction]
+fn hash_pdf<'py>(py: Python<'py>, input_path: String) -> PyResult<String> {
+    py.allow_threads(|| {
+        let bytes = std::fs::read(&input_path)
+            .map_err(|e| PdfError::InvalidInput(format!("Failed to read {input_path}: {e}")))?;
+        let mut doc = LopdfDocument::from_bytes(&bytes)?;
+        let op = IntegrityHashOperation::new(PathBuf::from(&input_path));
+        op.execute(&mut doc)?;
+        let (hash_hex, _) = op
+            .hash_result
+            .lock()
+            .map_err(|_| PdfError::Other("Failed to acquire hash mutex lock".to_string()))?
+            .take()
+            .ok_or_else(|| PdfError::Other("Hash result was not populated".to_string()))?;
+        Ok::<String, PdfError>(hash_hex)
+    })
+    .map_err(map_pdf_err)
+}
+
+#[pyfunction]
+fn burst<'py>(py: Python<'py>, pdf: Vec<u8>, output_dir: String) -> PyResult<Vec<String>> {
+    let paths = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let before: std::collections::HashSet<PathBuf> = if PathBuf::from(&output_dir).exists() {
+                std::fs::read_dir(&output_dir)
+                    .map_err(|e| PdfError::InvalidInput(format!("Failed to read {output_dir}: {e}")))?
+                    .filter_map(|e| e.ok().map(|entry| entry.path()))
+                    .collect()
+            } else {
+                std::collections::HashSet::new()
+            };
+            let op = BurstOperation::new(PathBuf::from(&output_dir));
+            op.execute(&mut doc)?;
+            let mut out: Vec<String> = std::fs::read_dir(&output_dir)
+                .map_err(|e| PdfError::InvalidInput(format!("Failed to read {output_dir}: {e}")))?
+                .filter_map(|e| e.ok())
+                .map(|e| e.path())
+                .filter(|p| !before.contains(p))
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect();
+            out.sort();
+            Ok::<Vec<String>, PdfError>(out)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(paths)
+}
+
+#[pyfunction]
+#[pyo3(signature = (
+    pdf,
+    start_number = 1,
+    prefix = "".to_string(),
+    padding = 6,
+    position = "bottom-right".to_string()
+))]
+fn bates<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    start_number: u32,
+    prefix: String,
+    padding: usize,
+    position: String,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let op = BatesNumberingOperation::new(start_number, prefix, padding)
+                .with_position(position);
+            op.execute(&mut doc)?;
+            save_doc(doc)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
+#[pyo3(signature = (pdf, text, position = "bottom-center".to_string()))]
+fn header_footer<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    text: String,
+    position: String,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let op = HeaderFooterOperation::new(text, position);
+            op.execute(&mut doc)?;
+            save_doc(doc)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
+fn linearize<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let op = LinearizeOperation::new();
+            op.execute(&mut doc)?;
+            save_doc(doc)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
+#[pyo3(signature = (pdf, sensitivity = 1))]
+fn cleanup<'py>(py: Python<'py>, pdf: Vec<u8>, sensitivity: u8) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let op = RemoveBlankPagesOperation::new(sensitivity);
+            op.execute(&mut doc)?;
+            save_doc(doc)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
+fn classify<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<String> {
+    let result = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let op = PdfClassifyOperation::new();
+            op.execute(&mut doc)?;
+            let classification = op
+                .classification
+                .lock()
+                .map_err(|_| PdfError::Other("Failed to acquire classification mutex lock".to_string()))?
+                .take()
+                .ok_or_else(|| PdfError::Other("Classification result was not populated".to_string()))?;
+            Ok::<_, PdfError>(classification)
+        })
+        .map_err(map_pdf_err)?;
+    serde_json::to_string(&result)
+        .map_err(|e| PyRuntimeError::new_err(format!("Serialization error: {e}")))
+}
+
+#[pyfunction]
+fn extract_images<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    output_dir: String,
+) -> PyResult<Vec<String>> {
+    let paths = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let before: std::collections::HashSet<PathBuf> = if PathBuf::from(&output_dir).exists() {
+                std::fs::read_dir(&output_dir)
+                    .map_err(|e| PdfError::InvalidInput(format!("Failed to read {output_dir}: {e}")))?
+                    .filter_map(|e| e.ok().map(|entry| entry.path()))
+                    .collect()
+            } else {
+                std::collections::HashSet::new()
+            };
+            let op = ExtractImagesOperation::new(PathBuf::from(&output_dir));
+            op.execute(&mut doc)?;
+            let mut out: Vec<String> = std::fs::read_dir(&output_dir)
+                .map_err(|e| PdfError::InvalidInput(format!("Failed to read {output_dir}: {e}")))?
+                .filter_map(|e| e.ok())
+                .map(|e| e.path())
+                .filter(|p| !before.contains(p))
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect();
+            out.sort();
+            Ok::<Vec<String>, PdfError>(out)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(paths)
+}
+
+#[pyfunction]
+fn auto_rotate<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| pdf_auto_rotate_bytes(&pdf, &PdfAutoRotateOptions::default()))
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
+fn booklet<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| pdf_booklet_bytes(&pdf, &PdfBookletOptions::default()))
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
+fn dedup_streams<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| pdf_dedup_streams_bytes(&pdf, &PdfDedupStreamsOptions::default()))
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
+#[pyo3(signature = (pdf, pattern))]
+fn extract_patterns<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    pattern: String,
+) -> PyResult<String> {
+    let report = py
+        .allow_threads(|| {
+            let mut patterns = std::collections::HashMap::new();
+            patterns.insert("match".to_string(), pattern);
+            let options = PdfExtractPatternsOptions {
+                patterns,
+                ..Default::default()
+            };
+            pdf_extract_patterns_bytes(&pdf, &options)
+        })
+        .map_err(map_pdf_err)?;
+    String::from_utf8(report)
+        .map_err(|e| PyRuntimeError::new_err(format!("Invalid UTF-8 in report: {e}")))
+}
+
+#[pyfunction]
+fn invert_colors<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let options = InvertColorsOptions {
+                mode: None,
+                pages: None,
+            };
+            invert_pdf_colors(&mut doc.inner, &options)?;
+            save_doc(doc)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
+fn merge_alternate<'py>(
+    py: Python<'py>,
+    pdf_a: Vec<u8>,
+    pdf_b: Vec<u8>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            pdf_merge_alternate_bytes(&pdf_a, &pdf_b, &PdfMergeAlternateOptions::default())
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
+#[pyo3(signature = (pdf, pages_per_sheet = 2))]
+fn nup<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    pages_per_sheet: u32,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let options = PdfNupOptions {
+                nup: pages_per_sheet,
+                ..Default::default()
+            };
+            pdf_nup_bytes(&pdf, &options)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
+#[pyo3(signature = (pdf, sheet_size = "A4".to_string()))]
+fn posterize<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    sheet_size: String,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let options = PdfPosterizeOptions {
+                target_sheet: sheet_size,
+                ..Default::default()
+            };
+            pdf_posterize_bytes(&pdf, &options)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
+fn remove_signatures<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            pdf_remove_signatures_bytes(&pdf, &PdfRemoveSignaturesOptions::default())
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
+fn split_by_outline<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            pdf_split_by_outline_bytes(&pdf, &PdfSplitByOutlineOptions::default())
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
+#[pyo3(signature = (pdf, image_data))]
+fn stamp<'py>(py: Python<'py>, pdf: Vec<u8>, image_data: String) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let options = PdfStampOptions {
+                image_data: Some(image_data),
+                ..Default::default()
+            };
+            pdf_stamp_bytes(&pdf, &options)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
+fn to_epub<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| pdf_to_epub_bytes(&pdf, &PdfToEpubOptions::default()))
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
+fn to_pdfa<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
+    let bytes = py
+        .allow_threads(|| {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let op = PdfAConversionOperation::new();
+            op.execute(&mut doc)?;
+            save_doc(doc)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
 }
 
 struct ToolCatalogEntry {
@@ -617,6 +1457,52 @@ fn paperpilot(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(info_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(rotate_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(watermark_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(split_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(redact_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(encrypt_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(repair_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(decrypt, m)?)?;
+    m.add_function(wrap_pyfunction!(sanitize, m)?)?;
+    m.add_function(wrap_pyfunction!(flatten, m)?)?;
+    m.add_function(wrap_pyfunction!(delete_pages, m)?)?;
+    m.add_function(wrap_pyfunction!(reorder_pages, m)?)?;
+    m.add_function(wrap_pyfunction!(extract_pages, m)?)?;
+    m.add_function(wrap_pyfunction!(crop, m)?)?;
+    m.add_function(wrap_pyfunction!(compare, m)?)?;
+    m.add_function(wrap_pyfunction!(decrypt_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(sanitize_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(extract_pages_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(extract_tables, m)?)?;
+    m.add_function(wrap_pyfunction!(search, m)?)?;
+    m.add_function(wrap_pyfunction!(scan_pii, m)?)?;
+    m.add_function(wrap_pyfunction!(bookmarks, m)?)?;
+    m.add_function(wrap_pyfunction!(to_html, m)?)?;
+    m.add_function(wrap_pyfunction!(to_json, m)?)?;
+    m.add_function(wrap_pyfunction!(set_metadata, m)?)?;
+    m.add_function(wrap_pyfunction!(page_numbers, m)?)?;
+    m.add_function(wrap_pyfunction!(scale_pages, m)?)?;
+    m.add_function(wrap_pyfunction!(validate, m)?)?;
+    m.add_function(wrap_pyfunction!(hash_pdf, m)?)?;
+    m.add_function(wrap_pyfunction!(burst, m)?)?;
+    m.add_function(wrap_pyfunction!(bates, m)?)?;
+    m.add_function(wrap_pyfunction!(header_footer, m)?)?;
+    m.add_function(wrap_pyfunction!(linearize, m)?)?;
+    m.add_function(wrap_pyfunction!(cleanup, m)?)?;
+    m.add_function(wrap_pyfunction!(classify, m)?)?;
+    m.add_function(wrap_pyfunction!(extract_images, m)?)?;
+    m.add_function(wrap_pyfunction!(auto_rotate, m)?)?;
+    m.add_function(wrap_pyfunction!(booklet, m)?)?;
+    m.add_function(wrap_pyfunction!(dedup_streams, m)?)?;
+    m.add_function(wrap_pyfunction!(extract_patterns, m)?)?;
+    m.add_function(wrap_pyfunction!(invert_colors, m)?)?;
+    m.add_function(wrap_pyfunction!(merge_alternate, m)?)?;
+    m.add_function(wrap_pyfunction!(nup, m)?)?;
+    m.add_function(wrap_pyfunction!(posterize, m)?)?;
+    m.add_function(wrap_pyfunction!(remove_signatures, m)?)?;
+    m.add_function(wrap_pyfunction!(split_by_outline, m)?)?;
+    m.add_function(wrap_pyfunction!(stamp, m)?)?;
+    m.add_function(wrap_pyfunction!(to_epub, m)?)?;
+    m.add_function(wrap_pyfunction!(to_pdfa, m)?)?;
     Ok(())
 }
 

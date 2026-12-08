@@ -97,7 +97,8 @@ def main() -> None:
 
     grand_total = gh_total + npm_total + pypi_total
 
-    print(f"🚀 PaperPilot Monitor  |  ⭐ {stars:,} Stars")
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    print(f"🚀 PaperPilot Monitor  |  ⭐ {stars:,} Stars  |  🕒 {now}")
     print("═" * 48)
     print(f"📥 Total Downloads : {grand_total:,}  (npm: {npm_total:,} [7d: {npm_7d:,}] | PyPI: {pypi_total:,} | Desktop: {gh_total:,})")
     print("─" * 48)

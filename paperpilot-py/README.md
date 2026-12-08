@@ -44,3 +44,24 @@ watermarked = paperpilot.watermark(compressed, text="INTERNAL", opacity=0.2)
 - **Redact & Secure:** `redact`, `encrypt`
 - **Transform:** `merge`, `split`, `compress`, `rotate`, `watermark`, `repair`
 - **Tool Registry:** `list_tools`, `run_tool`
+
+## LangChain & LlamaIndex Loaders
+
+Install the optional integration extras:
+
+```bash
+pip install "usepaperpilot[langchain]"
+pip install "usepaperpilot[llamaindex]"
+```
+
+```python
+from paperpilot_loaders import PaperPilotPDFLoader, PaperPilotPDFReader
+
+# LangChain (mode: "markdown" | "text" | "chunks")
+loader = PaperPilotPDFLoader("document.pdf", mode="chunks", max_tokens=512, overlap=50)
+lc_docs = loader.load()
+
+# LlamaIndex (mode: "markdown" | "text" | "chunks")
+reader = PaperPilotPDFReader(mode="markdown")
+li_docs = reader.load_data("document.pdf", extra_info={"corpus": "papers"})
+```

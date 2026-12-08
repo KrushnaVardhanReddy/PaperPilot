@@ -1,7 +1,7 @@
 {
   "name": "@usepaperpilot/mcp",
-  "version": "0.8.2",
-  "description": "Zero-install Model Context Protocol (MCP) server for PaperPilot PDF manipulation & intelligence",
+  "version": "0.10.0",
+  "description": "Local-first PDF manipulation & RAG prep MCP server — extract, chunk, redact, merge, split, and compare PDFs locally",
   "main": "bin/paperpilot-mcp.js",
   "bin": {
     "paperpilot-mcp": "./bin/paperpilot-mcp.js"
@@ -25,6 +25,8 @@
     "pdf",
     "paperpilot",
     "ai-agent",
+    "rag",
+    "markdown",
     "claude",
     "cursor"
   ],
