@@ -1,0 +1,28 @@
+{
+  "name": "obsidian-paperpilot",
+  "version": "0.10.0",
+  "description": "PaperPilot PDF plugin for Obsidian (100% local via paperpilot-wasm)",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+    "typecheck": "tsc -noEmit -skipLibCheck"
+  },
+  "keywords": [
+    "obsidian",
+    "pdf",
+    "markdown",
+    "rag",
+    "wasm"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "esbuild": "^0.20.2",
+    "obsidian": "^1.5.7",
+    "typescript": "^5.3.3"
+  },
+  "optionalDependencies": {
+    "paperpilot-wasm": "^0.10.0"
+  }
+}
