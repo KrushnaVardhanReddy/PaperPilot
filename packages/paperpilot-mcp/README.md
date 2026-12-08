@@ -1,7 +1,7 @@
 # @usepaperpilot/mcp
 
-> **Zero-Install Model Context Protocol (MCP) Server for PaperPilot**  
-> Run PaperPilot's complete, 92+ tool PDF manipulation & document intelligence suite directly from Claude Desktop, Cursor, Gemini CLI, or any MCP client via `npx`.
+> **Local-First PDF Manipulation & RAG Prep MCP Server**  
+> Give Claude Desktop, Cursor, Claude Code, or any MCP client 92+ local Rust PDF tools — extract Markdown/JSON, chunk for RAG, redact PII, merge, split, encrypt, and compare PDFs with zero cloud uploads via `npx`.
 
 [![npm version](https://img.shields.io/npm/v/@usepaperpilot/mcp.svg)](https://www.npmjs.com/package/@usepaperpilot/mcp)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
