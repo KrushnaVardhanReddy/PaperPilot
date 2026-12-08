@@ -1,0 +1,10 @@
+{
+  "id": "paperpilot",
+  "name": "PaperPilot PDF",
+  "version": "0.10.0",
+  "minAppVersion": "1.5.0",
+  "description": "100% local PDF to Markdown Note & RAG Chunks inside Obsidian using paperpilot-wasm.",
+  "author": "PaperPilot",
+  "authorUrl": "https://github.com/paperpilot/paperpilot",
+  "isDesktopOnly": false
+}
