@@ -1,4 +1,4 @@
-import { Notice, Plugin, TFile } from "obsidian";
+import { Notice, Plugin, stringifyYaml, TFile } from "obsidian";
 import { getPaperPilotWasm, PdfMetadata } from "./wasm";
 
 export default class PaperPilotPlugin extends Plugin {
@@ -36,20 +36,28 @@ export default class PaperPilotPlugin extends Plugin {
     return new Uint8Array(buffer);
   }
 
-  private formatFrontmatter(file: TFile, meta: PdfMetadata): string {
-    const title = (meta.title || file.basename).replace(/"/g, '\\"');
-    const lines = [
-      "---",
-      `title: "${title}"`,
-      `source: "[[${file.path}]]"`,
-      `pages: ${meta.pages ?? 0}`,
-      `converted_at: "${new Date().toISOString()}"`
-    ];
-    if (meta.author) {
-      lines.push(`author: "${String(meta.author).replace(/"/g, '\\"')}"`);
+  private getUnusedOutputPath(basePath: string, suffix: string): string {
+    const stem = basePath.replace(/\.pdf$/i, "");
+    let candidate = `${stem}${suffix}`;
+    let counter = 1;
+    while (this.app.vault.getAbstractFileByPath(candidate) !== null) {
+      candidate = `${stem} (${counter})${suffix}`;
+      counter++;
     }
-    lines.push("---", "");
-    return lines.join("\n");
+    return candidate;
+  }
+
+  private formatFrontmatter(file: TFile, meta: PdfMetadata): string {
+    const frontmatter: Record<string, unknown> = {
+      title: meta.title || file.basename,
+      source: `[[${file.path}]]`,
+      pages: meta.pages ?? 0,
+      converted_at: new Date().toISOString()
+    };
+    if (meta.author) {
+      frontmatter.author = String(meta.author);
+    }
+    return `---\n${stringifyYaml(frontmatter)}---\n`;
   }
 
   private async handleConvertPdfToMarkdown(): Promise<void> {
@@ -65,17 +73,9 @@ export default class PaperPilotPlugin extends Plugin {
         wasm.extractMetadata(bytes).catch(() => ({ pages: 0 }))
       ]);
 
-      const targetPath = file.path.replace(/\.pdf$/i, ".md");
+      const targetPath = this.getUnusedOutputPath(file.path, ".md");
       const content = `${this.formatFrontmatter(file, metadata)}${markdown}`;
-
-      const existing = this.app.vault.getAbstractFileByPath(targetPath);
-      let noteFile: TFile;
-      if (existing instanceof TFile) {
-        await this.app.vault.modify(existing, content);
-        noteFile = existing;
-      } else {
-        noteFile = await this.app.vault.create(targetPath, content);
-      }
+      const noteFile = await this.app.vault.create(targetPath, content);
 
       await this.app.workspace.getLeaf(false).openFile(noteFile);
       new Notice(`PaperPilot: Created ${noteFile.name}`);
@@ -117,7 +117,7 @@ export default class PaperPilotPlugin extends Plugin {
       const bytes = await this.readPdfBytes(file);
       const chunks = await wasm.chunkPdf(bytes);
 
-      const targetPath = file.path.replace(/\.pdf$/i, ".chunks.json");
+      const targetPath = this.getUnusedOutputPath(file.path, ".chunks.json");
       const payload = JSON.stringify(
         {
           source: file.path,
@@ -129,12 +129,7 @@ export default class PaperPilotPlugin extends Plugin {
         2
       );
 
-      const existing = this.app.vault.getAbstractFileByPath(targetPath);
-      if (existing instanceof TFile) {
-        await this.app.vault.modify(existing, payload);
-      } else {
-        await this.app.vault.create(targetPath, payload);
-      }
+      await this.app.vault.create(targetPath, payload);
 
       new Notice(`PaperPilot: Saved ${chunks.length} RAG chunks to ${targetPath}`);
     } catch (err) {

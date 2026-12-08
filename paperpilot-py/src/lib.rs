@@ -688,28 +688,28 @@ fn decrypt_bytes<'py>(
 #[pyo3(signature = (
     pdf,
     remove_metadata = true,
-    remove_annotations = true,
-    remove_javascript = true,
-    remove_links = false,
-    remove_embedded_files = true
+    remove_attachments = true,
+    remove_scripts = true,
+    remove_thumbnails = true,
+    remove_private_data = true
 ))]
 fn sanitize_bytes<'py>(
     py: Python<'py>,
     pdf: Vec<u8>,
     remove_metadata: bool,
-    remove_annotations: bool,
-    remove_javascript: bool,
-    remove_links: bool,
-    remove_embedded_files: bool,
+    remove_attachments: bool,
+    remove_scripts: bool,
+    remove_thumbnails: bool,
+    remove_private_data: bool,
 ) -> PyResult<Bound<'py, PyBytes>> {
     sanitize(
         py,
         pdf,
         remove_metadata,
-        remove_annotations,
-        remove_javascript,
-        remove_links,
-        remove_embedded_files,
+        remove_attachments,
+        remove_scripts,
+        remove_thumbnails,
+        remove_private_data,
     )
 }
 
@@ -838,7 +838,7 @@ fn set_metadata<'py>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (pdf, position = "bottom-center".to_string(), format = "{page}/{total}".to_string()))]
+#[pyo3(signature = (pdf, position = "bottom-center".to_string(), format = "{n}/{total}".to_string()))]
 fn page_numbers<'py>(
     py: Python<'py>,
     pdf: Vec<u8>,
@@ -908,7 +908,13 @@ fn hash_pdf<'py>(py: Python<'py>, input_path: String) -> PyResult<String> {
         let mut doc = LopdfDocument::from_bytes(&bytes)?;
         let op = IntegrityHashOperation::new(PathBuf::from(&input_path));
         op.execute(&mut doc)?;
-        Ok::<String, PdfError>(format!("verified:{}", bytes.len()))
+        let (hash_hex, _) = op
+            .hash_result
+            .lock()
+            .map_err(|_| PdfError::Other("Failed to acquire hash mutex lock".to_string()))?
+            .take()
+            .ok_or_else(|| PdfError::Other("Hash result was not populated".to_string()))?;
+        Ok::<String, PdfError>(hash_hex)
     })
     .map_err(map_pdf_err)
 }
@@ -918,12 +924,22 @@ fn burst<'py>(py: Python<'py>, pdf: Vec<u8>, output_dir: String) -> PyResult<Vec
     let paths = py
         .allow_threads(|| {
             let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let before: std::collections::HashSet<PathBuf> = if PathBuf::from(&output_dir).exists() {
+                std::fs::read_dir(&output_dir)
+                    .map_err(|e| PdfError::InvalidInput(format!("Failed to read {output_dir}: {e}")))?
+                    .filter_map(|e| e.ok().map(|entry| entry.path()))
+                    .collect()
+            } else {
+                std::collections::HashSet::new()
+            };
             let op = BurstOperation::new(PathBuf::from(&output_dir));
             op.execute(&mut doc)?;
             let mut out: Vec<String> = std::fs::read_dir(&output_dir)
                 .map_err(|e| PdfError::InvalidInput(format!("Failed to read {output_dir}: {e}")))?
                 .filter_map(|e| e.ok())
-                .map(|e| e.path().to_string_lossy().into_owned())
+                .map(|e| e.path())
+                .filter(|p| !before.contains(p))
+                .map(|p| p.to_string_lossy().into_owned())
                 .collect();
             out.sort();
             Ok::<Vec<String>, PdfError>(out)
@@ -1012,7 +1028,14 @@ fn classify<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<String> {
         .allow_threads(|| {
             let mut doc = LopdfDocument::from_bytes(&pdf)?;
             let op = PdfClassifyOperation::new();
-            op.execute(&mut doc)
+            op.execute(&mut doc)?;
+            let classification = op
+                .classification
+                .lock()
+                .map_err(|_| PdfError::Other("Failed to acquire classification mutex lock".to_string()))?
+                .take()
+                .ok_or_else(|| PdfError::Other("Classification result was not populated".to_string()))?;
+            Ok::<_, PdfError>(classification)
         })
         .map_err(map_pdf_err)?;
     serde_json::to_string(&result)
@@ -1028,12 +1051,22 @@ fn extract_images<'py>(
     let paths = py
         .allow_threads(|| {
             let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            let before: std::collections::HashSet<PathBuf> = if PathBuf::from(&output_dir).exists() {
+                std::fs::read_dir(&output_dir)
+                    .map_err(|e| PdfError::InvalidInput(format!("Failed to read {output_dir}: {e}")))?
+                    .filter_map(|e| e.ok().map(|entry| entry.path()))
+                    .collect()
+            } else {
+                std::collections::HashSet::new()
+            };
             let op = ExtractImagesOperation::new(PathBuf::from(&output_dir));
             op.execute(&mut doc)?;
             let mut out: Vec<String> = std::fs::read_dir(&output_dir)
                 .map_err(|e| PdfError::InvalidInput(format!("Failed to read {output_dir}: {e}")))?
                 .filter_map(|e| e.ok())
-                .map(|e| e.path().to_string_lossy().into_owned())
+                .map(|e| e.path())
+                .filter(|p| !before.contains(p))
+                .map(|p| p.to_string_lossy().into_owned())
                 .collect();
             out.sort();
             Ok::<Vec<String>, PdfError>(out)
@@ -1084,8 +1117,8 @@ fn extract_patterns<'py>(
             pdf_extract_patterns_bytes(&pdf, &options)
         })
         .map_err(map_pdf_err)?;
-    serde_json::to_string(&report)
-        .map_err(|e| PyRuntimeError::new_err(format!("Serialization error: {e}")))
+    String::from_utf8(report)
+        .map_err(|e| PyRuntimeError::new_err(format!("Invalid UTF-8 in report: {e}")))
 }
 
 #[pyfunction]

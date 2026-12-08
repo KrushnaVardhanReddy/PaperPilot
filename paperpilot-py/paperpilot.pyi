@@ -1,4 +1,4 @@
-from typing import TypedDict
+from typing import Any, TypedDict
 
 __version__: str
 
@@ -88,10 +88,10 @@ def decrypt_bytes(pdf: bytes, password: str | None = None) -> bytes: ...
 def sanitize_bytes(
     pdf: bytes,
     remove_metadata: bool = True,
-    remove_annotations: bool = True,
-    remove_javascript: bool = True,
-    remove_links: bool = False,
-    remove_embedded_files: bool = True,
+    remove_attachments: bool = True,
+    remove_scripts: bool = True,
+    remove_thumbnails: bool = True,
+    remove_private_data: bool = True,
 ) -> bytes: ...
 def extract_pages_bytes(pdf: bytes, pages: list[int]) -> bytes: ...
 def extract_tables(pdf: bytes, format: str = "json", pages: str | None = None) -> str: ...
@@ -110,7 +110,7 @@ def set_metadata(
 def page_numbers(
     pdf: bytes,
     position: str = "bottom-center",
-    format: str = "{page}/{total}",
+    format: str = "{n}/{total}",
 ) -> bytes: ...
 def scale_pages(
     pdf: bytes,

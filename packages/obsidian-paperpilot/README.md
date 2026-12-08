@@ -16,8 +16,9 @@
 4. Enable **PaperPilot PDF** in **Settings → Community plugins**.
 
 ### Community Plugins Submission
-1. Ensure `manifest.json`, `main.js`, and `styles.css` (if any) are attached to a GitHub Release matching `version` (`0.10.0`).
-2. Submit a PR to `obsidianmd/obsidian-releases` adding `paperpilot` to `community-plugins.json`.
+1. Ensure a committed `manifest.json` exists at the repository root of the published plugin repository (Obsidian's submission check requires `manifest.json` at the repo root, not only inside `packages/obsidian-paperpilot/`).
+2. Ensure `manifest.json`, `main.js`, and `styles.css` (if any) are attached to a GitHub Release matching `version` (`0.10.0`).
+3. Submit a PR to `obsidianmd/obsidian-releases` adding `paperpilot` to `community-plugins.json`.
 
 ## Development
 ```bash
