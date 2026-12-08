@@ -18,6 +18,11 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
 ]
 
+[project.optional-dependencies]
+langchain = ["langchain-core>=0.2"]
+llamaindex = ["llama-index-core>=0.10"]
+
 [tool.maturin]
 features = ["pyo3/extension-module"]
 module-name = "paperpilot"
+python-source = "python"

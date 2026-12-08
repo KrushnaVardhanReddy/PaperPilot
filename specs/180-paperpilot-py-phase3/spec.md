@@ -31,3 +31,9 @@
 ## Batch 3: Remaining Core PDF Operations (`feature/python-sdk-all-tools`)
 - **22 New Typed Tools:** `validate`, `hash_pdf`, `burst`, `bates`, `header_footer`, `linearize`, `cleanup`, `classify`, `extract_images`, `auto_rotate`, `booklet`, `dedup_streams`, `extract_patterns`, `invert_colors`, `merge_alternate`, `nup`, `posterize`, `remove_signatures`, `split_by_outline`, `stamp`, `to_epub`, `to_pdfa`.
 - **Type Stubs & Tests:** Updated `paperpilot-py/paperpilot.pyi` and `paperpilot-py/tests/test_real_pdfs.py` with unmocked real-PDF tests.
+
+## Batch 4: LangChain & LlamaIndex Document Loaders (`feature/python-sdk-all-tools`)
+- **Packaging (`paperpilot-py/pyproject.toml`):** Added `python-source = "python"` under `[tool.maturin]` and `[project.optional-dependencies]` (`langchain = ["langchain-core>=0.2"]`, `llamaindex = ["llama-index-core>=0.10"]`).
+- **`PaperPilotPDFLoader` (`paperpilot_loaders.PaperPilotPDFLoader`):** Lazy-imports `langchain_core.documents.Document` (raising a helpful `ImportError` if `langchain-core` is not installed). Supports `mode="markdown" | "text" | "chunks"` via `paperpilot.to_markdown`, `paperpilot.extract_text`, and `paperpilot.chunk_rag`, plus `paperpilot.info` for document metadata.
+- **`PaperPilotPDFReader` (`paperpilot_loaders.PaperPilotPDFReader`):** Lazy-imports `llama_index.core.schema.Document` (raising a helpful `ImportError` if `llama-index-core` is not installed). Supports `mode="markdown" | "text" | "chunks"` and `extra_info` metadata merging.
+- **Docs & Tests:** Added LangChain & LlamaIndex usage section to `paperpilot-py/README.md` and real-PDF loader tests to `paperpilot-py/tests/test_real_pdfs.py`.
