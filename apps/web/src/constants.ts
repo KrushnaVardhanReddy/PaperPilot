@@ -9,7 +9,7 @@ export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
 
 // Website & Downloads
 export const SITE_URL = 'https://usepaperpilot.com';
-export const DOWNLOAD_URL = `${GITHUB_RELEASES_URL}`;
+export const DOWNLOAD_URL = `${GITHUB_RELEASES_URL}/latest`;
 export const DOWNLOAD_LINUX_URL = `${GITHUB_RELEASES_URL}`;
 export const DOWNLOAD_WINDOWS_URL = `${GITHUB_RELEASES_URL}`;
 export const DOWNLOAD_MACOS_URL = `${GITHUB_RELEASES_URL}`;
