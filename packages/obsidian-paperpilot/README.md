@@ -9,16 +9,11 @@
 
 ## Installation
 
-### Via BRAT (Beta)
-1. Install the **BRAT** plugin from Obsidian Community Plugins.
-2. Open BRAT settings → **Add Beta plugin**.
-3. Enter this repository URL and select `0.10.0` (or latest).
-4. Enable **PaperPilot PDF** in **Settings → Community plugins**.
-
-### Community Plugins Submission
-1. Ensure a committed `manifest.json` exists at the repository root of the published plugin repository (Obsidian's submission check requires `manifest.json` at the repo root, not only inside `packages/obsidian-paperpilot/`).
-2. Ensure `manifest.json`, `main.js`, and `styles.css` (if any) are attached to a GitHub Release matching `version` (`0.10.0`).
-3. Submit a PR to `obsidianmd/obsidian-releases` adding `paperpilot` to `community-plugins.json`.
+### Manual Local Install (Recommended)
+1. Copy `manifest.json` and `main.js` from `packages/obsidian-paperpilot/` into `<your-vault>/.obsidian/plugins/paperpilot/`.
+2. Open Obsidian → **Settings → Community plugins → Turn on community plugins**.
+3. Enable **PaperPilot PDF**.
+4. Open any `.pdf` in your vault, press `Ctrl/Cmd + P`, and run **`PaperPilot: Convert PDF to Markdown Note`** (or **`Extract PDF Metadata / Info`** / **`Chunk PDF for RAG`**).
 
 ## Development
 ```bash
