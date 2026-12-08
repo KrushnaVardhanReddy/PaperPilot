@@ -33,6 +33,10 @@ export async function getPaperPilotWasm(): Promise<PaperPilotWasmEngine> {
     const mod = (await import("paperpilot-wasm")) as unknown as {
       default?: () => Promise<void>;
       init?: () => Promise<void>;
+      WasmPdfEngine?: new () => {
+        extract_text(bytes: Uint8Array): string;
+        pdf_info(bytes: Uint8Array): string;
+      };
       pdf_to_markdown?: (bytes: Uint8Array) => string;
       pdfToMarkdown?: (bytes: Uint8Array) => string;
       extract_metadata?: (bytes: Uint8Array) => PdfMetadata;
@@ -47,27 +51,50 @@ export async function getPaperPilotWasm(): Promise<PaperPilotWasmEngine> {
       await mod.init();
     }
 
+    const engine = typeof mod.WasmPdfEngine === "function" ? new mod.WasmPdfEngine() : null;
+
     cachedEngine = {
       async pdfToMarkdown(bytes: Uint8Array): Promise<string> {
         const fn = mod.pdfToMarkdown ?? mod.pdf_to_markdown;
-        if (!fn) {
-          throw new Error("paperpilot-wasm does not export pdfToMarkdown");
-        }
-        return fn(bytes);
+        if (fn) return fn(bytes);
+        if (engine) return engine.extract_text(bytes);
+        throw new Error("paperpilot-wasm does not export pdfToMarkdown or WasmPdfEngine");
       },
       async extractMetadata(bytes: Uint8Array): Promise<PdfMetadata> {
         const fn = mod.extractMetadata ?? mod.extract_metadata;
-        if (!fn) {
-          throw new Error("paperpilot-wasm does not export extractMetadata");
+        if (fn) return fn(bytes);
+        if (engine) {
+          const raw = JSON.parse(engine.pdf_info(bytes)) as {
+            title?: string;
+            author?: string;
+            page_count?: number;
+            pages?: number;
+            created_at?: string;
+            [key: string]: unknown;
+          };
+          return {
+            ...raw,
+            pages: raw.pages ?? raw.page_count ?? 0,
+            createdAt: raw.createdAt as string | undefined ?? raw.created_at
+          };
         }
-        return fn(bytes);
+        throw new Error("paperpilot-wasm does not export extractMetadata or WasmPdfEngine");
       },
       async chunkPdf(bytes: Uint8Array, chunkSize = 1000): Promise<RagChunk[]> {
         const fn = mod.chunkPdf ?? mod.chunk_pdf;
-        if (!fn) {
-          throw new Error("paperpilot-wasm does not export chunkPdf");
+        if (fn) return fn(bytes, chunkSize);
+        if (engine) {
+          const text = engine.extract_text(bytes);
+          const chunks: RagChunk[] = [];
+          for (let i = 0, idx = 0; i < text.length; i += chunkSize, idx++) {
+            chunks.push({
+              index: idx,
+              text: text.slice(i, i + chunkSize)
+            });
+          }
+          return chunks;
         }
-        return fn(bytes, chunkSize);
+        throw new Error("paperpilot-wasm does not export chunkPdf or WasmPdfEngine");
       }
     };
 

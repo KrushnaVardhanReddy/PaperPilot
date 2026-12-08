@@ -47,27 +47,46 @@ async function getPaperPilotWasm() {
     } else if (typeof mod.init === "function") {
       await mod.init();
     }
+    const engine = typeof mod.WasmPdfEngine === "function" ? new mod.WasmPdfEngine() : null;
     cachedEngine = {
       async pdfToMarkdown(bytes) {
         const fn = mod.pdfToMarkdown ?? mod.pdf_to_markdown;
-        if (!fn) {
-          throw new Error("paperpilot-wasm does not export pdfToMarkdown");
-        }
-        return fn(bytes);
+        if (fn)
+          return fn(bytes);
+        if (engine)
+          return engine.extract_text(bytes);
+        throw new Error("paperpilot-wasm does not export pdfToMarkdown or WasmPdfEngine");
       },
       async extractMetadata(bytes) {
         const fn = mod.extractMetadata ?? mod.extract_metadata;
-        if (!fn) {
-          throw new Error("paperpilot-wasm does not export extractMetadata");
+        if (fn)
+          return fn(bytes);
+        if (engine) {
+          const raw = JSON.parse(engine.pdf_info(bytes));
+          return {
+            ...raw,
+            pages: raw.pages ?? raw.page_count ?? 0,
+            createdAt: raw.createdAt ?? raw.created_at
+          };
         }
-        return fn(bytes);
+        throw new Error("paperpilot-wasm does not export extractMetadata or WasmPdfEngine");
       },
       async chunkPdf(bytes, chunkSize = 1e3) {
         const fn = mod.chunkPdf ?? mod.chunk_pdf;
-        if (!fn) {
-          throw new Error("paperpilot-wasm does not export chunkPdf");
+        if (fn)
+          return fn(bytes, chunkSize);
+        if (engine) {
+          const text = engine.extract_text(bytes);
+          const chunks = [];
+          for (let i = 0, idx = 0; i < text.length; i += chunkSize, idx++) {
+            chunks.push({
+              index: idx,
+              text: text.slice(i, i + chunkSize)
+            });
+          }
+          return chunks;
         }
-        return fn(bytes, chunkSize);
+        throw new Error("paperpilot-wasm does not export chunkPdf or WasmPdfEngine");
       }
     };
     return cachedEngine;
@@ -108,20 +127,29 @@ var PaperPilotPlugin = class extends import_obsidian.Plugin {
     const buffer = await this.app.vault.readBinary(file);
     return new Uint8Array(buffer);
   }
-  formatFrontmatter(file, meta) {
-    const title = (meta.title || file.basename).replace(/"/g, '\\"');
-    const lines = [
-      "---",
-      `title: "${title}"`,
-      `source: "[[${file.path}]]"`,
-      `pages: ${meta.pages ?? 0}`,
-      `converted_at: "${(/* @__PURE__ */ new Date()).toISOString()}"`
-    ];
-    if (meta.author) {
-      lines.push(`author: "${String(meta.author).replace(/"/g, '\\"')}"`);
+  getUnusedOutputPath(basePath, suffix) {
+    const stem = basePath.replace(/\.pdf$/i, "");
+    let candidate = `${stem}${suffix}`;
+    let counter = 1;
+    while (this.app.vault.getAbstractFileByPath(candidate) !== null) {
+      candidate = `${stem} (${counter})${suffix}`;
+      counter++;
     }
-    lines.push("---", "");
-    return lines.join("\n");
+    return candidate;
+  }
+  formatFrontmatter(file, meta) {
+    const frontmatter = {
+      title: meta.title || file.basename,
+      source: `[[${file.path}]]`,
+      pages: meta.pages ?? 0,
+      converted_at: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    if (meta.author) {
+      frontmatter.author = String(meta.author);
+    }
+    return `---
+${(0, import_obsidian.stringifyYaml)(frontmatter)}---
+`;
   }
   async handleConvertPdfToMarkdown() {
     const file = this.getActivePdfFile();
@@ -135,16 +163,9 @@ var PaperPilotPlugin = class extends import_obsidian.Plugin {
         wasm.pdfToMarkdown(bytes),
         wasm.extractMetadata(bytes).catch(() => ({ pages: 0 }))
       ]);
-      const targetPath = file.path.replace(/\.pdf$/i, ".md");
+      const targetPath = this.getUnusedOutputPath(file.path, ".md");
       const content = `${this.formatFrontmatter(file, metadata)}${markdown}`;
-      const existing = this.app.vault.getAbstractFileByPath(targetPath);
-      let noteFile;
-      if (existing instanceof import_obsidian.TFile) {
-        await this.app.vault.modify(existing, content);
-        noteFile = existing;
-      } else {
-        noteFile = await this.app.vault.create(targetPath, content);
-      }
+      const noteFile = await this.app.vault.create(targetPath, content);
       await this.app.workspace.getLeaf(false).openFile(noteFile);
       new import_obsidian.Notice(`PaperPilot: Created ${noteFile.name}`);
     } catch (err) {
@@ -183,7 +204,7 @@ ${summary}`, 8e3);
       const wasm = await getPaperPilotWasm();
       const bytes = await this.readPdfBytes(file);
       const chunks = await wasm.chunkPdf(bytes);
-      const targetPath = file.path.replace(/\.pdf$/i, ".chunks.json");
+      const targetPath = this.getUnusedOutputPath(file.path, ".chunks.json");
       const payload = JSON.stringify(
         {
           source: file.path,
@@ -194,12 +215,7 @@ ${summary}`, 8e3);
         null,
         2
       );
-      const existing = this.app.vault.getAbstractFileByPath(targetPath);
-      if (existing instanceof import_obsidian.TFile) {
-        await this.app.vault.modify(existing, payload);
-      } else {
-        await this.app.vault.create(targetPath, payload);
-      }
+      await this.app.vault.create(targetPath, payload);
       new import_obsidian.Notice(`PaperPilot: Saved ${chunks.length} RAG chunks to ${targetPath}`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
