@@ -36,8 +36,8 @@ Python is the primary language for AI/ML, RAG pipelines, document ingestion, and
 
 ## 2. Task Breakdown
 
-- [ ] **Task 1**: Create `paperpilot-py/Cargo.toml` and `paperpilot-py/pyproject.toml` with `pyo3` + `maturin` configuration, and register `"paperpilot-py"` in root `Cargo.toml`.
-- [ ] **Task 2**: Inspect `paperpilot-pdf` operation signatures (`merge`, `split`, `compress`, `conversion::to_markdown`, `pdf_chunk`, `extract_text`, `redact`, `encrypt`, `info`, `repair`) and implement `paperpilot-py/src/lib.rs` with `py.allow_threads` GIL release and clean `PyValueError` / `PyRuntimeError` error mapping.
-- [ ] **Task 3**: Create `paperpilot-py/paperpilot.pyi` type stubs matching the Rust `#[pyfunction]` signatures.
-- [ ] **Task 4**: Add `paperpilot-py/tests/test_paperpilot.py` smoke tests and verify with `cargo check -p paperpilot-py -j 4` (and `maturin` / `pytest` if available).
-- [ ] **Task 5**: Update `graphify-rs build .`, commit, and push to `origin feature/roadmap-review`.
+- [x] **Task 1**: Create `paperpilot-py/Cargo.toml` and `paperpilot-py/pyproject.toml` with `pyo3` + `maturin` configuration, and register `"paperpilot-py"` in root `Cargo.toml`.
+- [x] **Task 2**: Inspect `paperpilot-pdf` operation signatures (`merge`, `split`, `compress`, `conversion::to_markdown`, `pdf_chunk`, `extract_text`, `redact`, `encrypt`, `info`, `repair`) and implement `paperpilot-py/src/lib.rs` with `py.allow_threads` GIL release and clean `PyValueError` / `PyRuntimeError` error mapping.
+- [x] **Task 3**: Create `paperpilot-py/paperpilot.pyi` type stubs matching the Rust `#[pyfunction]` signatures.
+- [x] **Task 4**: Add `paperpilot-py/tests/test_paperpilot.py` smoke tests and verify with `cargo check -p paperpilot-py -j 4` (and `maturin` / `pytest` if available).
+- [x] **Task 5**: Update `graphify-rs build .`, commit, and push to `origin feature/roadmap-review`.

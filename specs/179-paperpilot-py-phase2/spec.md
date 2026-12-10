@@ -8,9 +8,9 @@ Phase 2 expands `paperpilot-py` from its Phase 1 MVP (`specs/178-paperpilot-py-m
 4. **CI/CD Wheel Publishing**: Add `.github/workflows/pypi.yml` using `PyO3/maturin-action` to build and publish wheels for Linux, macOS (`x86_64` + `arm64`), and Windows on `v*.*.*` tag pushes.
 
 ## Task Breakdown
-- [ ] **Task 1**: Create `specs/179-paperpilot-py-phase2/spec.md` with requirements and task breakdown.
-- [ ] **Task 2**: Implement `*_bytes` variants (`compress_bytes`, `to_markdown_bytes`, `extract_text_bytes`, `chunk_rag_bytes`, `merge_bytes`, `info_bytes`) in `paperpilot-py/src/lib.rs` with `py.allow_threads`.
-- [ ] **Task 3**: Implement `rotate` / `rotate_bytes` and `watermark` / `watermark_bytes` in `paperpilot-py/src/lib.rs` using `paperpilot-pdf` operations.
-- [ ] **Task 4**: Update `paperpilot-py/paperpilot.pyi` type stubs and `paperpilot-py/tests/test_paperpilot.py` unit tests.
-- [ ] **Task 5**: Add `.github/workflows/pypi.yml` using `PyO3/maturin-action` for Linux, macOS (`x86_64` + `arm64`), and Windows on `v*.*.*` tags.
-- [ ] **Task 6**: Verify with `cargo check --offline -p paperpilot-py -j 4` (0 errors, 0 warnings), update `ROADMAP.md`, run `graphify-rs build .`, and commit/push to `feature/roadmap-review`.
+- [x] **Task 1**: Create `specs/179-paperpilot-py-phase2/spec.md` with requirements and task breakdown.
+- [x] **Task 2**: Implement `*_bytes` variants (`compress_bytes`, `to_markdown_bytes`, `extract_text_bytes`, `chunk_rag_bytes`, `merge_bytes`, `info_bytes`) in `paperpilot-py/src/lib.rs` with `py.allow_threads`.
+- [x] **Task 3**: Implement `rotate` / `rotate_bytes` and `watermark` / `watermark_bytes` in `paperpilot-py/src/lib.rs` using `paperpilot-pdf` operations.
+- [x] **Task 4**: Update `paperpilot-py/paperpilot.pyi` type stubs and `paperpilot-py/tests/test_paperpilot.py` unit tests.
+- [x] **Task 5**: Add `.github/workflows/pypi.yml` using `PyO3/maturin-action` for Linux, macOS (`x86_64` + `arm64`), and Windows on `v*.*.*` tags.
+- [x] **Task 6**: Verify with `cargo check --offline -p paperpilot-py -j 4` (0 errors, 0 warnings), update `ROADMAP.md`, run `graphify-rs build .`, and commit/push to `feature/roadmap-review`.
