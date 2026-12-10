@@ -135,6 +135,12 @@
     return 'Try in Browser →';
   }
 
+  const wasmToolMap: Record<string, string> = {
+    'zero-leak-redaction': 'img_redact',
+    'batch-compression-scale': 'compress',
+    'metadata-scrubbing': 'metadata'
+  };
+
   function tryTool(demo?: ShowcaseDemo | null) {
     closeModal();
     if (demo?.id === 'mcp-agent-bates-split') {
@@ -152,6 +158,11 @@
       } else {
         window.open('https://github.com/KrushnaVardhanReddy/PaperPilot/releases/latest', '_blank', 'noopener');
       }
+      return;
+    }
+    const toolId = demo ? wasmToolMap[demo.id] : undefined;
+    if (toolId) {
+      window.location.href = `/?tool=${toolId}#wasm-playground`;
       return;
     }
     const el = document.getElementById('wasm-playground');
