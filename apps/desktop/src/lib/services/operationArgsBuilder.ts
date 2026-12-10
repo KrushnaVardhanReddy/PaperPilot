@@ -1426,7 +1426,7 @@ export async function buildOperationArgs(toolId: string, context: OperationConte
         case 'ocr-image':
             args = {
                 input: docPath,
-                output: customOutputPath || getOutputPath(`${docName.replace(/\.[^.]+$/i, '')}_output.text`)
+                output: customOutputPath || getOutputPath(`${docName}_output.text`)
             };
             break;
         default:

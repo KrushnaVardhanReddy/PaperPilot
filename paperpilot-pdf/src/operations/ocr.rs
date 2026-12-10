@@ -31,8 +31,38 @@ impl Default for OcrOperationImpl {
     }
 }
 
-pub fn preprocess_for_ocr(img: image::DynamicImage) -> image::DynamicImage {
-    let luma = img.to_luma8();
+pub fn preprocess_for_ocr(mut img: image::DynamicImage) -> image::DynamicImage {
+    const MAX_PREPROCESS_PIXELS: u64 = 16_000_000;
+    let (orig_w, orig_h) = (img.width(), img.height());
+    if orig_w == 0 || orig_h == 0 {
+        return img;
+    }
+    let orig_pixels = (orig_w as u64).saturating_mul(orig_h as u64);
+    if orig_pixels > MAX_PREPROCESS_PIXELS {
+        let scale = (MAX_PREPROCESS_PIXELS as f64 / orig_pixels as f64).sqrt();
+        let capped_w = ((orig_w as f64 * scale).floor() as u32).max(1);
+        let capped_h = ((orig_h as f64 * scale).floor() as u32).max(1);
+        img = img.resize_exact(capped_w, capped_h, image::imageops::FilterType::Triangle);
+    }
+
+    let mut rgb = if img.color().has_alpha() {
+        let rgba = img.to_rgba8();
+        let (w, h) = rgba.dimensions();
+        let mut out = image::RgbImage::new(w, h);
+        for (x, y, px) in rgba.enumerate_pixels() {
+            let a = px[3] as u16;
+            let inv = 255 - a;
+            let r = ((px[0] as u16 * a + 255 * inv) / 255) as u8;
+            let g = ((px[1] as u16 * a + 255 * inv) / 255) as u8;
+            let b = ((px[2] as u16 * a + 255 * inv) / 255) as u8;
+            out.put_pixel(x, y, image::Rgb([r, g, b]));
+        }
+        out
+    } else {
+        img.to_rgb8()
+    };
+
+    let luma = image::DynamicImage::ImageRgb8(rgb.clone()).to_luma8();
     let total_pixels = luma.len() as u64;
     let sum_luma: u64 = luma.as_raw().iter().map(|&p| p as u64).sum();
     let mean_luma = if total_pixels > 0 {
@@ -41,7 +71,6 @@ pub fn preprocess_for_ocr(img: image::DynamicImage) -> image::DynamicImage {
         255
     };
 
-    let mut rgb = img.to_rgb8();
     if mean_luma < 128 {
         for p in rgb.pixels_mut() {
             p[0] = 255 - p[0];
@@ -52,25 +81,26 @@ pub fn preprocess_for_ocr(img: image::DynamicImage) -> image::DynamicImage {
 
     let dyn_img = image::DynamicImage::ImageRgb8(rgb);
     let (w, h) = (dyn_img.width(), dyn_img.height());
-    if w == 0 || h == 0 {
-        return dyn_img;
-    }
 
     // Upscale small/low-res screenshots (e.g. 2x-3x) so DBNet/CTC can resolve small characters
-    if w < 600 || h < 120 {
+    let scaled = if w < 600 || h < 120 {
         dyn_img.resize_exact(w * 3, h * 3, image::imageops::FilterType::Lanczos3)
     } else if w < 1200 || h < 300 {
         dyn_img.resize_exact(w * 2, h * 2, image::imageops::FilterType::Lanczos3)
-    } else if w > 1600 {
+    } else {
+        dyn_img
+    };
+
+    if scaled.width() > 1600 {
         let target_w = 1600;
-        let target_h = (h as f32 * target_w as f32 / w as f32).round() as u32;
-        dyn_img.resize_exact(
+        let target_h = (scaled.height() as f32 * target_w as f32 / scaled.width() as f32).round() as u32;
+        scaled.resize_exact(
             target_w,
             target_h.max(1),
             image::imageops::FilterType::Triangle,
         )
     } else {
-        dyn_img
+        scaled
     }
 }
 

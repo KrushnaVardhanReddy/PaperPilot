@@ -11,6 +11,8 @@ pub fn handle_ocr_image_command(
         .map_err(|e| PdfError::Other(e.to_string()))?;
 
     std::fs::write(output, text.as_bytes()).map_err(PdfError::IoError)?;
-    println!("{text}");
+    if !std::env::args().any(|a| a == "--json") {
+        println!("{text}");
+    }
     Ok(())
 }

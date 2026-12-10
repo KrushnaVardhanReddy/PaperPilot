@@ -1461,6 +1461,20 @@ impl PaperPilotMcpServer {
 
         add_tool(
             &mut tools,
+            "ocr-image",
+            "Extract text directly from PNG/JPEG images using local OCR. [Input: IMAGE | Output: .text]",
+            serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "input": { "type": "string", "description": "Path or URL of the input image (PNG/JPEG)." },
+                    "output": { "type": "string", "description": "Optional destination path for the extracted text." }
+                },
+                "required": ["input"]
+            }),
+        );
+
+        add_tool(
+            &mut tools,
             "cli_ask",
             "Resolve a natural-language document request into a structured offline ExecutionPlan (intent, input_files, output_file) without mutating PDFs. When to use: parsing free-form user requests into a deterministic PaperPilot operation intent and plan summary offline. Difference from related tools: interprets natural language into a read-only plan (and optionally writes that plan summary to output), unlike document_workflow, recipe_run, or pdf_* tools which execute document transformations directly. Key parameters: prompt; optional input (context PDF path), output (optional plan summary text path), dry_run (default true). [Input: Natural-language prompt | Output: JSON ExecutionPlan]",
             serde_json::json!({
@@ -5559,8 +5573,10 @@ impl PaperPilotMcpServer {
             }
             "ocr-image" => {
                 let input = get_string("input")?;
-                let output = get_string("output")?;
-                ensure_parent_dir(&output)?;
+                let output = get_string("output").ok();
+                if let Some(ref out) = output {
+                    ensure_parent_dir(out)?;
+                }
 
                 let input_bytes = std::fs::read(&input)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
@@ -5568,14 +5584,21 @@ impl PaperPilotMcpServer {
                 let result = paperpilot_pdf::operations::ocr_image::ocr_image_bytes(&input_bytes, &options)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
 
-                std::fs::write(&output, result)
-                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                if let Some(ref out) = output {
+                    std::fs::write(out, &result)
+                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                }
+
+                let mut data = serde_json::json!({ "text": result });
+                if let Some(ref out) = output {
+                    data["output_path"] = serde_json::json!(out);
+                }
 
                 Ok(OperationResult {
-                    data: Some(serde_json::json!({ "output_path": output })),
+                    data: Some(data),
                     success: true,
                     message: "OCR Image executed successfully".to_string(),
-                    output_path: Some(output),
+                    output_path: output,
                     diff_detected: None,
                 })
             }

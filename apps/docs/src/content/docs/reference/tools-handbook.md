@@ -4392,7 +4392,7 @@ curl -s -X POST http://127.0.0.1:7823/api/v1/pdf/edit-text \
 ### CLI
 ```bash
 paperpilot ocr-image \
-  --input tests/e2e_fixtures/real/single_page.pdf \
+  --input tests/e2e_fixtures/real/img1.png \
   --output tests/e2e_fixtures/out/penta_e2e/ocr-image_out.text \
   --json
 ```
@@ -4405,7 +4405,7 @@ paperpilot ocr-image \
   "params": {
     "name": "ocr-image",
     "arguments": {
-      "input": "tests/e2e_fixtures/real/single_page.pdf",
+      "input": "tests/e2e_fixtures/real/img1.png",
       "output": "tests/e2e_fixtures/out/penta_e2e/ocr-image_out.text"
     }
   },

@@ -165,7 +165,6 @@
     { id: 'img_deskew', title: 'Deskew Image', icon: '📐', category: 'convert', releaseStatus: 'preview', description: 'Automatically detect and correct rotational skew in scanned document images' },
     { id: 'img_convert', title: 'Convert Image', icon: '🔄', category: 'convert', releaseStatus: 'preview', description: 'Convert image formats between PNG, JPEG, WebP, BMP, and TIFF' },
     { id: 'img_crop_to_content', title: 'Crop to Content', icon: '✂️', category: 'convert', releaseStatus: 'preview', description: 'Automatically trim empty borders and margins around visual content' },
-    { id: 'ocr-image', title: 'OCR Image', icon: 'scan-text', category: 'convert', releaseStatus: 'preview', description: 'Extract text directly from PNG/JPEG images using local OCR' },
   ];
 
   const currentToolObj = $derived(tools.find((t) => t.id === activeTool));

@@ -1441,9 +1441,9 @@ fn run_tool(py: Python<'_>, tool_id: &str, params_json: &str) -> PyResult<String
 /// Extract text directly from PNG/JPEG image bytes using local OCR.
 #[pyfunction]
 #[pyo3(signature = (image, language=None))]
-fn ocr_image(image: &[u8], language: Option<String>) -> PyResult<String> {
+fn ocr_image(py: Python<'_>, image: &[u8], language: Option<String>) -> PyResult<String> {
     let options = paperpilot_pdf::operations::ocr_image::OcrImageOptions { language };
-    paperpilot_pdf::operations::ocr_image::ocr_image_bytes(image, &options)
+    py.allow_threads(|| paperpilot_pdf::operations::ocr_image::ocr_image_bytes(image, &options))
         .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
 }
 

@@ -39,4 +39,4 @@ pub mod pdf_to_gif;
 pub mod pdf_validate_signatures;
 pub mod showcase_gif;
 pub mod table;
-pub mod ocr-image;
+pub mod ocr_image;

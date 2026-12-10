@@ -9,15 +9,9 @@ describe('OCR Image Desktop E2E Test', () => {
 
     // 2. Select tool in operations panel
     const toolBtn = await $(`#tool-btn-ocr-image`);
-    if (await toolBtn.isExisting()) {
-      await toolBtn.scrollIntoView();
-      await toolBtn.click();
-    } else {
-      // Fallback: search or select from tool items
-      const toolItems = await $$('[data-testid="tool-item"]');
-      expect(toolItems.length).toBeGreaterThan(0);
-      await toolItems[0].click();
-    }
+    expect(await toolBtn.isExisting()).toBe(true);
+    await toolBtn.scrollIntoView();
+    await toolBtn.click();
 
     // 3. Verify tool active state & inspector appearance
     const runBtn = await $('[data-testid="run-operation-btn"]');

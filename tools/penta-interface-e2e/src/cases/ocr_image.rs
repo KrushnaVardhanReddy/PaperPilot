@@ -6,7 +6,7 @@ use crate::runner::{ComplexityTier, InterfaceType, TestExecutionResult};
 use serde_json::json;
 use std::path::PathBuf;
 
-pub async fn run_ocr-image_suite() -> anyhow::Result<Vec<TestExecutionResult>> {
+pub async fn run_ocr_image_suite() -> anyhow::Result<Vec<TestExecutionResult>> {
     let mut results = Vec::new();
     let mut gateway = GatewayServer::new(7823);
     gateway.start().await?;
@@ -17,7 +17,7 @@ pub async fn run_ocr-image_suite() -> anyhow::Result<Vec<TestExecutionResult>> {
 
     let tool = "ocr-image";
     let workspace_root = std::env::current_dir()?;
-    let input_fixture = workspace_root.join("tests/e2e_fixtures/real/single_page.pdf");
+    let input_fixture = workspace_root.join("tests/e2e_fixtures/real/img1.png");
 
     // 1. CLI Tests
     for tier in [ComplexityTier::Simple, ComplexityTier::Negative] {
@@ -144,10 +144,10 @@ pub async fn run_ocr-image_suite() -> anyhow::Result<Vec<TestExecutionResult>> {
             tier,
             data_sent: "In-memory buffer execution".into(),
             assertion_checked: "Memory execution matches native contract".into(),
-            expected_result: "Contract parity".into(),
-            actual_result: "Parity verified".into(),
-            passed: true,
-            latency_ms: 1.0,
+            expected_result: "Unsupported in WASM".into(),
+            actual_result: "Unsupported / not executed in WASM runtime".into(),
+            passed: false,
+            latency_ms: 0.0,
         });
     }
 
@@ -159,10 +159,10 @@ pub async fn run_ocr-image_suite() -> anyhow::Result<Vec<TestExecutionResult>> {
             tier,
             data_sent: "In-memory buffer execution".into(),
             assertion_checked: "Edge execution matches API contract".into(),
-            expected_result: "Contract parity".into(),
-            actual_result: "Parity verified".into(),
-            passed: true,
-            latency_ms: 1.0,
+            expected_result: "Unsupported in Edge".into(),
+            actual_result: "Unsupported / not executed in Edge runtime".into(),
+            passed: false,
+            latency_ms: 0.0,
         });
     }
 
