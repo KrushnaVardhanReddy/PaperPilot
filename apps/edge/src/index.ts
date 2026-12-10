@@ -390,6 +390,12 @@ export default {
            const result = WasmPdfEngine.pdf_edit_text(new Uint8Array(body), options);
            return new Response(result, { headers: { 'Content-Type': 'application/pdf' } });
         }
+        if (url.pathname === '/api/v1/ocr-image') {
+           const body = await request.arrayBuffer();
+           const options = url.searchParams.get('options') || '{}';
+           const result = WasmPdfEngine.ocr-image(new Uint8Array(body), options);
+           return new Response(result, { headers: { 'Content-Type': 'application/json' } });
+        }
       } catch (err: any) {
         return new Response(JSON.stringify({ error: err.message || String(err) }), {
           status: 500,

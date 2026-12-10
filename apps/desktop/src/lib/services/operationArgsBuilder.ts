@@ -1423,6 +1423,12 @@ export async function buildOperationArgs(toolId: string, context: OperationConte
             args = editArgs;
             break;
         }
+        case 'ocr-image':
+            args = {
+                input: docPath,
+                output: customOutputPath || getOutputPath(`${docName.replace(/\.[^.]+$/i, '')}_output.text`)
+            };
+            break;
         default:
             args = {
                 input: docPath,

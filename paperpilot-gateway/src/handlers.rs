@@ -3868,3 +3868,17 @@ pub struct PdfEditTextJsonRequest {
 pub async fn pdf_edit_text(req: axum::extract::Request) -> impl IntoResponse {
     handle_tool(Path("pdf_edit_text".to_string()), req).await
 }
+/// OCR Image [Extract text directly from PNG/JPEG images using local OCR] [Input: .image | Output: .text]
+#[utoipa::path(
+    post,
+    path = "/api/v1/pdf/ocr-image",
+    tag = "PDF Operations",
+    responses(
+        (status = 200, description = "OCR Image completed", body = ApiResponse),
+        (status = 400, description = "Invalid request arguments"),
+        (status = 500, description = "Execution error")
+    )
+)]
+pub async fn ocr_image(req: axum::extract::Request) -> impl IntoResponse {
+    handle_tool(Path("ocr-image".to_string()), req).await
+}

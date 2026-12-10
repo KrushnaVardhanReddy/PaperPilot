@@ -31,6 +31,49 @@ impl Default for OcrOperationImpl {
     }
 }
 
+pub fn preprocess_for_ocr(img: image::DynamicImage) -> image::DynamicImage {
+    let luma = img.to_luma8();
+    let total_pixels = luma.len() as u64;
+    let sum_luma: u64 = luma.as_raw().iter().map(|&p| p as u64).sum();
+    let mean_luma = if total_pixels > 0 {
+        sum_luma / total_pixels
+    } else {
+        255
+    };
+
+    let mut rgb = img.to_rgb8();
+    if mean_luma < 128 {
+        for p in rgb.pixels_mut() {
+            p[0] = 255 - p[0];
+            p[1] = 255 - p[1];
+            p[2] = 255 - p[2];
+        }
+    }
+
+    let dyn_img = image::DynamicImage::ImageRgb8(rgb);
+    let (w, h) = (dyn_img.width(), dyn_img.height());
+    if w == 0 || h == 0 {
+        return dyn_img;
+    }
+
+    // Upscale small/low-res screenshots (e.g. 2x-3x) so DBNet/CTC can resolve small characters
+    if w < 600 || h < 120 {
+        dyn_img.resize_exact(w * 3, h * 3, image::imageops::FilterType::Lanczos3)
+    } else if w < 1200 || h < 300 {
+        dyn_img.resize_exact(w * 2, h * 2, image::imageops::FilterType::Lanczos3)
+    } else if w > 1600 {
+        let target_w = 1600;
+        let target_h = (h as f32 * target_w as f32 / w as f32).round() as u32;
+        dyn_img.resize_exact(
+            target_w,
+            target_h.max(1),
+            image::imageops::FilterType::Triangle,
+        )
+    } else {
+        dyn_img
+    }
+}
+
 pub fn find_model(file_name: &str) -> Option<PathBuf> {
     // 1. Explicit environment variable
     if let Ok(dir) = std::env::var("PAPERPILOT_OCR_MODELS_DIR") {
@@ -266,21 +309,7 @@ impl PdfOperation for OcrOperationImpl {
                         }
 
                         let stitched_dyn = image::DynamicImage::ImageRgb8(stitched_canvas);
-                        let (orig_w, orig_h) = (stitched_dyn.width(), stitched_dyn.height());
-
-                        // Scale down if image is higher than recommended resolution (RustO! recommendation: maxSideLen <= 1600)
-                        let target_w = if orig_w > 1600 { 1600 } else { orig_w };
-                        let target_h =
-                            (orig_h as f32 * target_w as f32 / orig_w as f32).round() as u32;
-                        let resized_img = if orig_w != target_w {
-                            stitched_dyn.resize_exact(
-                                target_w,
-                                target_h.max(1),
-                                image::imageops::FilterType::Triangle,
-                            )
-                        } else {
-                            stitched_dyn
-                        };
+                        let resized_img = preprocess_for_ocr(stitched_dyn);
 
                         let (proc_w, proc_h) = (resized_img.width(), resized_img.height());
                         let rgb_img = resized_img.to_rgb8();

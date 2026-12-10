@@ -1331,6 +1331,12 @@ const TOOL_CATALOG: &[ToolCatalogEntry] = &[
         description: "Stamp a text watermark across PDF pages.",
         category: "edit",
     },
+        ToolCatalogEntry {
+        id: "ocr-image",
+        name: "ocr-image",
+        description: "Scaffolded ocr-image operation.",
+        category: "pdf",
+    },
     // PENTA_SCAFFOLD_TOOL_CATALOG_MARKER
 ];
 
@@ -1432,6 +1438,15 @@ fn run_tool(py: Python<'_>, tool_id: &str, params_json: &str) -> PyResult<String
 }
 
 /// Native Python bindings for PaperPilot.
+/// Extract text directly from PNG/JPEG image bytes using local OCR.
+#[pyfunction]
+#[pyo3(signature = (image, language=None))]
+fn ocr_image(image: &[u8], language: Option<String>) -> PyResult<String> {
+    let options = paperpilot_pdf::operations::ocr_image::OcrImageOptions { language };
+    paperpilot_pdf::operations::ocr_image::ocr_image_bytes(image, &options)
+        .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+}
+
 #[pymodule]
 fn paperpilot(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
@@ -1502,6 +1517,7 @@ fn paperpilot(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(split_by_outline, m)?)?;
     m.add_function(wrap_pyfunction!(stamp, m)?)?;
     m.add_function(wrap_pyfunction!(to_epub, m)?)?;
+    m.add_function(wrap_pyfunction!(ocr_image, m)?)?;
     m.add_function(wrap_pyfunction!(to_pdfa, m)?)?;
     Ok(())
 }

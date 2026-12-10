@@ -51,6 +51,7 @@ pub mod showcase_gif;
 pub mod table;
 pub mod validate;
 pub mod workflow;
+pub mod ocr_image;
 
 use crate::cli::{
     AiMediaCommands, Commands, DocumentOpsCommands, ExtendedPdfCommands, ExtractionCommands,
@@ -280,6 +281,7 @@ pub fn execute_command(command: &Commands) -> OperationResult<()> {
                 )
             }
         }
+        Commands::OcrImage { input, output } => ocr_image::handle_ocr_image_command(input, output),
         Commands::ListTools => {
             println!("PaperPilot Available Tools (52 Core & Conversion Engines):\n");
             println!("{:<4} {:<24} {:<12} DESCRIPTION", "#", "TOOL ID", "STATUS");
@@ -550,6 +552,11 @@ pub fn execute_command(command: &Commands) -> OperationResult<()> {
                     "excel_to_csv",
                     "Stable (v0.5)",
                     "Export Excel worksheets to standard CSV files",
+                ),
+                (
+                    "ocr-image",
+                    "Preview",
+                    "Extract text directly from PNG/JPEG images using local OCR",
                 ),
                 (
                     "pdf_edit_text",
