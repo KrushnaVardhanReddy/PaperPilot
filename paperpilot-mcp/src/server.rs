@@ -1462,7 +1462,7 @@ impl PaperPilotMcpServer {
         add_tool(
             &mut tools,
             "ocr-image",
-            "Extract text directly from PNG/JPEG images using local OCR. [Input: IMAGE | Output: .text]",
+            "Extract text directly from PNG/JPEG images using local OCR. When to use: Use when you have a standalone PNG/JPEG image or screenshot and want extracted plain text without converting to PDF first. Difference from related tools: Unlike 'ocr' (which accepts a PDF and writes a searchable PDF), 'ocr-image' accepts PNG/JPEG bytes and returns plain text directly. Key parameters: input (PNG/JPEG file path, URL, or base64), output (optional text file path). [Input: IMAGE | Output: .text]",
             serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -6346,11 +6346,11 @@ mod tests {
     #[test]
     fn test_execute_list_tools() {
         let res = PaperPilotMcpServer::new(None).execute_list_tools().unwrap();
-        assert_eq!(res.tools.len(), 93);
+        assert_eq!(res.tools.len(), 94);
 
         let names: std::collections::HashSet<&str> =
             res.tools.iter().map(|t| t.name.as_ref()).collect();
-        assert_eq!(names.len(), 93, "All exposed tool names must be unique");
+        assert_eq!(names.len(), 94, "All exposed tool names must be unique");
 
         for suppressed_alias in ["cli_fill_batch", "html_to_pdf", "md_to_pdf", "img_to_pdf"] {
             assert!(
