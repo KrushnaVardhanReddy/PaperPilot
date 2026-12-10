@@ -120,6 +120,21 @@
     }
   }
 
+  const desktopOnlyIds = new Set([
+    'structure-aware-rag',
+    'document-forensics-diff',
+    'pdfa-archival',
+    'office-to-markdown',
+    'agentic-pdf-repair'
+  ]);
+
+  function getCtaLabel(demo: ShowcaseDemo): string {
+    if (demo.id === 'mcp-agent-bates-split') return 'View MCP Docs →';
+    if (demo.id === 'python-pipe-68-tools') return 'View Python Docs →';
+    if (desktopOnlyIds.has(demo.id)) return 'Download Desktop App →';
+    return 'Try in Browser →';
+  }
+
   function tryTool(demo?: ShowcaseDemo | null) {
     closeModal();
     if (demo?.id === 'mcp-agent-bates-split') {
@@ -128,6 +143,15 @@
     }
     if (demo?.id === 'python-pipe-68-tools') {
       window.open('https://docs.usepaperpilot.com/python/', '_blank', 'noopener');
+      return;
+    }
+    if (demo && desktopOnlyIds.has(demo.id)) {
+      const dl = document.getElementById('download') || document.getElementById('desktop-download');
+      if (dl) {
+        dl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else {
+        window.open('https://github.com/KrushnaVardhanReddy/PaperPilot/releases/latest', '_blank', 'noopener');
+      }
       return;
     }
     const el = document.getElementById('wasm-playground');
@@ -232,11 +256,7 @@
                 class="gif-card-cta"
                 onclick={() => tryTool(demo)}
               >
-                {demo.id === 'mcp-agent-bates-split'
-                  ? 'View MCP Docs →'
-                  : demo.id === 'python-pipe-68-tools'
-                    ? 'View Python Docs →'
-                    : 'Try in Browser →'}
+                {getCtaLabel(demo)}
               </button>
             </div>
           </article>
@@ -307,11 +327,7 @@
       <div class="gif-modal-footer">
         <p class="gif-modal-desc">{activeDemo.description}</p>
         <button type="button" class="gif-try-btn" onclick={() => tryTool(activeDemo)}>
-          {activeDemo.id === 'mcp-agent-bates-split'
-            ? 'View MCP Docs →'
-            : activeDemo.id === 'python-pipe-68-tools'
-              ? 'View Python Docs →'
-              : 'Try in Browser →'}
+          {getCtaLabel(activeDemo)}
         </button>
       </div>
     </div>
