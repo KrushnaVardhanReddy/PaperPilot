@@ -90,8 +90,8 @@
       problem: 'Expensive SaaS API subscriptions with rate limits and document transmission privacy liabilities.',
       solution: 'Deploy via Model Context Protocol (MCP) in Claude/Cursor, drop-in 2-line HTML widget, or run pure CLI.',
       toolBadge: 'MCP + CLI + Web SDK',
-      actionType: 'scroll',
-      actionTarget: 'api-explorer',
+      actionType: 'external',
+      actionTarget: 'https://docs.usepaperpilot.com/developer/mcp-agent-integration/',
       actionLabel: 'View Dev Snippets'
     }
   ];
