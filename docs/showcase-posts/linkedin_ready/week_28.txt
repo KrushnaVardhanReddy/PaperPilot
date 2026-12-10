@@ -1,0 +1,37 @@
+// SCHEDULE: Thursday, Mar 4, 2027 at 9:00 AM EST
+// ASSET: /home/krushna/Project/PaperPilot/docs/assets/showcase/week28-python-pipe-68-tools.gif
+// ============================================================
+
+68 native Rust-backed Python functions. 1-line `|` pipe chains. Zero subprocesses. ⚡🐍
+⠀
+Most Python PDF pipelines glue together brittle subprocesses, slow pure-Python parsers, and boilerplate wrapper code just to clean, redact, and chunk a document before it hits an LLM. 🛑
+⠀
+Today's `usepaperpilot` Python SDK update brings the full power of PaperPilot's native Rust engine directly into Python:
+- 68 Native Rust-Backed Functions: Merge, split, watermark, redact, OCR, deskew, convert, and chunk—all compiled to native PyO3 wheels with zero system dependencies.
+- 53 Per-Tool Docs Pages: Every Python tool now has dedicated documentation, typed signatures, and copy-pasteable examples.
+- Pure-Python `|` Pipe Chaining (`paperpilot_pipe`): Compose multi-step document workflows cleanly in memory without intermediate temp files.
+- `.to_langchain()` Integration: Drop any `paperpilot_pipe` chain straight into LangChain runnables and agent pipelines.
+⠀
+pip install usepaperpilot
+⠀
+from paperpilot import pipe, redact, to_markdown, chunk_rag
+⠀
+# Compose a zero-temp-file Rust pipeline with Python's | operator
+workflow = (
+    pipe("contract.pdf")
+    | redact(patterns=["SSN", "EMAIL"])
+    | to_markdown()
+    | chunk_rag(max_tokens=512)
+)
+⠀
+chunks = workflow.run()
+lc_runnable = workflow.to_langchain()
+⠀
+Same native Rust core across Desktop, MCP, CLI, REST API, and Python.
+⠀
+⚡ Try it now or wire it into your agent:
+• Python SDK: pip install usepaperpilot
+• AI Agent / Claude MCP: npx -y @usepaperpilot/mcp
+• Website & Downloads: https://usepaperpilot.com
+⠀
+#Python #LangChain #RAG #LLM #OpenSource #RustLang #PyO3 #AI #DocumentAI #PaperPilot

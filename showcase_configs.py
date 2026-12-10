@@ -1432,4 +1432,62 @@ C[27] = {
     "api_res": '  "chunks": 18, "gil_released": True, "tokens_spent": 0'
 }
 
+C[28] = {
+    "week_badge": "WEEK 28 : PYTHON PIPE & 68 TOOLS",
+    "title": "usepaperpilot: 68 Native Tools & Pure-Python | Pipe Chaining",
+    "sub1": "Surface 1/4: PaperPilot Desktop GUI — 68 native tools & visual pipe workflow",
+    "sub2": "Surface 2/4: AI Agent / MCP — LangChain runnable export via .to_langchain()",
+    "sub3": "Surface 3/4: Python SDK & CLI — paperpilot_pipe | operator with zero temp files",
+    "sub4": "Surface 4/4: Python SDK Matrix — 68 native functions & 53 per-tool docs pages",
+    "out_gif": "docs/assets/showcase/week28-python-pipe-68-tools.gif",
+    "card_title": "🐍 68 NATIVE RUST TOOLS + PURE-PYTHON | PIPE CHAINING",
+    "card_sub": "68 Python Functions  •  53 Per-Tool Docs Pages  •  paperpilot_pipe + .to_langchain()",
+    "card_detail": "Compose multi-step Rust document pipelines in Python with zero temp files.",
+    "gui_tab": "python_pipe_68_tools",
+    "gui_left_title": "PYTHON PIPE WORKFLOW (68 TOOLS)",
+    "gui_options": [
+        ("Native Tools:", "68 Rust-Backed Python Functions"),
+        ("Documentation:", "53 Per-Tool Docs Pages"),
+        ("Pipe Operator:", "paperpilot_pipe (| Chaining)"),
+        ("LangChain:", ".to_langchain() Runnable Export"),
+        ("Execution:", "Zero Temp Files • In-Memory Rust")
+    ],
+    "gui_btn": "⚡ Execute Pipe Chain",
+    "gui_btn_done": "✓ Pipe Completed (3.8ms)",
+    "gui_doc_title": "CONTRACT PIPELINE (redact | to_markdown | chunk_rag)",
+    "gui_doc_p1": "Chain 68 native Rust document tools using Python's | operator in a single expression.",
+    "gui_doc_p2": "Export any paperpilot_pipe directly to LangChain with .to_langchain().",
+    "gui_doc_badge_pre": ("🐍 BRITTLE SUBPROCESS GLUE", "Temp files, subprocess overhead, and manual LangChain wrappers slow down pipelines.", (220, 150, 50)),
+    "gui_doc_badge_post": ("✓ 3.8ms IN-MEMORY | PIPE CHAIN", "68 native Rust functions chained cleanly with .to_langchain() support.", (40, 180, 100)),
+    "mcp_user": "Chain redact, to_markdown, and chunk_rag on contract.pdf using paperpilot_pipe and export to LangChain.",
+    "mcp_claude": "Composing a zero-temp-file paperpilot_pipe chain and exporting as a LangChain runnable.",
+    "mcp_tool": "paperpilot.pipe",
+    "mcp_args": [
+        '{',
+        '  "input": "contract.pdf",',
+        '  "stages": ["redact", "to_markdown", "chunk_rag"],',
+        '  "to_langchain": true',
+        '}'
+    ],
+    "mcp_res": '{"tools_available": 68, "docs_pages": 53, "chunks": 18, "langchain_runnable": true}',
+    "mcp_summary_1": "Claude: Pipe chain executed in 3.8ms across 3 native Rust stages.",
+    "mcp_summary_2": "68 Python functions & 53 per-tool docs pages ready; .to_langchain() exported.",
+    "cli_cmd1": "pip install usepaperpilot",
+    "cli_res1": "✓ 68 native Rust-backed Python functions ready (zero system deps)",
+    "cli_cmd2": "python -c \"from paperpilot import pipe, redact, to_markdown; print(len(pipe('contract.pdf') | redact() | to_markdown()))\"",
+    "cli_res2": "✓ Pipe chain completed in 3.8ms (0 temp files)",
+    "api_code": [
+        "from paperpilot import pipe, redact, to_markdown, chunk_rag",
+        "",
+        "workflow = (",
+        "    pipe('contract.pdf')",
+        "    | redact(patterns=['SSN', 'EMAIL'])",
+        "    | to_markdown()",
+        "    | chunk_rag(max_tokens=512)",
+        ")",
+        "lc_runnable = workflow.to_langchain()"
+    ],
+    "api_res": '  "tools": 68, "docs_pages": 53, "langchain": True'
+}
+
 print(f"All configs loaded: Weeks {min(C.keys())} to {max(C.keys())} (Total: {len(C)} configs)")

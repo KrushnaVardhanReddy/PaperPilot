@@ -258,3 +258,20 @@ pnpm --dir apps/desktop test
 # 6. Knowledge Graph Refresh
 /home/krushna/.cargo/bin/graphify-rs build
 ```
+
+---
+
+## 📣 LinkedIn Showcase Posts & GIFs
+
+- **Posts & Schedule Index**: [`docs/showcase-posts/linkedin_ready/`](file:///home/krushna/Project/PaperPilot/docs/showcase-posts/linkedin_ready/) (`week_02.txt` – `week_28.txt`, plus [`README.md`](file:///home/krushna/Project/PaperPilot/docs/showcase-posts/linkedin_ready/README.md) with schedule dates/times).
+- **GIF Renderers & Assets**: [`docs/assets/showcase/`](file:///home/krushna/Project/PaperPilot/docs/assets/showcase/) (`render_weekXX.py` scripts and generated `.gif` files), powered by [`showcase_configs.py`](file:///home/krushna/Project/PaperPilot/showcase_configs.py) and [`multi_interface_renderer.py`](file:///home/krushna/Project/PaperPilot/multi_interface_renderer.py).
+
+### Adding a New Week
+1. Add `week_XX.txt` in `docs/showcase-posts/linkedin_ready/` (matching the `// SCHEDULE:`, `// ASSET:`, and `⠀` spacer format) and add its row to `docs/showcase-posts/linkedin_ready/README.md`.
+2. Add `C[XX]` to `showcase_configs.py` with `out_gif` pointing to `docs/assets/showcase/weekXX-<slug>.gif`.
+3. Create `docs/assets/showcase/render_weekXX.py` (modeled on `render_week27.py` / `render_week28.py`).
+
+### Generating a Showcase GIF
+```bash
+python3 docs/assets/showcase/render_week28.py
+```
