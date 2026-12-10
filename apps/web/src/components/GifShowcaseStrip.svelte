@@ -120,8 +120,16 @@
     }
   }
 
-  function tryTool() {
+  function tryTool(demo?: ShowcaseDemo | null) {
     closeModal();
+    if (demo?.id === 'mcp-agent-bates-split') {
+      window.open('https://docs.usepaperpilot.com/getting-started/mcp/', '_blank', 'noopener');
+      return;
+    }
+    if (demo?.id === 'python-pipe-68-tools') {
+      window.open('https://docs.usepaperpilot.com/python/', '_blank', 'noopener');
+      return;
+    }
     const el = document.getElementById('wasm-playground');
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -222,9 +230,13 @@
               <button
                 type="button"
                 class="gif-card-cta"
-                onclick={tryTool}
+                onclick={() => tryTool(demo)}
               >
-                Try this tool →
+                {demo.id === 'mcp-agent-bates-split'
+                  ? 'View MCP Docs →'
+                  : demo.id === 'python-pipe-68-tools'
+                    ? 'View Python Docs →'
+                    : 'Try in Browser →'}
               </button>
             </div>
           </article>
@@ -294,8 +306,12 @@
 
       <div class="gif-modal-footer">
         <p class="gif-modal-desc">{activeDemo.description}</p>
-        <button type="button" class="gif-try-btn" onclick={tryTool}>
-          Try this tool →
+        <button type="button" class="gif-try-btn" onclick={() => tryTool(activeDemo)}>
+          {activeDemo.id === 'mcp-agent-bates-split'
+            ? 'View MCP Docs →'
+            : activeDemo.id === 'python-pipe-68-tools'
+              ? 'View Python Docs →'
+              : 'Try in Browser →'}
         </button>
       </div>
     </div>
