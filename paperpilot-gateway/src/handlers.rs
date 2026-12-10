@@ -911,6 +911,7 @@ pub async fn handle_tool(
         || tool_name == "watcher_list"
         || tool_name == "showcase_gif"
         || tool_name == "images_to_gif"
+        || tool_name == "ocr-image"
         || tool_name.starts_with("img_")
     {
         tool_name.clone()
@@ -1183,7 +1184,7 @@ pub async fn handle_tool(
         }
     }
 
-    if !args.contains_key("output") {
+    let temp_output_path = if !args.contains_key("output") {
         let ext = match resolved_name.as_str() {
             "showcase_gif" | "pdf_to_gif" | "images_to_gif" => "gif",
             "img_optimize_for_llm"
@@ -1191,6 +1192,7 @@ pub async fn handle_tool(
             | "img_convert"
             | "img_crop_to_content"
             | "img_redact" => "png",
+            "ocr-image" => "txt",
             _ => "pdf",
         };
         let fallback_output =
@@ -1199,12 +1201,20 @@ pub async fn handle_tool(
             "output".to_string(),
             serde_json::Value::String(fallback_output.to_string_lossy().to_string()),
         );
-    }
+        Some(fallback_output)
+    } else {
+        None
+    };
 
     request.name = resolved_name.clone().into();
     request.arguments = Some(args.clone());
 
-    match paperpilot_mcp::server::PaperPilotMcpServer::new(None).execute_call_tool(request) {
+    let tool_res = paperpilot_mcp::server::PaperPilotMcpServer::new(None).execute_call_tool(request);
+    if let Some(ref path) = temp_output_path {
+        let _ = std::fs::remove_file(path);
+    }
+
+    match tool_res {
         Ok(CallToolResponse::Complete(result)) => {
             if resolved_name == "pdf_extract_text"
                 && let Some(output_val) = args.get("output")
@@ -3867,4 +3877,18 @@ pub struct PdfEditTextJsonRequest {
 )]
 pub async fn pdf_edit_text(req: axum::extract::Request) -> impl IntoResponse {
     handle_tool(Path("pdf_edit_text".to_string()), req).await
+}
+/// OCR Image [Extract text directly from PNG/JPEG images using local OCR] [Input: .image | Output: .text]
+#[utoipa::path(
+    post,
+    path = "/api/v1/pdf/ocr-image",
+    tag = "PDF Operations",
+    responses(
+        (status = 200, description = "OCR Image completed", body = ApiResponse),
+        (status = 400, description = "Invalid request arguments"),
+        (status = 500, description = "Execution error")
+    )
+)]
+pub async fn ocr_image(req: axum::extract::Request) -> impl IntoResponse {
+    handle_tool(Path("ocr-image".to_string()), req).await
 }

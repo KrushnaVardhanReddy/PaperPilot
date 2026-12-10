@@ -3035,3 +3035,9 @@ pub fn pdf_edit_text(input_bytes: &[u8], options_json: &str) -> OperationResult<
         .map_err(|e| PdfError::InvalidInput(format!("Invalid options: {}", e)))?;
     paperpilot_pdf::operations::pdf_edit_text::pdf_edit_text_bytes(input_bytes, &options)
 }
+
+pub fn ocr_image(_input_bytes: &[u8], _options_json: &str) -> OperationResult<Vec<u8>> {
+    Err(PdfError::InvalidInput(
+        "ocr_image is not supported in WASM".to_string(),
+    ))
+}

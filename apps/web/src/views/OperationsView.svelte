@@ -164,7 +164,7 @@
     { id: 'img_optimize_for_llm', title: 'Optimize for Vision LLM', icon: '🤖', category: 'convert', releaseStatus: 'preview', description: 'Sharpen document text, auto-downscale, and optimize image for Vision LLM input' },
     { id: 'img_deskew', title: 'Deskew Image', icon: '📐', category: 'convert', releaseStatus: 'preview', description: 'Automatically detect and correct rotational skew in scanned document images' },
     { id: 'img_convert', title: 'Convert Image', icon: '🔄', category: 'convert', releaseStatus: 'preview', description: 'Convert image formats between PNG, JPEG, WebP, BMP, and TIFF' },
-    { id: 'img_crop_to_content', title: 'Crop to Content', icon: '✂️', category: 'convert', releaseStatus: 'preview', description: 'Automatically trim empty borders and margins around visual content' }
+    { id: 'img_crop_to_content', title: 'Crop to Content', icon: '✂️', category: 'convert', releaseStatus: 'preview', description: 'Automatically trim empty borders and margins around visual content' },
   ];
 
   const currentToolObj = $derived(tools.find((t) => t.id === activeTool));

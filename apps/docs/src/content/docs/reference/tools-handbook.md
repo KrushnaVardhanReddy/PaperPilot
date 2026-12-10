@@ -4380,3 +4380,45 @@ curl -s -X POST http://127.0.0.1:7823/api/v1/pdf/edit-text \
     "occurrence": 1
   }'
 ```
+
+## 102. `ocr-image` *(Added in v0.8.0+)*
+
+**Status**: ✅ Verified  |  **Format**: IMAGE $\to$ .text
+
+**Extract text directly from PNG/JPEG images using local OCR**
+
+---
+
+### CLI
+```bash
+paperpilot ocr-image \
+  --input tests/e2e_fixtures/real/img1.png \
+  --output tests/e2e_fixtures/out/penta_e2e/ocr-image_out.text \
+  --json
+```
+
+### MCP JSON-RPC
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "tools/call",
+  "params": {
+    "name": "ocr-image",
+    "arguments": {
+      "input": "tests/e2e_fixtures/real/img1.png",
+      "output": "tests/e2e_fixtures/out/penta_e2e/ocr-image_out.text"
+    }
+  },
+  "id": 1
+}
+```
+
+### REST API
+```bash
+curl -s -X POST http://127.0.0.1:7823/api/v1/pdf/ocr-image \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "input": "tests/e2e_fixtures/real/single_page.pdf",
+    "output": "tests/e2e_fixtures/out/penta_e2e/ocr-image_out.text"
+  }'
+```

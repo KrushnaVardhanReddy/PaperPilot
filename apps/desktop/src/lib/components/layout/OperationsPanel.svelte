@@ -959,6 +959,10 @@
         );
         break;
       }
+      case "ocr-image": {
+        customOutputPath = getOutputPath(`${base}_ocr.txt`);
+        break;
+      }
       default:
         customOutputPath = getOutputPath(`${base}_output.pdf`);
         break;

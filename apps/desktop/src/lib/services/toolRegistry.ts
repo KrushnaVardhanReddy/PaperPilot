@@ -11,6 +11,7 @@ const TOOL_NAME_ALIASES: Record<string, string> = {
 
 // Known MCP tool names that don't take a 'pdf_' prefix
 const UNPREFIXED_TOOLS = new Set([
+  'ocr-image',
   'batch_fill',
   'cli_ask',
   'recipe_run',
