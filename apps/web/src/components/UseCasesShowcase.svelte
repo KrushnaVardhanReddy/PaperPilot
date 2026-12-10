@@ -96,6 +96,46 @@
     }
   ];
 
+  let activeIndex = $state(0);
+  let sliderTrack: HTMLDivElement | undefined = $state();
+
+  function scrollToIndex(index: number) {
+    if (!sliderTrack) return;
+    const clamped = Math.max(0, Math.min(index, useCases.length - 1));
+    const card = sliderTrack.children[clamped] as HTMLElement | undefined;
+    if (card) {
+      sliderTrack.scrollTo({
+        left: card.offsetLeft,
+        behavior: 'smooth'
+      });
+    }
+    activeIndex = clamped;
+  }
+
+  function prevSlide() {
+    scrollToIndex(activeIndex - 1);
+  }
+
+  function nextSlide() {
+    scrollToIndex(activeIndex + 1);
+  }
+
+  function handleScroll() {
+    if (!sliderTrack) return;
+    const scrollLeft = sliderTrack.scrollLeft;
+    let closestIdx = 0;
+    let minDiff = Infinity;
+    for (let i = 0; i < sliderTrack.children.length; i++) {
+      const child = sliderTrack.children[i] as HTMLElement;
+      const diff = Math.abs(child.offsetLeft - scrollLeft);
+      if (diff < minDiff) {
+        minDiff = diff;
+        closestIdx = i;
+      }
+    }
+    activeIndex = closestIdx;
+  }
+
   function handleAction(useCase: UseCase) {
     if (useCase.actionType === 'tool') {
       // 1. Dispatch event to switch tool in OperationsView
@@ -124,42 +164,84 @@
       </p>
     </div>
 
-    <div class="cards-grid">
-      {#each useCases as uc}
-        <div class="scenario-card" style="--persona-color: {uc.personaColor};">
-          <div class="card-top">
-            <div class="icon-avatar">{uc.icon}</div>
-            <div class="persona-tag" style="color: {uc.personaColor}; border-color: {uc.personaColor}33; background: {uc.personaColor}12;">
-              {uc.persona}
+    <div class="slider-wrapper">
+      <button
+        type="button"
+        class="slider-arrow slider-arrow-prev"
+        onclick={prevSlide}
+        disabled={activeIndex === 0}
+        aria-label="Previous workflows"
+      >
+        &#8249;
+      </button>
+
+      <div
+        class="slider-track"
+        bind:this={sliderTrack}
+        onscroll={handleScroll}
+        role="region"
+        aria-label="Workflow cards carousel"
+      >
+        {#each useCases as uc (uc.id)}
+          <div class="scenario-card" style="--persona-color: {uc.personaColor};">
+            <div class="card-top">
+              <div class="icon-avatar">{uc.icon}</div>
+              <div class="persona-tag" style="color: {uc.personaColor}; border-color: {uc.personaColor}33; background: {uc.personaColor}12;">
+                {uc.persona}
+              </div>
+            </div>
+
+            <h3 class="card-headline">{uc.headline}</h3>
+
+            <div class="problem-box">
+              <span class="problem-label">Challenge</span>
+              <p class="problem-text">{uc.problem}</p>
+            </div>
+
+            <div class="solution-box">
+              <span class="solution-label">PaperPilot Solution</span>
+              <p class="solution-text">{uc.solution}</p>
+            </div>
+
+            <div class="card-footer">
+              <div class="tool-tag" title="Target Tools">
+                <span class="bolt">⚡</span> {uc.toolBadge}
+              </div>
+              <button
+                class="cta-action-btn"
+                onclick={() => handleAction(uc)}
+                aria-label="Use Case Action: {uc.actionLabel}"
+              >
+                <span>{uc.actionLabel}</span>
+                <span class="arrow">&rarr;</span>
+              </button>
             </div>
           </div>
+        {/each}
+      </div>
 
-          <h3 class="card-headline">{uc.headline}</h3>
+      <button
+        type="button"
+        class="slider-arrow slider-arrow-next"
+        onclick={nextSlide}
+        disabled={activeIndex >= useCases.length - 1}
+        aria-label="Next workflows"
+      >
+        &#8250;
+      </button>
+    </div>
 
-          <div class="problem-box">
-            <span class="problem-label">Challenge</span>
-            <p class="problem-text">{uc.problem}</p>
-          </div>
-
-          <div class="solution-box">
-            <span class="solution-label">PaperPilot Solution</span>
-            <p class="solution-text">{uc.solution}</p>
-          </div>
-
-          <div class="card-footer">
-            <div class="tool-tag" title="Target Tools">
-              <span class="bolt">⚡</span> {uc.toolBadge}
-            </div>
-            <button
-              class="cta-action-btn"
-              onclick={() => handleAction(uc)}
-              aria-label="Use Case Action: {uc.actionLabel}"
-            >
-              <span>{uc.actionLabel}</span>
-              <span class="arrow">&rarr;</span>
-            </button>
-          </div>
-        </div>
+    <div class="slider-dots" role="tablist" aria-label="Workflow slide navigation">
+      {#each useCases as uc, i (uc.id)}
+        <button
+          type="button"
+          class="slider-dot"
+          class:active={i === activeIndex}
+          onclick={() => scrollToIndex(i)}
+          aria-label={`Go to ${uc.headline}`}
+          aria-selected={i === activeIndex}
+          role="tab"
+        ></button>
       {/each}
     </div>
   </div>
@@ -217,19 +299,32 @@
     margin: 0;
   }
 
-  .cards-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
-    gap: 24px;
+  .slider-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
   }
 
-  @media (max-width: 768px) {
-    .cards-grid {
-      grid-template-columns: 1fr;
-    }
+  .slider-track {
+    display: flex;
+    gap: 1.25rem;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-behavior: smooth;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    padding: 0.25rem 0 0.5rem;
+    width: 100%;
+  }
+
+  .slider-track::-webkit-scrollbar {
+    display: none;
   }
 
   .scenario-card {
+    flex: 0 0 calc((100% - 2.5rem) / 3);
+    scroll-snap-align: start;
     background: rgba(24, 26, 37, 0.7);
     backdrop-filter: blur(12px);
     border: 1px solid rgba(255, 255, 255, 0.08);
@@ -240,6 +335,72 @@
     transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
     position: relative;
     overflow: hidden;
+  }
+
+  @media (max-width: 1024px) {
+    .scenario-card {
+      flex: 0 0 calc((100% - 1.25rem) / 2);
+    }
+  }
+
+  @media (max-width: 640px) {
+    .scenario-card {
+      flex: 0 0 100%;
+    }
+
+    .slider-arrow {
+      display: none;
+    }
+  }
+
+  .slider-arrow {
+    flex-shrink: 0;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    background: #0f172a;
+    color: #f8fafc;
+    font-size: 1.5rem;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease, opacity 0.15s ease;
+  }
+
+  .slider-arrow:hover:not(:disabled) {
+    border-color: #38bdf8;
+    background: #1e293b;
+  }
+
+  .slider-arrow:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+
+  .slider-dots {
+    display: flex;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-top: 1.25rem;
+  }
+
+  .slider-dot {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 999px;
+    border: none;
+    padding: 0;
+    background: rgba(148, 163, 184, 0.35);
+    cursor: pointer;
+    transition: width 0.2s ease, background 0.2s ease;
+  }
+
+  .slider-dot.active {
+    width: 1.5rem;
+    background: #38bdf8;
   }
 
   .scenario-card::before {
