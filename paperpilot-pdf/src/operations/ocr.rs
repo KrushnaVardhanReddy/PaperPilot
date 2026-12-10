@@ -31,6 +31,82 @@ impl Default for OcrOperationImpl {
     }
 }
 
+pub fn preprocess_for_ocr(mut img: image::DynamicImage) -> image::DynamicImage {
+    const MAX_PREPROCESS_PIXELS: u64 = 16_000_000;
+    let (orig_w, orig_h) = (img.width(), img.height());
+    if orig_w == 0 || orig_h == 0 {
+        return img;
+    }
+    let orig_pixels = (orig_w as u64).saturating_mul(orig_h as u64);
+    if orig_pixels > MAX_PREPROCESS_PIXELS {
+        let scale = (MAX_PREPROCESS_PIXELS as f64 / orig_pixels as f64).sqrt();
+        let capped_w = ((orig_w as f64 * scale).floor() as u32).max(1);
+        let capped_h = ((orig_h as f64 * scale).floor() as u32).max(1);
+        img = img.resize_exact(capped_w, capped_h, image::imageops::FilterType::Triangle);
+    }
+
+    let mut rgb = if img.color().has_alpha() {
+        let rgba = img.to_rgba8();
+        let (w, h) = rgba.dimensions();
+        let mut out = image::RgbImage::new(w, h);
+        for (x, y, px) in rgba.enumerate_pixels() {
+            let a = px[3] as u16;
+            let inv = 255 - a;
+            let r = ((px[0] as u16 * a + 255 * inv) / 255) as u8;
+            let g = ((px[1] as u16 * a + 255 * inv) / 255) as u8;
+            let b = ((px[2] as u16 * a + 255 * inv) / 255) as u8;
+            out.put_pixel(x, y, image::Rgb([r, g, b]));
+        }
+        out
+    } else {
+        img.to_rgb8()
+    };
+
+    let luma = image::DynamicImage::ImageRgb8(rgb.clone()).to_luma8();
+    let total_pixels = luma.len() as u64;
+    let sum_luma: u64 = luma.as_raw().iter().map(|&p| p as u64).sum();
+    let mean_luma = if total_pixels > 0 {
+        sum_luma / total_pixels
+    } else {
+        255
+    };
+
+    if mean_luma < 128 {
+        for p in rgb.pixels_mut() {
+            p[0] = 255 - p[0];
+            p[1] = 255 - p[1];
+            p[2] = 255 - p[2];
+        }
+    }
+
+    let dyn_img = image::DynamicImage::ImageRgb8(rgb);
+    let (w, h) = (dyn_img.width(), dyn_img.height());
+
+    // Upscale small/low-res screenshots (e.g. 2x-3x) so DBNet/CTC can resolve small characters
+    let scaled = if w < 600 || h < 120 {
+        dyn_img.resize_exact(w * 3, h * 3, image::imageops::FilterType::Lanczos3)
+    } else if w < 1200 || h < 300 {
+        dyn_img.resize_exact(w * 2, h * 2, image::imageops::FilterType::Lanczos3)
+    } else {
+        dyn_img
+    };
+
+    let max_dim = 1600;
+    if scaled.width() > max_dim || scaled.height() > max_dim {
+        let scale = (max_dim as f32 / scaled.width() as f32)
+            .min(max_dim as f32 / scaled.height() as f32);
+        let target_w = (scaled.width() as f32 * scale).round().max(1.0) as u32;
+        let target_h = (scaled.height() as f32 * scale).round().max(1.0) as u32;
+        scaled.resize_exact(
+            target_w,
+            target_h,
+            image::imageops::FilterType::Triangle,
+        )
+    } else {
+        scaled
+    }
+}
+
 pub fn find_model(file_name: &str) -> Option<PathBuf> {
     // 1. Explicit environment variable
     if let Ok(dir) = std::env::var("PAPERPILOT_OCR_MODELS_DIR") {
@@ -266,21 +342,7 @@ impl PdfOperation for OcrOperationImpl {
                         }
 
                         let stitched_dyn = image::DynamicImage::ImageRgb8(stitched_canvas);
-                        let (orig_w, orig_h) = (stitched_dyn.width(), stitched_dyn.height());
-
-                        // Scale down if image is higher than recommended resolution (RustO! recommendation: maxSideLen <= 1600)
-                        let target_w = if orig_w > 1600 { 1600 } else { orig_w };
-                        let target_h =
-                            (orig_h as f32 * target_w as f32 / orig_w as f32).round() as u32;
-                        let resized_img = if orig_w != target_w {
-                            stitched_dyn.resize_exact(
-                                target_w,
-                                target_h.max(1),
-                                image::imageops::FilterType::Triangle,
-                            )
-                        } else {
-                            stitched_dyn
-                        };
+                        let resized_img = preprocess_for_ocr(stitched_dyn);
 
                         let (proc_w, proc_h) = (resized_img.width(), resized_img.height());
                         let rgb_img = resized_img.to_rgb8();

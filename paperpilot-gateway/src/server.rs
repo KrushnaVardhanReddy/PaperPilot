@@ -37,6 +37,7 @@ use utoipa_swagger_ui::SwaggerUi;
         handlers::rag_chunks,
         handlers::handle_tool,
         handlers::list_tools,
+        handlers::ocr_image,
         handlers::pdf_edit_text,
         handlers::img_redact,
         handlers::img_crop_to_content,
@@ -383,6 +384,7 @@ pub async fn build_app(registry: WatcherRegistry) -> Router {
         .route("/api/v1/pdf/info", post(handlers::info))
         .route("/api/v1/pdf/compare", post(handlers::compare))
         .route("/api/v1/pdf/mcp-exec", post(handlers::mcp_exec))
+        .route("/api/v1/pdf/ocr-image", post(handlers::ocr_image) )
         .route("/api/v1/pdf/edit-text", post(handlers::pdf_edit_text))
         .route("/api/v1/pdf/img-redact", post(handlers::img_redact))
         .route(
