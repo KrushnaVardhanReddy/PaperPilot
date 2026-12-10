@@ -258,3 +258,12 @@ pnpm --dir apps/desktop test
 # 6. Knowledge Graph Refresh
 /home/krushna/.cargo/bin/graphify-rs build
 ```
+
+---
+
+## Constraints / Do Not Touch
+
+- **Never commit compiled binaries** (e.g., `paperpilot-py/paperpilot.cpython-*.so`, `target/`).
+- **Never merge `feature/linkedin-showcase-assets` into `feature/dev`** (only sync `feature/dev` -> `feature/linkedin-showcase-assets`).
+- **Always run `make review-check` before pushing** (covers `paperpilot-py` clippy, `obsidian-paperpilot` typecheck, `apps/web` build, `apps/desktop` check, and workspace crate checks).
+- **Keep `ocr-image` and other native-only tools out of WASM/Web** unless an explicit JS/WASM implementation exists.
