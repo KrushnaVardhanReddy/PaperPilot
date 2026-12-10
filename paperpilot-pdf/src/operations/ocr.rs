@@ -91,12 +91,15 @@ pub fn preprocess_for_ocr(mut img: image::DynamicImage) -> image::DynamicImage {
         dyn_img
     };
 
-    if scaled.width() > 1600 {
-        let target_w = 1600;
-        let target_h = (scaled.height() as f32 * target_w as f32 / scaled.width() as f32).round() as u32;
+    let max_dim = 1600;
+    if scaled.width() > max_dim || scaled.height() > max_dim {
+        let scale = (max_dim as f32 / scaled.width() as f32)
+            .min(max_dim as f32 / scaled.height() as f32);
+        let target_w = (scaled.width() as f32 * scale).round().max(1.0) as u32;
+        let target_h = (scaled.height() as f32 * scale).round().max(1.0) as u32;
         scaled.resize_exact(
             target_w,
-            target_h.max(1),
+            target_h,
             image::imageops::FilterType::Triangle,
         )
     } else {

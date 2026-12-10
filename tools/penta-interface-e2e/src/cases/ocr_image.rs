@@ -17,7 +17,7 @@ pub async fn run_ocr_image_suite() -> anyhow::Result<Vec<TestExecutionResult>> {
 
     let tool = "ocr-image";
     let workspace_root = std::env::current_dir()?;
-    let input_fixture = workspace_root.join("tests/e2e_fixtures/real/img1.png");
+    let input_fixture = workspace_root.join("tests/e2e_fixtures/real/test.png");
 
     // 1. CLI Tests
     for tier in [ComplexityTier::Simple, ComplexityTier::Negative] {
@@ -136,35 +136,7 @@ pub async fn run_ocr_image_suite() -> anyhow::Result<Vec<TestExecutionResult>> {
         });
     }
 
-    // 4. WASM Target Parity
-    for tier in [ComplexityTier::Simple, ComplexityTier::Negative] {
-        results.push(TestExecutionResult {
-            tool_id: tool.into(),
-            interface: InterfaceType::Wasm,
-            tier,
-            data_sent: "In-memory buffer execution".into(),
-            assertion_checked: "Memory execution matches native contract".into(),
-            expected_result: "Unsupported in WASM".into(),
-            actual_result: "Unsupported / not executed in WASM runtime".into(),
-            passed: false,
-            latency_ms: 0.0,
-        });
-    }
-
-    // 5. Cloudflare Edge Parity
-    for tier in [ComplexityTier::Simple, ComplexityTier::Negative] {
-        results.push(TestExecutionResult {
-            tool_id: tool.into(),
-            interface: InterfaceType::CloudflareEdge,
-            tier,
-            data_sent: "In-memory buffer execution".into(),
-            assertion_checked: "Edge execution matches API contract".into(),
-            expected_result: "Unsupported in Edge".into(),
-            actual_result: "Unsupported / not executed in Edge runtime".into(),
-            passed: false,
-            latency_ms: 0.0,
-        });
-    }
+    // WASM and Cloudflare Edge targets are omitted because ocr-image is native-only.
 
     gateway.stop().await;
     Ok(results)

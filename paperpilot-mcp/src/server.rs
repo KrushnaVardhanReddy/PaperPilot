@@ -1462,7 +1462,7 @@ impl PaperPilotMcpServer {
         add_tool(
             &mut tools,
             "ocr-image",
-            "Extract text directly from PNG/JPEG images using local OCR. When to use: Use when you have a standalone PNG/JPEG image or screenshot and want extracted plain text without converting to PDF first. Difference from related tools: Unlike 'ocr' (which accepts a PDF and writes a searchable PDF), 'ocr-image' accepts PNG/JPEG bytes and returns plain text directly. Key parameters: input (PNG/JPEG file path, URL, or base64), output (optional text file path). [Input: IMAGE | Output: .text]",
+            "Extract text directly from PNG/JPEG images using local OCR. When to use: Use when you have a standalone PNG/JPEG image or screenshot and want extracted plain text without converting to PDF first. Difference from related tools: Unlike 'ocr' (which accepts a PDF and writes a searchable PDF), 'ocr-image' accepts PNG/JPEG bytes and returns plain text directly. Key parameters: input (PNG/JPEG file path or URL), output (optional text file path). [Input: IMAGE | Output: .text]",
             serde_json::json!({
                 "type": "object",
                 "properties": {

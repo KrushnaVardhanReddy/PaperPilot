@@ -265,5 +265,5 @@ pnpm --dir apps/desktop test
 
 - **Never commit compiled binaries** (e.g., `paperpilot-py/paperpilot.cpython-*.so`, `target/`).
 - **Never merge `feature/linkedin-showcase-assets` into `feature/dev`** (only sync `feature/dev` -> `feature/linkedin-showcase-assets`).
-- **Always run `make review-check` before pushing** (covers `paperpilot-py` clippy, `obsidian-paperpilot` typecheck, `apps/web` build, `apps/desktop` check, and workspace crate checks).
+- **Always run `make review-check` before pushing** (covers `paperpilot-py` clippy, `obsidian-paperpilot` typecheck, `apps/web` build, `apps/desktop` check—note that `apps/desktop` is skipped if `apps/desktop/node_modules` is absent—and workspace crate checks).
 - **Keep `ocr-image` and other native-only tools out of WASM/Web** unless an explicit JS/WASM implementation exists.
