@@ -123,7 +123,7 @@
   function tryTool(demo?: ShowcaseDemo | null) {
     closeModal();
     if (demo?.id === 'mcp-agent-bates-split') {
-      window.open('https://docs.usepaperpilot.com/getting-started/mcp/', '_blank', 'noopener');
+      window.open('https://docs.usepaperpilot.com/developer/mcp-agent-integration/', '_blank', 'noopener');
       return;
     }
     if (demo?.id === 'python-pipe-68-tools') {
