@@ -2,7 +2,30 @@
 
 import pytest
 
-paperpilot = pytest.importorskip("paperpilot")
+import paperpilot
+
+
+def _validate_pdf_pages(
+    pdf_bytes: bytes,
+    expected_pages: int | None = None,
+    require_text_per_page: bool = False,
+) -> dict:
+    """Validate PDF structure and inspect every page individually."""
+    assert pdf_bytes.startswith(b"%PDF-")
+    assert b"%%EOF" in pdf_bytes[-1024:]
+    meta = paperpilot.info(pdf_bytes)
+    assert meta["page_count"] >= 1
+    assert isinstance(meta["version"], str)
+    if expected_pages is not None:
+        assert meta["page_count"] == expected_pages
+    for page_num in range(1, meta["page_count"] + 1):
+        single = paperpilot.extract_pages(pdf_bytes, [page_num])
+        assert paperpilot.info(single)["page_count"] == 1
+        page_text = paperpilot.extract_text(single)
+        assert isinstance(page_text, str)
+        if require_text_per_page:
+            assert page_text.strip() != "", f"Page {page_num} has empty text"
+    return meta
 
 
 def _make_minimal_pdf(text: str = "Hello PaperPilot") -> bytes:
@@ -68,38 +91,39 @@ def test_merge_and_split():
     p1 = _make_minimal_pdf("Page One")
     p2 = _make_minimal_pdf("Page Two")
     merged = paperpilot.merge([p1, p2])
-    assert paperpilot.info(merged)["page_count"] == 2
+    _validate_pdf_pages(merged, expected_pages=2, require_text_per_page=True)
+    assert "Page One" in paperpilot.extract_text(paperpilot.extract_pages(merged, [1]))
+    assert "Page Two" in paperpilot.extract_text(paperpilot.extract_pages(merged, [2]))
 
     parts = paperpilot.split(merged, "1")
     assert len(parts) == 2
-    assert paperpilot.info(parts[0])["page_count"] == 1
-    assert paperpilot.info(parts[1])["page_count"] == 1
+    _validate_pdf_pages(parts[0], expected_pages=1, require_text_per_page=True)
+    _validate_pdf_pages(parts[1], expected_pages=1, require_text_per_page=True)
 
 
 def test_compress_redact_encrypt_repair():
     pdf = _make_minimal_pdf("SecretToken123")
     compressed = paperpilot.compress(pdf, level="medium")
-    assert compressed.startswith(b"%PDF-")
+    _validate_pdf_pages(compressed, expected_pages=1, require_text_per_page=True)
 
     redacted = paperpilot.redact(pdf, ["SecretToken123"])
-    assert redacted.startswith(b"%PDF-")
+    _validate_pdf_pages(redacted, expected_pages=1)
+    assert "SecretToken123" not in paperpilot.extract_text(redacted)
 
     encrypted = paperpilot.encrypt(pdf, user_password="pass")
     assert encrypted.startswith(b"%PDF-")
 
     repaired = paperpilot.repair(pdf)
-    assert repaired.startswith(b"%PDF-")
+    _validate_pdf_pages(repaired, expected_pages=1, require_text_per_page=True)
 
 
 def test_rotate_and_watermark():
     pdf = _make_minimal_pdf("Rotate and Watermark")
     rotated = paperpilot.rotate(pdf, degrees=90)
-    assert rotated.startswith(b"%PDF-")
-    assert paperpilot.info(rotated)["page_count"] == 1
+    _validate_pdf_pages(rotated, expected_pages=1, require_text_per_page=True)
 
     watermarked = paperpilot.watermark(pdf, "CONFIDENTIAL", angle=45.0, opacity=0.25)
-    assert watermarked.startswith(b"%PDF-")
-    assert paperpilot.info(watermarked)["page_count"] == 1
+    _validate_pdf_pages(watermarked, expected_pages=1, require_text_per_page=True)
 
 
 def test_bytes_aliases():

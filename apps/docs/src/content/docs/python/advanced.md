@@ -3,6 +3,47 @@ title: Advanced Usage & Integrations
 description: Dynamic tool execution, FastAPI in-memory pipelines, LangChain PaperPilotPDFLoader, and LlamaIndex PaperPilotPDFReader.
 ---
 
+## Pipe Chaining (`|`)
+
+You can chain `paperpilot` operations either with standard nested/sequential function calls or with the pure-Python `paperpilot_pipe` helper:
+
+**Normal function-call style:**
+
+```python
+import paperpilot
+
+compressed = paperpilot.compress(pdf_bytes, level="medium")
+redacted = paperpilot.redact(compressed, terms=["SSN"])
+markdown = paperpilot.to_markdown(redacted)
+```
+
+**Pipe (`|`) style:**
+
+```python
+import paperpilot
+from paperpilot_pipe import pipe
+
+markdown = (
+    pdf_bytes
+    | pipe(paperpilot.compress, level="medium")
+    | pipe(paperpilot.redact, terms=["SSN"])
+    | pipe(paperpilot.to_markdown)
+)
+```
+
+You can also compose reusable `Pipe` stages and bridge them into LangChain:
+
+```python
+pipeline = (
+    pipe(paperpilot.compress, level="medium")
+    | pipe(paperpilot.redact, terms=["SSN"])
+    | pipe(paperpilot.to_markdown)
+)
+
+markdown = pdf_bytes | pipeline
+runnable = pipeline.to_langchain()  # requires langchain-core
+```
+
 ## Dynamic Tool Execution (`list_tools` & `run_tool`)
 
 Beyond the typed functions, `paperpilot` exposes a dynamic registry for agentic workflows and plugin-style pipelines:

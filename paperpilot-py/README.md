@@ -38,6 +38,32 @@ compressed = paperpilot.compress(merged, level="medium")
 watermarked = paperpilot.watermark(compressed, text="INTERNAL", opacity=0.2)
 ```
 
+## Pipe Chaining (`|`)
+
+Chain operations with either standard function calls or `paperpilot_pipe`:
+
+```python
+import paperpilot
+from paperpilot_pipe import pipe
+
+# Normal function-call style
+compressed = paperpilot.compress(pdf, level="medium")
+redacted = paperpilot.redact(compressed, terms=["SSN"])
+markdown = paperpilot.to_markdown(redacted)
+
+# Pipe (|) style
+markdown = (
+    pdf
+    | pipe(paperpilot.compress, level="medium")
+    | pipe(paperpilot.redact, terms=["SSN"])
+    | pipe(paperpilot.to_markdown)
+)
+
+# Reusable pipeline + LangChain Runnable bridge
+pipeline = pipe(paperpilot.compress, level="medium") | pipe(paperpilot.to_markdown)
+runnable = pipeline.to_langchain()  # requires usepaperpilot[langchain]
+```
+
 ## Available Functions
 
 - **Extract & Chunk:** `to_markdown`, `extract_text`, `chunk_rag`, `info`
