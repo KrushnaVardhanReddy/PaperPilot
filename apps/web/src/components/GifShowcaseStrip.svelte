@@ -29,6 +29,51 @@
       toolHint: 'Split & Bates'
     },
     {
+      id: 'structure-aware-rag',
+      badge: 'AI & RAG',
+      title: 'Structure-Aware RAG',
+      description: 'Extract layout-preserving Markdown and semantic chunks ready for vector databases and LLMs.',
+      gifSrc: '/demos/week03-structure-aware-rag.gif',
+      alt: 'Structure-aware RAG chunking demo',
+      toolHint: 'RAG Chunk'
+    },
+    {
+      id: 'document-forensics-diff',
+      badge: 'Forensics & Diff',
+      title: 'Document Forensics Diff',
+      description: 'Compare PDF revisions visually and structurally to catch subtle text, font, or metadata edits.',
+      gifSrc: '/demos/week04-document-forensics-diff.gif',
+      alt: 'Document forensics and visual diff demo',
+      toolHint: 'Diff'
+    },
+    {
+      id: 'pdfa-archival',
+      badge: 'Compliance',
+      title: 'PDF/A Archival',
+      description: 'Validate and convert documents into ISO-compliant PDF/A-1b, PDF/A-2b, and PDF/A-3b archives.',
+      gifSrc: '/demos/week07-pdfa-archival.gif',
+      alt: 'PDF/A archival conversion demo',
+      toolHint: 'PDF/A'
+    },
+    {
+      id: 'office-to-markdown',
+      badge: 'Conversion',
+      title: 'Office to Markdown',
+      description: 'Transform DOCX, XLSX, and PPTX files into clean, structured Markdown with tables intact.',
+      gifSrc: '/demos/week10-office-to-markdown.gif',
+      alt: 'Office to Markdown conversion demo',
+      toolHint: 'Convert'
+    },
+    {
+      id: 'batch-compression-scale',
+      badge: 'Optimization',
+      title: 'Batch Compression',
+      description: 'Shrink multi-file PDF bundles at scale with lossless stream optimization and image downsampling.',
+      gifSrc: '/demos/week11-batch-compression-scale.gif',
+      alt: 'Batch PDF compression at scale demo',
+      toolHint: 'Compress'
+    },
+    {
       id: 'agentic-pdf-repair',
       badge: 'Self-Healing PDF',
       title: 'Agentic PDF Repair',
@@ -36,6 +81,15 @@
       gifSrc: '/demos/week12-agentic-pdf-repair.gif',
       alt: 'Agentic PDF repair demo',
       toolHint: 'Repair'
+    },
+    {
+      id: 'metadata-scrubbing',
+      badge: 'Security',
+      title: 'Metadata Scrubbing',
+      description: 'Strip hidden author tags, XMP history, annotations, and embedded tracking metadata in one pass.',
+      gifSrc: '/demos/week19-metadata-scrubbing.gif',
+      alt: 'PDF metadata scrubbing demo',
+      toolHint: 'Scrub Metadata'
     },
     {
       id: 'python-pipe-68-tools',
@@ -49,6 +103,8 @@
   ];
 
   let activeDemo = $state<ShowcaseDemo | null>(null);
+  let activeIndex = $state(0);
+  let sliderTrack: HTMLDivElement | undefined = $state();
 
   function openModal(demo: ShowcaseDemo) {
     activeDemo = demo;
@@ -73,6 +129,43 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }
+
+  function scrollToIndex(index: number) {
+    if (!sliderTrack) return;
+    const clamped = Math.max(0, Math.min(index, demos.length - 1));
+    const card = sliderTrack.children[clamped] as HTMLElement | undefined;
+    if (card) {
+      sliderTrack.scrollTo({
+        left: card.offsetLeft,
+        behavior: 'smooth'
+      });
+    }
+    activeIndex = clamped;
+  }
+
+  function prevSlide() {
+    scrollToIndex(activeIndex - 1);
+  }
+
+  function nextSlide() {
+    scrollToIndex(activeIndex + 1);
+  }
+
+  function handleScroll() {
+    if (!sliderTrack) return;
+    const scrollLeft = sliderTrack.scrollLeft;
+    let closestIdx = 0;
+    let minDiff = Infinity;
+    for (let i = 0; i < sliderTrack.children.length; i++) {
+      const child = sliderTrack.children[i] as HTMLElement;
+      const diff = Math.abs(child.offsetLeft - scrollLeft);
+      if (diff < minDiff) {
+        minDiff = diff;
+        closestIdx = i;
+      }
+    }
+    activeIndex = closestIdx;
+  }
 </script>
 
 <svelte:window onkeydown={handleKeydown} />
@@ -83,33 +176,83 @@
       <span class="gif-showcase-eyebrow">See It In Action</span>
       <h2 class="gif-showcase-title">Built for Privacy, Agents &amp; Pipelines</h2>
       <p class="gif-showcase-subtitle">
-        Click any workflow below to inspect it up close, then try it live in the browser playground.
+        Browse 10 live workflows below—click any preview to inspect it up close, or jump straight into the browser playground.
       </p>
     </div>
 
-    <div class="gif-grid">
-      {#each demos as demo (demo.id)}
+    <div class="slider-wrapper">
+      <button
+        type="button"
+        class="slider-arrow slider-arrow-prev"
+        onclick={prevSlide}
+        disabled={activeIndex === 0}
+        aria-label="Previous demos"
+      >
+        &#8249;
+      </button>
+
+      <div
+        class="slider-track"
+        bind:this={sliderTrack}
+        onscroll={handleScroll}
+        role="region"
+        aria-label="Demo cards carousel"
+      >
+        {#each demos as demo (demo.id)}
+          <article class="gif-card">
+            <button
+              type="button"
+              class="gif-thumb-wrap"
+              onclick={() => openModal(demo)}
+              aria-label={`Inspect ${demo.title} demo`}
+            >
+              <img
+                src={demo.gifSrc}
+                alt={demo.alt}
+                loading="lazy"
+                class="gif-thumb"
+              />
+              <span class="gif-zoom-pill">Click to expand</span>
+            </button>
+
+            <div class="gif-card-body">
+              <span class="gif-badge">{demo.badge}</span>
+              <h3 class="gif-card-title">{demo.title}</h3>
+              <p class="gif-card-desc">{demo.description}</p>
+              <button
+                type="button"
+                class="gif-card-cta"
+                onclick={tryTool}
+              >
+                Try this tool →
+              </button>
+            </div>
+          </article>
+        {/each}
+      </div>
+
+      <button
+        type="button"
+        class="slider-arrow slider-arrow-next"
+        onclick={nextSlide}
+        disabled={activeIndex >= demos.length - 1}
+        aria-label="Next demos"
+      >
+        &#8250;
+      </button>
+    </div>
+
+    <div class="slider-dots" role="tablist" aria-label="Demo slide navigation">
+      {#each demos as demo, i (demo.id)}
         <button
           type="button"
-          class="gif-card"
-          onclick={() => openModal(demo)}
-          aria-label={`Inspect ${demo.title} demo`}
-        >
-          <div class="gif-thumb-wrap">
-            <img
-              src={demo.gifSrc}
-              alt={demo.alt}
-              loading="lazy"
-              class="gif-thumb"
-            />
-            <span class="gif-zoom-pill">Click to expand</span>
-          </div>
-          <div class="gif-card-body">
-            <span class="gif-badge">{demo.badge}</span>
-            <h3 class="gif-card-title">{demo.title}</h3>
-            <p class="gif-card-desc">{demo.description}</p>
-          </div>
-        </button>
+          class="slider-dot"
+          class:active={i === activeIndex}
+          onclick={() => scrollToIndex(i)}
+          aria-label={`Go to ${demo.title}`}
+          aria-selected={i === activeIndex}
+          role="tab"
+        ></button>
       {/each}
     </div>
   </div>
@@ -162,7 +305,7 @@
 <style>
   .gif-showcase-section {
     padding: 3rem 1.5rem;
-    max-width: 1200px;
+    max-width: 1240px;
     margin: 0 auto;
   }
 
@@ -191,29 +334,36 @@
   .gif-showcase-subtitle {
     font-size: 0.95rem;
     opacity: 0.8;
-    max-width: 600px;
+    max-width: 620px;
     margin: 0 auto;
   }
 
-  .gif-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+  .slider-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .slider-track {
+    display: flex;
     gap: 1.25rem;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-behavior: smooth;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    padding: 0.25rem 0 0.5rem;
+    width: 100%;
   }
 
-  @media (max-width: 1024px) {
-    .gif-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-
-  @media (max-width: 640px) {
-    .gif-grid {
-      grid-template-columns: 1fr;
-    }
+  .slider-track::-webkit-scrollbar {
+    display: none;
   }
 
   .gif-card {
+    flex: 0 0 calc((100% - 2.5rem) / 3);
+    scroll-snap-align: start;
     display: flex;
     flex-direction: column;
     text-align: left;
@@ -222,15 +372,29 @@
     border: 1px solid rgba(148, 163, 184, 0.2);
     border-radius: 16px;
     overflow: hidden;
-    padding: 0;
-    cursor: pointer;
     transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
   }
 
+  @media (max-width: 1024px) {
+    .gif-card {
+      flex: 0 0 calc((100% - 1.25rem) / 2);
+    }
+  }
+
+  @media (max-width: 640px) {
+    .gif-card {
+      flex: 0 0 100%;
+    }
+
+    .slider-arrow {
+      display: none;
+    }
+  }
+
   .gif-card:hover {
-    transform: translateY(-3px);
+    transform: translateY(-4px);
     border-color: rgba(56, 189, 248, 0.55);
-    box-shadow: 0 12px 28px rgba(2, 6, 23, 0.35);
+    box-shadow: 0 14px 30px rgba(2, 6, 23, 0.35);
   }
 
   .gif-thumb-wrap {
@@ -239,6 +403,10 @@
     aspect-ratio: 16 / 10;
     background: #020617;
     overflow: hidden;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    display: block;
   }
 
   .gif-thumb {
@@ -260,43 +428,120 @@
     color: #e2e8f0;
     border: 1px solid rgba(148, 163, 184, 0.3);
     opacity: 0;
-    transition: opacity 0.15s ease;
+    transition: opacity 0.18s ease;
   }
 
-  .gif-card:hover .gif-zoom-pill {
+  .gif-thumb-wrap:hover .gif-zoom-pill {
     opacity: 1;
   }
 
   .gif-card-body {
-    padding: 1rem 1.1rem 1.2rem;
+    padding: 1rem 1.15rem 1.2rem;
     display: flex;
     flex-direction: column;
+    flex: 1;
     gap: 0.45rem;
   }
 
   .gif-badge {
     display: inline-block;
-    align-self: flex-start;
+    width: fit-content;
     font-size: 0.7rem;
     font-weight: 600;
     padding: 0.18rem 0.55rem;
     border-radius: 999px;
-    background: rgba(56, 189, 248, 0.15);
+    background: rgba(56, 189, 248, 0.14);
     color: #38bdf8;
   }
 
   .gif-card-title {
-    font-size: 1.05rem;
+    font-size: 1.02rem;
     font-weight: 700;
     margin: 0.15rem 0 0;
     color: #f8fafc;
   }
 
   .gif-card-desc {
-    font-size: 0.85rem;
+    font-size: 0.84rem;
     line-height: 1.45;
-    color: #94a3b8;
+    color: #cbd5e1;
     margin: 0;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .gif-card-cta {
+    margin-top: auto;
+    padding-top: 0.55rem;
+    background: none;
+    border: none;
+    color: #38bdf8;
+    font-size: 0.84rem;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+    padding-left: 0;
+    padding-right: 0;
+    width: fit-content;
+    transition: color 0.15s ease, transform 0.15s ease;
+  }
+
+  .gif-card-cta:hover {
+    color: #7dd3fc;
+    transform: translateX(2px);
+  }
+
+  .slider-arrow {
+    flex-shrink: 0;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    background: #0f172a;
+    color: #f8fafc;
+    font-size: 1.5rem;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease, opacity 0.15s ease;
+  }
+
+  .slider-arrow:hover:not(:disabled) {
+    border-color: #38bdf8;
+    background: #1e293b;
+  }
+
+  .slider-arrow:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+
+  .slider-dots {
+    display: flex;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-top: 1.25rem;
+  }
+
+  .slider-dot {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 999px;
+    border: none;
+    padding: 0;
+    background: rgba(148, 163, 184, 0.35);
+    cursor: pointer;
+    transition: width 0.2s ease, background 0.2s ease;
+  }
+
+  .slider-dot.active {
+    width: 1.5rem;
+    background: #38bdf8;
   }
 
   .gif-modal-backdrop {
@@ -304,20 +549,19 @@
     inset: 0;
     z-index: 1000;
     background: rgba(2, 6, 23, 0.8);
-    backdrop-filter: blur(4px);
+    backdrop-filter: blur(6px);
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 1.25rem;
+    padding: 1.5rem;
   }
 
   .gif-modal-card {
-    width: 100%;
-    max-width: 860px;
+    width: min(860px, 100%);
     background: #0f172a;
     color: #f8fafc;
     border: 1px solid rgba(148, 163, 184, 0.25);
-    border-radius: 18px;
+    border-radius: 20px;
     overflow: hidden;
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
   }
@@ -327,8 +571,7 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: 1rem;
-    padding: 1.1rem 1.35rem;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+    padding: 1.25rem 1.5rem 0.75rem;
   }
 
   .gif-modal-title {
@@ -338,37 +581,35 @@
   }
 
   .gif-modal-close {
-    background: rgba(148, 163, 184, 0.12);
-    color: #e2e8f0;
+    background: rgba(148, 163, 184, 0.15);
+    color: #f8fafc;
     border: none;
-    border-radius: 8px;
+    border-radius: 999px;
     width: 2rem;
     height: 2rem;
-    font-size: 1rem;
     cursor: pointer;
+    font-size: 1rem;
     display: inline-flex;
     align-items: center;
     justify-content: center;
   }
 
   .gif-modal-close:hover {
-    background: rgba(148, 163, 184, 0.25);
+    background: rgba(148, 163, 184, 0.3);
   }
 
   .gif-modal-media {
     background: #020617;
+    padding: 0.5rem 1.5rem;
     display: flex;
     justify-content: center;
-    max-height: 65vh;
-    overflow: hidden;
   }
 
   .gif-modal-img {
-    width: 100%;
-    height: auto;
-    max-height: 65vh;
+    max-width: 100%;
+    max-height: 60vh;
+    border-radius: 10px;
     object-fit: contain;
-    display: block;
   }
 
   .gif-modal-footer {
@@ -377,27 +618,26 @@
     justify-content: space-between;
     gap: 1rem;
     flex-wrap: wrap;
-    padding: 1rem 1.35rem;
-    border-top: 1px solid rgba(148, 163, 184, 0.15);
+    padding: 1rem 1.5rem 1.35rem;
   }
 
   .gif-modal-desc {
     margin: 0;
     font-size: 0.9rem;
     color: #cbd5e1;
-    flex: 1 1 300px;
+    flex: 1 1 320px;
   }
 
   .gif-try-btn {
     background: #38bdf8;
-    color: #0f172a;
+    color: #020617;
     border: none;
     border-radius: 10px;
-    padding: 0.6rem 1.15rem;
-    font-size: 0.9rem;
+    padding: 0.65rem 1.25rem;
     font-weight: 700;
+    font-size: 0.9rem;
     cursor: pointer;
-    white-space: nowrap;
+    transition: background 0.15s ease;
   }
 
   .gif-try-btn:hover {
