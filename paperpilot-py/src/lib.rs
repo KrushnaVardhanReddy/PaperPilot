@@ -1448,7 +1448,7 @@ fn ocr_image(py: Python<'_>, image: &[u8], language: Option<String>) -> PyResult
 }
 
 #[pymodule]
-fn paperpilot(m: &Bound<'_, PyModule>) -> PyResult<()> {
+fn _paperpilot(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     m.add_function(wrap_pyfunction!(list_tools, m)?)?;
     m.add_function(wrap_pyfunction!(run_tool, m)?)?;

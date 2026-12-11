@@ -2,10 +2,12 @@
   import { onMount } from 'svelte';
   import { wasmPdfClient } from '../lib/wasm';
   import { ALL_101_TOOLS } from '../lib/toolsCatalog';
+  import { getToolRouteById, resolveToolRoute } from '../lib/toolRoutes';
   import DropZone from '../components/DropZone.svelte';
   import ToolDocsPanel from '../components/ToolDocsPanel.svelte';
 
   const DEFAULT_TITLE = 'PaperPilot — 100% Private Client-Side PDF & Document Tools (No Upload)';
+  const DEFAULT_DESCRIPTION = '100% private client-side PDF and document tools powered by WebAssembly. Zero file uploads.';
   const RECENT_TOOLS_KEY = 'paperpilot_recent_tools';
   const MAX_RECENT_TOOLS = 5;
 
@@ -18,9 +20,18 @@
   $effect(() => {
     if (!isMounted) return;
     if (typeof window !== 'undefined' && activeTool) {
-      history.replaceState(null, '', '?tool=' + activeTool);
+      const seoRoute = getToolRouteById(activeTool);
+      if (window.location.pathname.startsWith('/tools/') && seoRoute) {
+        history.replaceState(null, '', '/tools/' + seoRoute.slug);
+      } else {
+        history.replaceState(null, '', '?tool=' + activeTool);
+      }
       const current = tools.find(t => t.id === activeTool);
-      document.title = current ? `${current.title} — PaperPilot` : DEFAULT_TITLE;
+      document.title = seoRoute?.title ?? (current ? `${current.title} — PaperPilot` : DEFAULT_TITLE);
+      const metaDesc = document.querySelector('meta[name="description"]');
+      if (metaDesc) {
+        metaDesc.setAttribute('content', seoRoute?.description ?? DEFAULT_DESCRIPTION);
+      }
 
       if (current) {
         const next = [activeTool, ...recentToolIds.filter(id => id !== activeTool)].slice(0, MAX_RECENT_TOOLS);
@@ -53,7 +64,8 @@
       // Ignore malformed localStorage data
     }
 
-    const toolParam = new URLSearchParams(window.location.search).get('tool');
+    const routeMatch = resolveToolRoute(window.location.pathname);
+    const toolParam = new URLSearchParams(window.location.search).get('tool') ?? routeMatch?.toolId ?? null;
     if (toolParam) {
       let matched = tools.find(t => t.id === toolParam);
       if (!matched) {
