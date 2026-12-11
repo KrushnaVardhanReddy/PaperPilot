@@ -38,6 +38,7 @@ Every file in this folder contains:
 | **Week 26** | Mon, Feb 22, 2027 @ 9:00 AM EST | [week_26.txt](file:///home/krushna/Project/PaperPilot/docs/showcase-posts/linkedin_ready/week_26.txt) | `docs/assets/showcase/week26-native-showcase-gif-engine.gif` | 🕒 Ready to Schedule |
 | **Week 27** | Mon, Mar 01, 2027 @ 9:00 AM EST | [week_27.txt](file:///home/krushna/Project/PaperPilot/docs/showcase-posts/linkedin_ready/week_27.txt) | `docs/assets/showcase/week27-python-sdk-zero-token-rag.gif` | 🕒 Ready to Schedule |
 | **Week 28** | Thu, Mar 04, 2027 @ 9:00 AM EST | [week_28.txt](file:///home/krushna/Project/PaperPilot/docs/showcase-posts/linkedin_ready/week_28.txt) | `docs/assets/showcase/week28-python-pipe-68-tools.gif` | 🕒 Ready to Schedule |
+| **Week 29** | Mon, Mar 08, 2027 @ 9:00 AM EST | [week_29.txt](file:///home/krushna/Project/PaperPilot/docs/showcase-posts/linkedin_ready/week_29.txt) | `docs/assets/showcase/week29-v010-python-sdk-pii.gif` | 🕒 Ready to Schedule |
 
 ---
 

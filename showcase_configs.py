@@ -1490,4 +1490,61 @@ C[28] = {
     "api_res": '  "tools": 68, "docs_pages": 53, "langchain": True'
 }
 
+C[29] = {
+    "week_badge": "WEEK 29 : v0.10.0 PYTHON SDK & PII",
+    "title": "PaperPilot v0.10.0: 68 Rust Tools, | Pipes & Zero-Leak PII",
+    "sub1": "Surface 1/4: PaperPilot Desktop GUI — v0.10.0 zero-leak PII redaction",
+    "sub2": "Surface 2/4: AI Agent / MCP — Redact PII in Rust before LLM ingestion",
+    "sub3": "Surface 3/4: Python SDK & CLI — pip install usepaperpilot (97 unmocked tests)",
+    "sub4": "Surface 4/4: Python SDK Matrix — 68 tools, 53 docs pages, | pipe chaining",
+    "out_gif": "docs/assets/showcase/week29-v010-python-sdk-pii.gif",
+    "card_title": "🚀 PAPERPILOT v0.10.0: PYTHON SDK + ZERO-LEAK PII REDACTION",
+    "card_sub": "68 Native Rust Tools  •  53 Per-Tool Docs Pages  •  97 Unmocked Tests",
+    "card_detail": "Compose | pipe chains and scrub PII in Rust before any text hits an LLM.",
+    "gui_tab": "v010_python_sdk_pii",
+    "gui_left_title": "v0.10.0 ZERO-LEAK PIPELINE",
+    "gui_options": [
+        ("Release:", "PaperPilot v0.10.0 (usepaperpilot)"),
+        ("Native Tools:", "68 Rust-Backed Python Tools"),
+        ("PII Guard:", "Zero-Leak Redaction Before LLMs"),
+        ("Docs & Tests:", "53 Docs Pages • 97 Unmocked Tests"),
+        ("Pipe Operator:", "| Chaining (Zero Temp Files)")
+    ],
+    "gui_btn": "⚡ Run Zero-Leak Pipe",
+    "gui_btn_done": "✓ Scrubbed & Chunked (3.4ms)",
+    "gui_doc_title": "CLIENT_INTAKE.PDF (redact | to_markdown | chunk_rag)",
+    "gui_doc_p1": "Scrub SSNs, emails, and phone numbers in native Rust before LLM ingestion.",
+    "gui_doc_p2": "Backed by 53 per-tool docs pages and 97 unmocked end-to-end tests.",
+    "gui_doc_badge_pre": ("⚠ RAW PII EXPOSED TO LLM", "SSNs, emails, and phone numbers leak if sent unredacted to RAG/LLMs.", (220, 150, 50)),
+    "gui_doc_badge_post": ("✓ ZERO-LEAK PII REDACTED (3.4ms)", "68 native Rust tools + | pipe chaining verified by 97 unmocked tests.", (40, 180, 100)),
+    "mcp_user": "Scrub SSN, EMAIL, and PHONE from client_intake.pdf before chunking for our LLM.",
+    "mcp_claude": "Running v0.10.0 zero-leak Rust redaction and | pipe chain before LLM ingestion.",
+    "mcp_tool": "paperpilot.pipe",
+    "mcp_args": [
+        '{',
+        '  "input": "client_intake.pdf",',
+        '  "stages": ["redact", "to_markdown", "chunk_rag"],',
+        '  "pii_patterns": ["SSN", "EMAIL", "PHONE"]',
+        '}'
+    ],
+    "mcp_res": '{"pii_redacted": 14, "leaks": 0, "tools": 68, "unmocked_tests": 97}',
+    "mcp_summary_1": "Claude: 14 PII entities redacted in 3.4ms with 0 leaks before LLM.",
+    "mcp_summary_2": "v0.10.0 verified: 68 tools, 53 per-tool docs pages, 97 unmocked tests.",
+    "cli_cmd1": "pip install usepaperpilot",
+    "cli_res1": "✓ v0.10.0 installed: 68 native Rust tools, 53 docs pages, 97 unmocked tests",
+    "cli_cmd2": "python -c \"from paperpilot import pipe, redact, to_markdown; print((pipe('client_intake.pdf') | redact() | to_markdown()).run())\"",
+    "cli_res2": "✓ 14 PII items scrubbed in 3.4ms (0 leaks, 0 temp files)",
+    "api_code": [
+        "from paperpilot import pipe, redact, to_markdown, chunk_rag",
+        "",
+        "safe_chunks = (",
+        "    pipe('client_intake.pdf')",
+        "    | redact(patterns=['SSN', 'EMAIL', 'PHONE'])",
+        "    | to_markdown()",
+        "    | chunk_rag(max_tokens=512)",
+        ").run()"
+    ],
+    "api_res": '  "pii_leaks": 0, "tools": 68, "tests_passed": 97'
+}
+
 print(f"All configs loaded: Weeks {min(C.keys())} to {max(C.keys())} (Total: {len(C)} configs)")

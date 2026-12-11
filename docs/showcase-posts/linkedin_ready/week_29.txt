@@ -1,0 +1,50 @@
+// SCHEDULE: Monday, Mar 8, 2027 at 9:00 AM EST
+// ASSET: /home/krushna/Project/PaperPilot/docs/assets/showcase/week29-v010-python-sdk-pii.gif
+// ============================================================
+
+PaperPilot v0.10.0 is here: `• `scan_pii(pdf)` / `redact(pdf, terms=[...])`: Detect & permanently strip sensitive data before LLM calls.
+• `to_markdown(pdf)` / `chunk_rag(pdf, max_tokens=512)`: Convert & chunk PDFs for RAG at zero token cost.
+• `extract_tables(pdf)` / `ocr_image(img_bytes)`: Pull structured tables or OCR dark-mode screenshots locally.
+• `compress(pdf, level="medium")` / `repair(pdf)`: Shrink & self-heal broken PDFs in-memory.
+⠀
+pip install usepaperpilot` with 68 native Rust tools, `|` pipe chaining, and zero-leak PII redaction before LLMs. 🚀🐍
+⠀
+Sending raw PDFs straight to an LLM or RAG pipeline leaks SSNs, emails, and sensitive client data—while slow Python wrappers and mocked tests hide production bugs. 🛑
+⠀
+PaperPilot v0.10.0 brings a battle-tested, zero-leak Python SDK compiled directly from our native Rust core:
+- 68 Native Rust-Backed Tools: Merge, split, OCR, deskew, redact, convert, and chunk in-memory with zero subprocesses or system dependencies.
+- `|` Pipe Chaining: Compose multi-step document workflows cleanly in Python without intermediate temp files.
+- Zero-Leak PII Redaction Before LLMs: Strip SSNs, emails, phone numbers, and custom patterns in Rust before any text ever reaches your model.
+- 53 Per-Tool Docs Pages: Every tool ships with dedicated documentation, typed signatures, and copy-pasteable examples.
+- 97 Unmocked Tests: Verified end-to-end against real PDFs and real Rust execution—zero mocks.
+⠀
+• `scan_pii(pdf)` / `redact(pdf, terms=[...])`: Detect & permanently strip sensitive data before LLM calls.
+• `to_markdown(pdf)` / `chunk_rag(pdf, max_tokens=512)`: Convert & chunk PDFs for RAG at zero token cost.
+• `extract_tables(pdf)` / `ocr_image(img_bytes)`: Pull structured tables or OCR dark-mode screenshots locally.
+• `compress(pdf, level="medium")` / `repair(pdf)`: Shrink & self-heal broken PDFs in-memory.
+⠀
+pip install usepaperpilot
+⠀
+from paperpilot import pipe, redact, to_markdown, chunk_rag
+⠀
+# Zero-leak PII redaction before LLM ingestion
+safe_chunks = (
+    pipe("client_intake.pdf")
+    | redact(patterns=["SSN", "EMAIL", "PHONE"])
+    | to_markdown()
+    | chunk_rag(max_tokens=512)
+).run()
+⠀
+Same native Rust engine across Desktop, MCP, CLI, REST API, and Python.
+⠀
+⚡ Try v0.10.0 now or wire it into your agent:
+• Python SDK: • `scan_pii(pdf)` / `redact(pdf, terms=[...])`: Detect & permanently strip sensitive data before LLM calls.
+• `to_markdown(pdf)` / `chunk_rag(pdf, max_tokens=512)`: Convert & chunk PDFs for RAG at zero token cost.
+• `extract_tables(pdf)` / `ocr_image(img_bytes)`: Pull structured tables or OCR dark-mode screenshots locally.
+• `compress(pdf, level="medium")` / `repair(pdf)`: Shrink & self-heal broken PDFs in-memory.
+⠀
+pip install usepaperpilot
+• AI Agent / Claude MCP: npx -y @usepaperpilot/mcp
+• Website & Downloads: https://usepaperpilot.com
+⠀
+#Python #LLM #RAG #Privacy #PII #RustLang #PyO3 #OpenSource #DocumentAI #PaperPilot
