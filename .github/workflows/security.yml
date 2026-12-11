@@ -81,6 +81,7 @@ jobs:
           fetch-depth: 0
 
       - name: Run TruffleHog OSS Scan
+        if: github.ref_type != 'tag' && github.event.before != github.sha
         uses: trufflesecurity/trufflehog@main
         with:
           path: ./
