@@ -82,28 +82,39 @@ pub fn preprocess_for_ocr(mut img: image::DynamicImage) -> image::DynamicImage {
     let dyn_img = image::DynamicImage::ImageRgb8(rgb);
     let (w, h) = (dyn_img.width(), dyn_img.height());
 
-    // Upscale small/low-res screenshots (e.g. 2x-3x) so DBNet/CTC can resolve small characters
-    let scaled = if w < 600 || h < 120 {
-        dyn_img.resize_exact(w * 3, h * 3, image::imageops::FilterType::Lanczos3)
+    // Upscale small/low-res screenshots (e.g. 2x-3x) so DBNet/CTC can resolve small characters,
+    // and cap both dimensions at 1600px in a single resize to avoid oversized intermediate allocations.
+    let scale_factor = if w < 600 || h < 120 {
+        3u32
     } else if w < 1200 || h < 300 {
-        dyn_img.resize_exact(w * 2, h * 2, image::imageops::FilterType::Lanczos3)
+        2u32
     } else {
-        dyn_img
+        1u32
     };
 
-    let max_dim = 1600;
-    if scaled.width() > max_dim || scaled.height() > max_dim {
-        let scale = (max_dim as f32 / scaled.width() as f32)
-            .min(max_dim as f32 / scaled.height() as f32);
-        let target_w = (scaled.width() as f32 * scale).round().max(1.0) as u32;
-        let target_h = (scaled.height() as f32 * scale).round().max(1.0) as u32;
-        scaled.resize_exact(
-            target_w,
-            target_h,
-            image::imageops::FilterType::Triangle,
+    let upscaled_w = w.saturating_mul(scale_factor);
+    let upscaled_h = h.saturating_mul(scale_factor);
+    let max_dim = 1600u32;
+
+    let (target_w, target_h) = if upscaled_w > max_dim || upscaled_h > max_dim {
+        let scale = (max_dim as f32 / upscaled_w as f32).min(max_dim as f32 / upscaled_h as f32);
+        (
+            (upscaled_w as f32 * scale).round().max(1.0) as u32,
+            (upscaled_h as f32 * scale).round().max(1.0) as u32,
         )
     } else {
-        scaled
+        (upscaled_w, upscaled_h)
+    };
+
+    if target_w != w || target_h != h {
+        let filter = if target_w < w || target_h < h {
+            image::imageops::FilterType::Triangle
+        } else {
+            image::imageops::FilterType::Lanczos3
+        };
+        dyn_img.resize_exact(target_w, target_h, filter)
+    } else {
+        dyn_img
     }
 }
 

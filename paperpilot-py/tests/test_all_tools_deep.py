@@ -1,4 +1,6 @@
-"""Deep, unmocked integration tests for all 68 exported functions and 12 list_tools() entries in paperpilot."""
+"""Deep, unmocked integration tests for all 68 exported functions and 13 list_tools() entries in paperpilot."""
+
+from __future__ import annotations
 
 import io
 import json
@@ -137,11 +139,12 @@ def sample_pdf_2p() -> bytes:
 def test_list_tools():
     tools = paperpilot.list_tools()
     assert isinstance(tools, list)
-    assert len(tools) == 12
+    assert len(tools) == 13
     ids = {t["id"] for t in tools}
     assert ids == {
         "merge", "split", "compress", "to_markdown", "extract_text",
         "chunk_rag", "redact", "encrypt", "info", "repair", "rotate", "watermark",
+        "ocr-image",
     }
     for t in tools:
         assert t["name"]

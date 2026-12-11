@@ -5578,8 +5578,17 @@ impl PaperPilotMcpServer {
                     ensure_parent_dir(out)?;
                 }
 
-                let input_bytes = std::fs::read(&input)
-                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                let input_bytes = if paperpilot_core::url_fetch::is_url(&input) {
+                    paperpilot_core::url_fetch::resolve_image_url_to_bytes(&input).map_err(|e| {
+                        rmcp::ErrorData::invalid_params(
+                            format!("Failed to download image URL '{}': {}", input, e),
+                            None,
+                        )
+                    })?
+                } else {
+                    std::fs::read(&input)
+                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?
+                };
                 let options = paperpilot_pdf::operations::ocr_image::OcrImageOptions::default();
                 let result = paperpilot_pdf::operations::ocr_image::ocr_image_bytes(&input_bytes, &options)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;

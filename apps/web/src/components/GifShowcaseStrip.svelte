@@ -125,7 +125,8 @@
     'document-forensics-diff',
     'pdfa-archival',
     'office-to-markdown',
-    'agentic-pdf-repair'
+    'agentic-pdf-repair',
+    'zero-leak-redaction'
   ]);
 
   function getCtaLabel(demo: ShowcaseDemo): string {
@@ -136,9 +137,8 @@
   }
 
   const wasmToolMap: Record<string, string> = {
-    'zero-leak-redaction': 'img_redact',
     'batch-compression-scale': 'compress',
-    'metadata-scrubbing': 'metadata'
+    'metadata-scrubbing': 'sanitize'
   };
 
   function tryTool(demo?: ShowcaseDemo | null) {

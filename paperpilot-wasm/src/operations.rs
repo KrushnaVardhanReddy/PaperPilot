@@ -1453,14 +1453,14 @@ pub fn pdf_info(input_bytes: &[u8]) -> OperationResult<String> {
         }
     }
 
-    let json = format!(
-        r#"{{"page_count": {}, "version": "{}", "encrypted": {}, "title": "{}", "author": "{}"}}"#,
-        pages.len(),
-        version,
-        is_encrypted,
-        title.replace("\"", "\\\""),
-        author.replace("\"", "\\\"")
-    );
+    let json = serde_json::json!({
+        "page_count": pages.len(),
+        "version": version,
+        "encrypted": is_encrypted,
+        "title": title,
+        "author": author,
+    })
+    .to_string();
 
     Ok(json)
 }

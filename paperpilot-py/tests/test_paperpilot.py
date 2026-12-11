@@ -1,5 +1,7 @@
 """Smoke tests for paperpilot-py native bindings."""
 
+from __future__ import annotations
+
 import pytest
 
 import paperpilot

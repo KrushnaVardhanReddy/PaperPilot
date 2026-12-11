@@ -13,6 +13,14 @@ pub fn is_url(s: &str) -> bool {
 }
 
 pub fn resolve_url_to_bytes(url: &str) -> OperationResult<Vec<u8>> {
+    resolve_url_to_bytes_inner(url, false)
+}
+
+pub fn resolve_image_url_to_bytes(url: &str) -> OperationResult<Vec<u8>> {
+    resolve_url_to_bytes_inner(url, true)
+}
+
+fn resolve_url_to_bytes_inner(url: &str, allow_images: bool) -> OperationResult<Vec<u8>> {
     let mut builder = Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(30));
@@ -87,10 +95,20 @@ pub fn resolve_url_to_bytes(url: &str) -> OperationResult<Vec<u8>> {
         )))
     })?;
 
-    if bytes_read < 4 || &chunk[0..4] != b"%PDF" {
-        return Err(PdfError::InvalidFormat(
-            "URL does not return a valid PDF document".to_string(),
-        ));
+    let is_valid_magic = if allow_images {
+        let is_png = bytes_read >= 8 && &chunk[0..8] == b"\x89PNG\r\n\x1a\n";
+        let is_jpeg = bytes_read >= 3 && &chunk[0..3] == b"\xff\xd8\xff";
+        is_png || is_jpeg
+    } else {
+        bytes_read >= 4 && &chunk[0..4] == b"%PDF"
+    };
+
+    if !is_valid_magic {
+        return Err(PdfError::InvalidFormat(if allow_images {
+            "URL does not return a valid PNG or JPEG image".to_string()
+        } else {
+            "URL does not return a valid PDF document".to_string()
+        }));
     }
 
     bytes.extend_from_slice(&chunk[..bytes_read]);

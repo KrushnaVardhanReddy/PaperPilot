@@ -1210,9 +1210,6 @@ pub async fn handle_tool(
     request.arguments = Some(args.clone());
 
     let tool_res = paperpilot_mcp::server::PaperPilotMcpServer::new(None).execute_call_tool(request);
-    if let Some(ref path) = temp_output_path {
-        let _ = std::fs::remove_file(path);
-    }
 
     match tool_res {
         Ok(CallToolResponse::Complete(result)) => {
@@ -1222,6 +1219,9 @@ pub async fn handle_tool(
                 && let Ok(metadata) = std::fs::metadata(output_path)
                 && metadata.len() == 0
             {
+                if let Some(ref path) = temp_output_path {
+                    let _ = std::fs::remove_file(path);
+                }
                 tracing::error!(
                     request_id = %req_id,
                     tool_id = %resolved_name,
@@ -1238,6 +1238,17 @@ pub async fn handle_tool(
                     })),
                 )
                     .into_response();
+            }
+
+            if let Some(ref path) = temp_output_path {
+                let returns_output_path = serde_json::to_value(&result)
+                    .ok()
+                    .and_then(|v| v.get("structuredContent").or_else(|| v.get("data")).cloned())
+                    .and_then(|d| d.get("output_path").cloned())
+                    .is_some();
+                if !returns_output_path {
+                    let _ = std::fs::remove_file(path);
+                }
             }
 
             (
