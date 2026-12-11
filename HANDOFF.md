@@ -267,3 +267,13 @@ pnpm --dir apps/desktop test
 - **Never merge `feature/linkedin-showcase-assets` into `feature/dev`** (only sync `feature/dev` -> `feature/linkedin-showcase-assets`).
 - **Always run `make review-check` before pushing** (covers `paperpilot-py` clippy, `obsidian-paperpilot` typecheck, `apps/web` build, `apps/desktop` check—note that `apps/desktop` is skipped if `apps/desktop/node_modules` is absent—and workspace crate checks).
 - **Keep `ocr-image` and other native-only tools out of WASM/Web** unless an explicit JS/WASM implementation exists.
+
+---
+
+## `v0.11.0` & `v0.12.0+` Roadmap Notes
+
+- **`v0.11.0` (`specs/182-v011-python-packaging-and-seo`)**: Mixed Rust/Python wheel (`paperpilot._paperpilot` + `pipe` + `loaders`), `HOMEBREW_TAP_TOKEN` + `pypi.yml` `workflow_dispatch`, and `/tools/<slug>` SEO routes + `sitemap.xml`.
+- **`v0.12.0+` Planned**:
+  - **P0**: Unified multi-format ingestion (DOCX/PPTX/XLSX/HTML/EPUB) in `paperpilot-py` (`to_markdown` / `chunk_rag`), plus LaTeX formula & complex table reconstruction.
+  - **P1**: Per-page streaming (`page_chunks=True`) in `paperpilot-py`, plus PAdES/X.509 digital signatures & AcroForm read/write.
+  - **P2**: Batch directory watch mode & pipeline presets with progress callbacks.

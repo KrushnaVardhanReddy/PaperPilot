@@ -69,5 +69,17 @@
     - Local `maturin build` + `pytest` wheel verification and TestPyPI / PyPI release.
     - LangChain / LlamaIndex / FastAPI example recipes (`paperpilot-py/examples/`).
 
+- **Phase 6.3 (`v0.11.0` — Mixed Rust/Python Wheel, Release Automation & Web SEO)**:
+  - Bundled `paperpilot` (`_paperpilot` + `pipe` + `PaperPilotPDFLoader` / `PaperPilotPDFReader`) into a mixed Rust/Python wheel (`specs/182-v011-python-packaging-and-seo`).
+  - Automated `release.yml` (`HOMEBREW_TAP_TOKEN`) and `pypi.yml` (`workflow_dispatch` + tag publish).
+  - Added `/tools/<slug>` SEO routes + `apps/web/public/sitemap.xml`.
+
+- **Phase 6.4 (`v0.12.0+` — Planned Competitive & Enterprise Enhancements)**:
+  - **P0**: Unified multi-format ingestion (DOCX, PPTX, XLSX, HTML, EPUB → `to_markdown` & `chunk_rag` in `paperpilot-py`).
+  - **P0**: LaTeX formula reconstruction & complex/borderless table extraction accuracy.
+  - **P1**: Streaming / per-page generator API (`page_chunks=True`) in `paperpilot-py` for large PDFs.
+  - **P1**: Cryptographic digital signatures (PAdES / X.509) & programmatic AcroForm read/write in `paperpilot-py` / CLI.
+  - **P2**: Batch directory watch mode & pipeline presets with progress callbacks in CLI and `paperpilot-py`.
+
 For session handoff, checklist, and developer guides, see [`HANDOFF.md`](file:///home/krushna/Project/PaperPilot/HANDOFF.md).
 

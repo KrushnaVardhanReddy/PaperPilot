@@ -4,7 +4,7 @@
 - **Spec Number**: 182
 - **Title**: `v0.11.0` — Mixed Rust/Python Wheel (`paperpilot` + `pipe` + `loaders`), Release Automation & Web SEO Micro-Tool Routes
 - **Branch**: `feature/v0.11.0`
-- **Status**: Planned (TDD)
+- **Status**: ✅ Completed
 
 ---
 
@@ -36,3 +36,4 @@
 - [x] **Task C1 (Tests first)**: Add unit/route-mapping tests for `/tools/<slug>` → WASM tool ID + metadata (`title`, `description`).
 - [x] **Task C2 (Implementation)**: Wire `/tools/<slug>` routing in `apps/web/src/App.svelte` / `OperationsView.svelte` and update `document.title` / meta description.
 - [x] **Task C3 (Verify)**: Run `npm --prefix apps/web run build` and `make review-check` — 0 errors.
+- [x] **Task C4 (`sitemap.xml`)**: Add all `/tools/<slug>` SEO routes to `apps/web/public/sitemap.xml` and verify `dist/sitemap.xml`.
