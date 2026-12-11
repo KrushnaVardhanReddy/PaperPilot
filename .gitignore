@@ -45,6 +45,8 @@ insert_*.py
 update_*.py
 *.py
 !tools/slm-training/*.py
+!paperpilot-py/python/paperpilot_pipe.py
+!paperpilot-py/python/*.py
 !docs/integrations/open_webui_tool.py
 *.sh
 !scripts/gen_corpus_suite1.sh

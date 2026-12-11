@@ -7,8 +7,18 @@ describe('OCR Image Desktop E2E Test', () => {
     await operationsPanel.waitForDisplayed({ timeout: 15000 });
     expect(await operationsPanel.isDisplayed()).toBe(true);
 
-    // 2. Select tool in operations panel
+    // 2. Select "All" filter or search for "OCR Image" before locating tool
+    const searchInput = await $('#tool-search-input');
+    if (await searchInput.isExisting()) {
+      await searchInput.setValue('OCR Image');
+    } else {
+      const allFilter = await $('button=All');
+      if (await allFilter.isExisting()) {
+        await allFilter.click();
+      }
+    }
     const toolBtn = await $(`#tool-btn-ocr-image`);
+    await toolBtn.waitForExist({ timeout: 10000 });
     expect(await toolBtn.isExisting()).toBe(true);
     await toolBtn.scrollIntoView();
     await toolBtn.click();

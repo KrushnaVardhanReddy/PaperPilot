@@ -471,8 +471,9 @@ fn test_pdf_info() {
     let result = pdf_info(&doc);
     assert!(result.is_ok(), "PDF Info failed: {:?}", result.err());
     let json = result.unwrap();
-    assert!(json.contains("\"page_count\": 1"));
-    assert!(json.contains("\"encrypted\": false"));
+    let parsed: serde_json::Value = serde_json::from_str(&json).expect("Valid JSON");
+    assert_eq!(parsed["page_count"], 1);
+    assert_eq!(parsed["encrypted"], false);
 }
 
 #[test]

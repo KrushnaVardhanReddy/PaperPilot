@@ -1,5 +1,7 @@
 """Unmocked integration tests for paperpilot-py using real PDF fixtures."""
 
+from __future__ import annotations
+
 import json
 from pathlib import Path
 import pytest

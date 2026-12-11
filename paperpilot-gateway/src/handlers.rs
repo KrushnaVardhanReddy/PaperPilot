@@ -764,10 +764,28 @@ pub async fn handle_tool(
             args = map;
 
             // Check if URL is in JSON payload
-            if let Some(Value::String(url_str)) = args.get("url")
+            if let Some(Value::String(url_str)) = args.get("url").cloned()
                 && (url_str.starts_with("http://") || url_str.starts_with("https://"))
             {
-                if let Ok(path) = paperpilot_core::url_fetch::resolve_url_to_temp_file(url_str) {
+                if tool_name == "ocr-image" || tool_name == "ocr_image" {
+                    if let Ok(bytes) = paperpilot_core::url_fetch::resolve_image_url_to_bytes(&url_str)
+                        && let Ok(mut tf) = NamedTempFile::new()
+                        && tf.write_all(&bytes).is_ok()
+                    {
+                        let path = tf.path().to_owned();
+                        args.insert(
+                            "input".to_string(),
+                            Value::String(path.to_string_lossy().to_string()),
+                        );
+                        temp_files.push(tf);
+                    } else {
+                        return (
+                            axum::http::StatusCode::BAD_REQUEST,
+                            Json(serde_json::json!({"success": false, "error": "Failed to fetch URL"})),
+                        )
+                            .into_response();
+                    }
+                } else if let Ok(path) = paperpilot_core::url_fetch::resolve_url_to_temp_file(&url_str) {
                     args.insert(
                         "input".to_string(),
                         Value::String(path.to_string_lossy().to_string()),
@@ -864,7 +882,24 @@ pub async fn handle_tool(
             } else {
                 let s = String::from_utf8_lossy(&data).to_string();
                 if name == "url" && (s.starts_with("http://") || s.starts_with("https://")) {
-                    if let Ok(path) = paperpilot_core::url_fetch::resolve_url_to_temp_file(&s) {
+                    if tool_name == "ocr-image" || tool_name == "ocr_image" {
+                        if let Ok(bytes) = paperpilot_core::url_fetch::resolve_image_url_to_bytes(&s)
+                            && let Ok(mut tf) = NamedTempFile::new()
+                            && tf.write_all(&bytes).is_ok()
+                        {
+                            let path = tf.path().to_owned();
+                            args.insert(
+                                "input".to_string(),
+                                Value::String(path.to_string_lossy().to_string()),
+                            );
+                            temp_files.push(tf);
+                        } else {
+                            return (
+                                axum::http::StatusCode::BAD_REQUEST,
+                                Json(serde_json::json!({"success": false, "error": "Failed to fetch URL"})),
+                            ).into_response();
+                        }
+                    } else if let Ok(path) = paperpilot_core::url_fetch::resolve_url_to_temp_file(&s) {
                         args.insert(
                             "input".to_string(),
                             Value::String(path.to_string_lossy().to_string()),
@@ -1210,9 +1245,6 @@ pub async fn handle_tool(
     request.arguments = Some(args.clone());
 
     let tool_res = paperpilot_mcp::server::PaperPilotMcpServer::new(None).execute_call_tool(request);
-    if let Some(ref path) = temp_output_path {
-        let _ = std::fs::remove_file(path);
-    }
 
     match tool_res {
         Ok(CallToolResponse::Complete(result)) => {
@@ -1222,6 +1254,9 @@ pub async fn handle_tool(
                 && let Ok(metadata) = std::fs::metadata(output_path)
                 && metadata.len() == 0
             {
+                if let Some(ref path) = temp_output_path {
+                    let _ = std::fs::remove_file(path);
+                }
                 tracing::error!(
                     request_id = %req_id,
                     tool_id = %resolved_name,
@@ -1238,6 +1273,28 @@ pub async fn handle_tool(
                     })),
                 )
                     .into_response();
+            }
+
+            if let Some(ref path) = temp_output_path {
+                let returns_output_path = serde_json::to_value(&result).ok().is_some_and(|v| {
+                    let has_structured = v
+                        .get("structuredContent")
+                        .or_else(|| v.get("data"))
+                        .and_then(|d| d.get("output_path"))
+                        .is_some();
+                    let has_content_text = v
+                        .get("content")
+                        .and_then(|c| c.get(0))
+                        .and_then(|item| item.get("text"))
+                        .and_then(|t| t.as_str())
+                        .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok())
+                        .and_then(|d| d.get("output_path").cloned())
+                        .is_some();
+                    has_structured || has_content_text
+                });
+                if !returns_output_path {
+                    let _ = std::fs::remove_file(path);
+                }
             }
 
             (

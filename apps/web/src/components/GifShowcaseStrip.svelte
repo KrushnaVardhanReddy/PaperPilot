@@ -14,7 +14,7 @@
       id: 'zero-leak-redaction',
       badge: 'Privacy & Redaction',
       title: 'Zero-Leak Redaction',
-      description: 'Permanently scrub PII and sensitive patterns locally in WASM—no bytes ever leave your browser.',
+      description: 'Permanently scrub PII and sensitive patterns locally on your desktop—no bytes ever leave your machine.',
       gifSrc: '/demos/week01-zero-leak-redaction.gif',
       alt: 'Zero-leak client-side PDF redaction demo',
       toolHint: 'Redact'
@@ -86,7 +86,7 @@
       id: 'metadata-scrubbing',
       badge: 'Security',
       title: 'Metadata Scrubbing',
-      description: 'Strip hidden author tags, XMP history, annotations, and embedded tracking metadata in one pass.',
+      description: 'Strip hidden author tags, XMP history, and document metadata in one pass.',
       gifSrc: '/demos/week19-metadata-scrubbing.gif',
       alt: 'PDF metadata scrubbing demo',
       toolHint: 'Scrub Metadata'
@@ -125,7 +125,8 @@
     'document-forensics-diff',
     'pdfa-archival',
     'office-to-markdown',
-    'agentic-pdf-repair'
+    'agentic-pdf-repair',
+    'zero-leak-redaction'
   ]);
 
   function getCtaLabel(demo: ShowcaseDemo): string {
@@ -136,9 +137,8 @@
   }
 
   const wasmToolMap: Record<string, string> = {
-    'zero-leak-redaction': 'img_redact',
     'batch-compression-scale': 'compress',
-    'metadata-scrubbing': 'metadata'
+    'metadata-scrubbing': 'sanitize'
   };
 
   function tryTool(demo?: ShowcaseDemo | null) {

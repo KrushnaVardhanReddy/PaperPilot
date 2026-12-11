@@ -1467,7 +1467,8 @@ impl PaperPilotMcpServer {
                 "type": "object",
                 "properties": {
                     "input": { "type": "string", "description": "Path or URL of the input image (PNG/JPEG)." },
-                    "output": { "type": "string", "description": "Optional destination path for the extracted text." }
+                    "output": { "type": "string", "description": "Optional destination path for the extracted text." },
+                    "overwrite": { "type": "boolean", "description": "Overwrite output file if it already exists (default: false)", "default": false }
                 },
                 "required": ["input"]
             }),
@@ -5578,14 +5579,44 @@ impl PaperPilotMcpServer {
                     ensure_parent_dir(out)?;
                 }
 
-                let input_bytes = std::fs::read(&input)
-                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                let input_bytes = if paperpilot_core::url_fetch::is_url(&input) {
+                    tokio::task::block_in_place(|| {
+                        paperpilot_core::url_fetch::resolve_image_url_to_bytes(&input)
+                    })
+                    .map_err(|e| {
+                        rmcp::ErrorData::invalid_params(
+                            format!("Failed to download image URL '{}': {}", input, e),
+                            None,
+                        )
+                    })?
+                } else {
+                    std::fs::read(&input)
+                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?
+                };
                 let options = paperpilot_pdf::operations::ocr_image::OcrImageOptions::default();
                 let result = paperpilot_pdf::operations::ocr_image::ocr_image_bytes(&input_bytes, &options)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
 
+                let overwrite = args
+                    .get("overwrite")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
                 if let Some(ref out) = output {
-                    std::fs::write(out, &result)
+                    use std::io::Write;
+                    let mut file = if overwrite {
+                        std::fs::OpenOptions::new()
+                            .write(true)
+                            .create(true)
+                            .truncate(true)
+                            .open(out)
+                    } else {
+                        std::fs::OpenOptions::new()
+                            .write(true)
+                            .create_new(true)
+                            .open(out)
+                    }
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                    file.write_all(result.as_bytes())
                         .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
                 }
 
