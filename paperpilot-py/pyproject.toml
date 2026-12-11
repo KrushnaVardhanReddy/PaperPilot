@@ -25,4 +25,3 @@ llamaindex = ["llama-index-core>=0.10"]
 [tool.maturin]
 features = ["pyo3/extension-module"]
 module-name = "paperpilot"
-python-source = "python"
