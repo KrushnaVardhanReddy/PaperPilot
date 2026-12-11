@@ -55,6 +55,14 @@ export default defineConfig({
           autogenerate: { directory: 'developer' },
         },
         {
+          label: 'Python SDK (usepaperpilot)',
+          items: [
+            { label: 'Overview & Quickstart', slug: 'python' },
+            { label: 'Typed Tools Reference', slug: 'python/tools' },
+            { label: 'Advanced & Integrations', slug: 'python/advanced' },
+          ],
+        },
+        {
           label: 'Architecture & Performance',
           items: [
             { label: 'Architecture Overview', slug: 'architecture/zero-copy-streaming' },

@@ -96,6 +96,8 @@ pub mod pdf_to_gif;
 pub mod showcase_gif;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod watch;
+#[cfg(feature = "ocr")]
+pub mod ocr_image;
 pub use pdf_chunk::{
     ChunkOptions, ChunkResult, DocumentChunk, PdfChunkOperation, chunk_pdf_bytes, chunk_pdf_path,
     chunk_pdf_source, pdf_chunk_bytes,

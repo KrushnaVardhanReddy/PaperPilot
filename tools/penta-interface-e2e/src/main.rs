@@ -670,6 +670,14 @@ async fn main() -> Result<()> {
                 "reports/PENTA_INTERFACE_E2E_PDF_EDIT_TEXT_REPORT.md",
             )?;
 
+            let res_ocr_image = cases::ocr_image::run_ocr_image_suite().await?;
+            println!("OCR Image finished: {} tests", res_ocr_image.len());
+            generate_markdown_report(
+                "Phase 5.9.X — Rust-Native Penta-Interface Real Semantic Assertions Suite (OCR Image)",
+                &res_ocr_image,
+                "reports/PENTA_INTERFACE_E2E_OCR-IMAGE_REPORT.md",
+            )?;
+
             let mut all = Vec::new();
             all.extend(a);
             all.extend(b);
@@ -677,6 +685,7 @@ async fn main() -> Result<()> {
             all.extend(d);
             all.extend(s);
             all.extend(pii);
+            all.extend(res_ocr_image);
             all.extend(res_pdf_edit_text);
             all.extend(res_img_redact);
             all.extend(res_img_crop_to_content);

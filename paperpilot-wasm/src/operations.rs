@@ -1083,6 +1083,9 @@ pub fn sanitize(input_bytes: &[u8], options_json: &str) -> OperationResult<Vec<u
     let page_ids = doc.get_pages();
     for (_page_num, page_id) in page_ids {
         if let Ok(lopdf::Object::Dictionary(page_dict)) = doc.get_object_mut(page_id) {
+            if options.remove_metadata {
+                page_dict.remove(b"Metadata");
+            }
             if options.remove_thumbnails {
                 page_dict.remove(b"Thumb");
             }
@@ -1094,6 +1097,8 @@ pub fn sanitize(input_bytes: &[u8], options_json: &str) -> OperationResult<Vec<u
             }
         }
     }
+
+    doc.prune_objects();
 
     let mut out_bytes = Vec::new();
     doc.save_to(&mut out_bytes)
@@ -1453,14 +1458,14 @@ pub fn pdf_info(input_bytes: &[u8]) -> OperationResult<String> {
         }
     }
 
-    let json = format!(
-        r#"{{"page_count": {}, "version": "{}", "encrypted": {}, "title": "{}", "author": "{}"}}"#,
-        pages.len(),
-        version,
-        is_encrypted,
-        title.replace("\"", "\\\""),
-        author.replace("\"", "\\\"")
-    );
+    let json = serde_json::json!({
+        "page_count": pages.len(),
+        "version": version,
+        "encrypted": is_encrypted,
+        "title": title,
+        "author": author,
+    })
+    .to_string();
 
     Ok(json)
 }
@@ -3034,4 +3039,10 @@ pub fn pdf_edit_text(input_bytes: &[u8], options_json: &str) -> OperationResult<
     let options: paperpilot_pdf::operations::pdf_edit_text::PdfEditTextOptions = serde_json::from_str(options_json)
         .map_err(|e| PdfError::InvalidInput(format!("Invalid options: {}", e)))?;
     paperpilot_pdf::operations::pdf_edit_text::pdf_edit_text_bytes(input_bytes, &options)
+}
+
+pub fn ocr_image(_input_bytes: &[u8], _options_json: &str) -> OperationResult<Vec<u8>> {
+    Err(PdfError::InvalidInput(
+        "ocr_image is not supported in WASM".to_string(),
+    ))
 }

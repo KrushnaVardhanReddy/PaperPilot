@@ -679,6 +679,7 @@ stats-watch:
 # Pre-push CodeRabbit-style static review check
 review-check:
 	cargo clippy --offline -p paperpilot-py -j 4 --no-deps -- -D warnings
+	cargo check --offline -j 4 -p penta-interface-e2e -p paperpilot-wasm -p paperpilot-mcp -p paperpilot-gateway -p paperpilot-cli
 	@if command -v mypy >/dev/null 2>&1; then \
 		mypy paperpilot-py/paperpilot.pyi paperpilot-py/python/; \
 	else \
@@ -686,3 +687,5 @@ review-check:
 		find paperpilot-py/python -name '*.py' -exec python3 -m py_compile {} +; \
 	fi
 	npm --prefix packages/obsidian-paperpilot run typecheck
+	npm --prefix apps/web run build
+	@if [ -d apps/desktop/node_modules ]; then npm --prefix apps/desktop run check; fi

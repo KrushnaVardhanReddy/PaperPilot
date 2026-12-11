@@ -2,6 +2,16 @@
 
 > **Architecture Mandate:** 100% Pure-Rust engine, Zero-Python/Zero-C++ runtime, Penta-Interface Parity (Core Engine ➔ CLI ➔ MCP Server ➔ REST Gateway ➔ WASM/Edge).
 
+## Current Status & Milestones Update — December 2026 (`v0.10.0` & `v0.11.0+`)
+
+- **`v0.10.0` (Ready for Release)**:
+  - **Full Python SDK (`usepaperpilot` / `paperpilot-py`)**: ✅ **Complete**. All core, Batch 1, Batch 2, and Batch 3 typed wrappers + `_bytes` variants, `.pyi` stubs, and 25 unmocked real-PDF `pytest` tests passing.
+  - **LangChain & LlamaIndex Loaders**: ✅ **Complete**. `PaperPilotPDFLoader` and `PaperPilotPDFReader` (`pip install "usepaperpilot[langchain]"` / `"usepaperpilot[llamaindex]"`).
+  - **Obsidian Plugin (`packages/obsidian-paperpilot`)**: ✅ **Complete**. 100% local PDF → Markdown & RAG Chunks via bundled `paperpilot-wasm` (manual local install).
+  - **MCP & Glama Indexing (`@usepaperpilot/mcp`)**: ✅ **Complete**. Added `glama.json` and updated positioning as a local-first PDF manipulation & RAG prep MCP server.
+- **`v0.11.0+` (Next)**:
+  - **Office-to-Markdown & RAG**: Expand local Rust conversion & RAG prep to **DOCX / PPTX / XLSX**.
+
 ## Current Status & Milestones Update — November 2026
 
 - **Core Engine & Penta-Interface Parity (Phases 1–5, 8–10, 12)**: ✅ **100% Complete**. All 100 pure-Rust tools are implemented, validated with zero-mock tests across all 5 surfaces (Core Engine, CLI, MCP Server, REST Gateway, Desktop UI).

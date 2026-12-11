@@ -13,6 +13,14 @@ pub fn is_url(s: &str) -> bool {
 }
 
 pub fn resolve_url_to_bytes(url: &str) -> OperationResult<Vec<u8>> {
+    resolve_url_to_bytes_inner(url, false)
+}
+
+pub fn resolve_image_url_to_bytes(url: &str) -> OperationResult<Vec<u8>> {
+    resolve_url_to_bytes_inner(url, true)
+}
+
+fn resolve_url_to_bytes_inner(url: &str, allow_images: bool) -> OperationResult<Vec<u8>> {
     let mut builder = Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(30));
@@ -79,23 +87,9 @@ pub fn resolve_url_to_bytes(url: &str) -> OperationResult<Vec<u8>> {
     let mut chunk = vec![0; 8192];
     use std::io::Read;
 
-    // Read first chunk for magic bytes check
-    let bytes_read = response.read(&mut chunk).map_err(|e| {
-        PdfError::IoError(std::io::Error::other(format!(
-            "Failed to read stream: {}",
-            e
-        )))
-    })?;
-
-    if bytes_read < 4 || &chunk[0..4] != b"%PDF" {
-        return Err(PdfError::InvalidFormat(
-            "URL does not return a valid PDF document".to_string(),
-        ));
-    }
-
-    bytes.extend_from_slice(&chunk[..bytes_read]);
-
-    let mut total_bytes = bytes_read as u64;
+    let min_magic_len = if allow_images { 8 } else { 4 };
+    let mut total_bytes: u64 = 0;
+    let mut magic_checked = false;
 
     loop {
         let n = response.read(&mut chunk).map_err(|e| {
@@ -105,6 +99,22 @@ pub fn resolve_url_to_bytes(url: &str) -> OperationResult<Vec<u8>> {
             )))
         })?;
         if n == 0 {
+            if !magic_checked {
+                let is_valid_magic = if allow_images {
+                    let is_png = bytes.len() >= 8 && &bytes[0..8] == b"\x89PNG\r\n\x1a\n";
+                    let is_jpeg = bytes.len() >= 3 && &bytes[0..3] == b"\xff\xd8\xff";
+                    is_png || is_jpeg
+                } else {
+                    bytes.len() >= 4 && &bytes[0..4] == b"%PDF"
+                };
+                if !is_valid_magic {
+                    return Err(PdfError::InvalidFormat(if allow_images {
+                        "URL does not return a valid PNG or JPEG image".to_string()
+                    } else {
+                        "URL does not return a valid PDF document".to_string()
+                    }));
+                }
+            }
             break;
         }
         total_bytes += n as u64;
@@ -114,6 +124,30 @@ pub fn resolve_url_to_bytes(url: &str) -> OperationResult<Vec<u8>> {
             ));
         }
         bytes.extend_from_slice(&chunk[..n]);
+
+        if !magic_checked {
+            if allow_images {
+                if bytes.len() >= 3 && &bytes[0..3] == b"\xff\xd8\xff" {
+                    magic_checked = true;
+                } else if bytes.len() >= min_magic_len {
+                    if &bytes[0..8] == b"\x89PNG\r\n\x1a\n" {
+                        magic_checked = true;
+                    } else {
+                        return Err(PdfError::InvalidFormat(
+                            "URL does not return a valid PNG or JPEG image".to_string(),
+                        ));
+                    }
+                }
+            } else if bytes.len() >= min_magic_len {
+                if &bytes[0..4] == b"%PDF" {
+                    magic_checked = true;
+                } else {
+                    return Err(PdfError::InvalidFormat(
+                        "URL does not return a valid PDF document".to_string(),
+                    ));
+                }
+            }
+        }
     }
 
     Ok(bytes)

@@ -250,6 +250,14 @@ pub enum Commands {
         #[arg(long)]
         match_case: Option<bool>,
     },
+    /// OCR Image: Extract text directly from PNG/JPEG images using local OCR
+    #[command(name = "ocr-image")]
+    OcrImage {
+        #[arg(long)]
+        input: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+    },
     /// Declarative multi-step document workflow execution
     Run {
         /// TOML .ppflow or JSON recipe

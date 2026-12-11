@@ -1,6 +1,7 @@
 <script lang="ts">
   import Navbar from './components/Navbar.svelte';
   import HeroPlayground from './components/HeroPlayground.svelte';
+  import GifShowcaseStrip from './components/GifShowcaseStrip.svelte';
   import DeveloperTabsSection from './components/DeveloperTabsSection.svelte';
   import FaqSection from './components/FaqSection.svelte';
   import FeedbackModal from './components/FeedbackModal.svelte';
@@ -54,6 +55,7 @@
         <span class="proof-item">🚫 Zero File Uploads</span>
       </div>
     </section>
+    <GifShowcaseStrip />
     <DeveloperTabsSection />
     <FaqSection />
   </main>

@@ -1461,6 +1461,21 @@ impl PaperPilotMcpServer {
 
         add_tool(
             &mut tools,
+            "ocr-image",
+            "Extract text directly from PNG/JPEG images using local OCR. When to use: Use when you have a standalone PNG/JPEG image or screenshot and want extracted plain text without converting to PDF first. Difference from related tools: Unlike 'ocr' (which accepts a PDF and writes a searchable PDF), 'ocr-image' accepts PNG/JPEG bytes and returns plain text directly. Key parameters: input (PNG/JPEG file path or URL), output (optional text file path). [Input: IMAGE | Output: .text]",
+            serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "input": { "type": "string", "description": "Path or URL of the input image (PNG/JPEG)." },
+                    "output": { "type": "string", "description": "Optional destination path for the extracted text." },
+                    "overwrite": { "type": "boolean", "description": "Overwrite output file if it already exists (default: false)", "default": false }
+                },
+                "required": ["input"]
+            }),
+        );
+
+        add_tool(
+            &mut tools,
             "cli_ask",
             "Resolve a natural-language document request into a structured offline ExecutionPlan (intent, input_files, output_file) without mutating PDFs. When to use: parsing free-form user requests into a deterministic PaperPilot operation intent and plan summary offline. Difference from related tools: interprets natural language into a read-only plan (and optionally writes that plan summary to output), unlike document_workflow, recipe_run, or pdf_* tools which execute document transformations directly. Key parameters: prompt; optional input (context PDF path), output (optional plan summary text path), dry_run (default true). [Input: Natural-language prompt | Output: JSON ExecutionPlan]",
             serde_json::json!({
@@ -5557,6 +5572,67 @@ impl PaperPilotMcpServer {
                     diff_detected: None,
                 })
             }
+            "ocr-image" => {
+                let input = get_string("input")?;
+                let output = get_string("output").ok();
+                if let Some(ref out) = output {
+                    ensure_parent_dir(out)?;
+                }
+
+                let input_bytes = if paperpilot_core::url_fetch::is_url(&input) {
+                    tokio::task::block_in_place(|| {
+                        paperpilot_core::url_fetch::resolve_image_url_to_bytes(&input)
+                    })
+                    .map_err(|e| {
+                        rmcp::ErrorData::invalid_params(
+                            format!("Failed to download image URL '{}': {}", input, e),
+                            None,
+                        )
+                    })?
+                } else {
+                    std::fs::read(&input)
+                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?
+                };
+                let options = paperpilot_pdf::operations::ocr_image::OcrImageOptions::default();
+                let result = paperpilot_pdf::operations::ocr_image::ocr_image_bytes(&input_bytes, &options)
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+
+                let overwrite = args
+                    .get("overwrite")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                if let Some(ref out) = output {
+                    use std::io::Write;
+                    let mut file = if overwrite {
+                        std::fs::OpenOptions::new()
+                            .write(true)
+                            .create(true)
+                            .truncate(true)
+                            .open(out)
+                    } else {
+                        std::fs::OpenOptions::new()
+                            .write(true)
+                            .create_new(true)
+                            .open(out)
+                    }
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                    file.write_all(result.as_bytes())
+                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                }
+
+                let mut data = serde_json::json!({ "text": result });
+                if let Some(ref out) = output {
+                    data["output_path"] = serde_json::json!(out);
+                }
+
+                Ok(OperationResult {
+                    data: Some(data),
+                    success: true,
+                    message: "OCR Image executed successfully".to_string(),
+                    output_path: output,
+                    diff_detected: None,
+                })
+            }
             "pdf_sanitize" => {
                 let input = get_string("input")?;
                 let output = get_string("output")?;
@@ -6301,11 +6377,11 @@ mod tests {
     #[test]
     fn test_execute_list_tools() {
         let res = PaperPilotMcpServer::new(None).execute_list_tools().unwrap();
-        assert_eq!(res.tools.len(), 93);
+        assert_eq!(res.tools.len(), 94);
 
         let names: std::collections::HashSet<&str> =
             res.tools.iter().map(|t| t.name.as_ref()).collect();
-        assert_eq!(names.len(), 93, "All exposed tool names must be unique");
+        assert_eq!(names.len(), 94, "All exposed tool names must be unique");
 
         for suppressed_alias in ["cli_fill_batch", "html_to_pdf", "md_to_pdf", "img_to_pdf"] {
             assert!(

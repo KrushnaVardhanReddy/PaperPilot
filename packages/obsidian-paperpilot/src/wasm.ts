@@ -31,9 +31,9 @@ export async function getPaperPilotWasm(): Promise<PaperPilotWasmEngine> {
 
   try {
     const mod = (await import("paperpilot-wasm")) as unknown as {
-      default?: () => Promise<void>;
-      init?: () => Promise<void>;
-      WasmPdfEngine?: new () => {
+      default?: (moduleOrPath?: unknown) => Promise<void>;
+      init?: (moduleOrPath?: unknown) => Promise<void>;
+      WasmPdfEngine?: {
         extract_text(bytes: Uint8Array): string;
         pdf_info(bytes: Uint8Array): string;
       };
@@ -45,13 +45,16 @@ export async function getPaperPilotWasm(): Promise<PaperPilotWasmEngine> {
       chunkPdf?: (bytes: Uint8Array, chunkSize?: number) => RagChunk[];
     };
 
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const wasmBytes = require("../../../paperpilot-wasm/pkg/paperpilot_wasm_bg.wasm") as Uint8Array;
+
     if (typeof mod.default === "function") {
-      await mod.default();
+      await mod.default(wasmBytes);
     } else if (typeof mod.init === "function") {
-      await mod.init();
+      await mod.init(wasmBytes);
     }
 
-    const engine = typeof mod.WasmPdfEngine === "function" ? new mod.WasmPdfEngine() : null;
+    const engine = mod.WasmPdfEngine ?? null;
 
     cachedEngine = {
       async pdfToMarkdown(bytes: Uint8Array): Promise<string> {

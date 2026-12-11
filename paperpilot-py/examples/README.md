@@ -19,10 +19,18 @@ pip install usepaperpilot
 
 ## Examples
 
+- [`pdf_to_markdown_and_rag.py`](./pdf_to_markdown_and_rag.py) — Convert a PDF to clean Markdown (`to_markdown`) and token-bounded RAG chunks (`chunk_rag`), using both normal function calls and `|` pipe chaining (`paperpilot_pipe.pipe`).
+- [`zero_leak_pii_redaction_before_llm.py`](./zero_leak_pii_redaction_before_llm.py) — Scan for PII (`scan_pii`), permanently redact sensitive terms (`redact`), strip metadata (`sanitize`), and convert to Markdown (`to_markdown`) before any LLM call.
+- [`structured_extraction_zero_tokens.py`](./structured_extraction_zero_tokens.py) — Deterministic structured extraction (`extract_tables`, `extract_patterns`, `to_json`) locally at zero token cost.
 - [`llm_rag_pipeline.py`](./llm_rag_pipeline.py) — Standalone end-to-end script demonstrating Zero-Token RAG Ingestion, Privacy-Safe LLM Intake, Agent Pre-Flight & Cost Control, and LLM client integration (OpenAI-compatible, Ollama, Anthropic).
 
 ## Running
 
+Each script runs standalone with an in-memory sample PDF, or accepts an optional path to a local PDF:
+
 ```bash
+PYTHONPATH=paperpilot-py:paperpilot-py/python python3 paperpilot-py/examples/pdf_to_markdown_and_rag.py
+PYTHONPATH=paperpilot-py:paperpilot-py/python python3 paperpilot-py/examples/zero_leak_pii_redaction_before_llm.py
+PYTHONPATH=paperpilot-py:paperpilot-py/python python3 paperpilot-py/examples/structured_extraction_zero_tokens.py
 python3 paperpilot-py/examples/llm_rag_pipeline.py
 ```

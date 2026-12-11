@@ -644,4 +644,12 @@ describe('operationArgsBuilder', () => {
             match_case: false
         });
     });
+
+    it('builds args for ocr-image', async () => {
+        const args = await buildOperationArgs('ocr-image', defaultContext);
+        expect(args).toEqual({
+            input: '/docs/test.pdf',
+            output: '/docs/test_output.text'
+        });
+    });
 });
