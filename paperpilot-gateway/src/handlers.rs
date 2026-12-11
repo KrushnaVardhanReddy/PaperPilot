@@ -1276,11 +1276,22 @@ pub async fn handle_tool(
             }
 
             if let Some(ref path) = temp_output_path {
-                let returns_output_path = serde_json::to_value(&result)
-                    .ok()
-                    .and_then(|v| v.get("structuredContent").or_else(|| v.get("data")).cloned())
-                    .and_then(|d| d.get("output_path").cloned())
-                    .is_some();
+                let returns_output_path = serde_json::to_value(&result).ok().is_some_and(|v| {
+                    let has_structured = v
+                        .get("structuredContent")
+                        .or_else(|| v.get("data"))
+                        .and_then(|d| d.get("output_path"))
+                        .is_some();
+                    let has_content_text = v
+                        .get("content")
+                        .and_then(|c| c.get(0))
+                        .and_then(|item| item.get("text"))
+                        .and_then(|t| t.as_str())
+                        .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok())
+                        .and_then(|d| d.get("output_path").cloned())
+                        .is_some();
+                    has_structured || has_content_text
+                });
                 if !returns_output_path {
                     let _ = std::fs::remove_file(path);
                 }

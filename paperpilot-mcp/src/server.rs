@@ -1467,7 +1467,8 @@ impl PaperPilotMcpServer {
                 "type": "object",
                 "properties": {
                     "input": { "type": "string", "description": "Path or URL of the input image (PNG/JPEG)." },
-                    "output": { "type": "string", "description": "Optional destination path for the extracted text." }
+                    "output": { "type": "string", "description": "Optional destination path for the extracted text." },
+                    "overwrite": { "type": "boolean", "description": "Overwrite output file if it already exists (default: false)", "default": false }
                 },
                 "required": ["input"]
             }),

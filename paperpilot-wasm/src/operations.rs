@@ -1083,6 +1083,9 @@ pub fn sanitize(input_bytes: &[u8], options_json: &str) -> OperationResult<Vec<u
     let page_ids = doc.get_pages();
     for (_page_num, page_id) in page_ids {
         if let Ok(lopdf::Object::Dictionary(page_dict)) = doc.get_object_mut(page_id) {
+            if options.remove_metadata {
+                page_dict.remove(b"Metadata");
+            }
             if options.remove_thumbnails {
                 page_dict.remove(b"Thumb");
             }
@@ -1094,6 +1097,8 @@ pub fn sanitize(input_bytes: &[u8], options_json: &str) -> OperationResult<Vec<u
             }
         }
     }
+
+    doc.prune_objects();
 
     let mut out_bytes = Vec::new();
     doc.save_to(&mut out_bytes)
