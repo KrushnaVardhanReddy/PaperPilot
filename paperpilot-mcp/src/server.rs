@@ -5579,7 +5579,10 @@ impl PaperPilotMcpServer {
                 }
 
                 let input_bytes = if paperpilot_core::url_fetch::is_url(&input) {
-                    paperpilot_core::url_fetch::resolve_image_url_to_bytes(&input).map_err(|e| {
+                    tokio::task::block_in_place(|| {
+                        paperpilot_core::url_fetch::resolve_image_url_to_bytes(&input)
+                    })
+                    .map_err(|e| {
                         rmcp::ErrorData::invalid_params(
                             format!("Failed to download image URL '{}': {}", input, e),
                             None,
@@ -5593,8 +5596,26 @@ impl PaperPilotMcpServer {
                 let result = paperpilot_pdf::operations::ocr_image::ocr_image_bytes(&input_bytes, &options)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
 
+                let overwrite = args
+                    .get("overwrite")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
                 if let Some(ref out) = output {
-                    std::fs::write(out, &result)
+                    use std::io::Write;
+                    let mut file = if overwrite {
+                        std::fs::OpenOptions::new()
+                            .write(true)
+                            .create(true)
+                            .truncate(true)
+                            .open(out)
+                    } else {
+                        std::fs::OpenOptions::new()
+                            .write(true)
+                            .create_new(true)
+                            .open(out)
+                    }
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                    file.write_all(result.as_bytes())
                         .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
                 }
 

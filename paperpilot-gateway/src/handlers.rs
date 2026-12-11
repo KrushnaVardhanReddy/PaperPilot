@@ -764,10 +764,28 @@ pub async fn handle_tool(
             args = map;
 
             // Check if URL is in JSON payload
-            if let Some(Value::String(url_str)) = args.get("url")
+            if let Some(Value::String(url_str)) = args.get("url").cloned()
                 && (url_str.starts_with("http://") || url_str.starts_with("https://"))
             {
-                if let Ok(path) = paperpilot_core::url_fetch::resolve_url_to_temp_file(url_str) {
+                if tool_name == "ocr-image" || tool_name == "ocr_image" {
+                    if let Ok(bytes) = paperpilot_core::url_fetch::resolve_image_url_to_bytes(&url_str)
+                        && let Ok(mut tf) = NamedTempFile::new()
+                        && tf.write_all(&bytes).is_ok()
+                    {
+                        let path = tf.path().to_owned();
+                        args.insert(
+                            "input".to_string(),
+                            Value::String(path.to_string_lossy().to_string()),
+                        );
+                        temp_files.push(tf);
+                    } else {
+                        return (
+                            axum::http::StatusCode::BAD_REQUEST,
+                            Json(serde_json::json!({"success": false, "error": "Failed to fetch URL"})),
+                        )
+                            .into_response();
+                    }
+                } else if let Ok(path) = paperpilot_core::url_fetch::resolve_url_to_temp_file(&url_str) {
                     args.insert(
                         "input".to_string(),
                         Value::String(path.to_string_lossy().to_string()),
@@ -864,7 +882,24 @@ pub async fn handle_tool(
             } else {
                 let s = String::from_utf8_lossy(&data).to_string();
                 if name == "url" && (s.starts_with("http://") || s.starts_with("https://")) {
-                    if let Ok(path) = paperpilot_core::url_fetch::resolve_url_to_temp_file(&s) {
+                    if tool_name == "ocr-image" || tool_name == "ocr_image" {
+                        if let Ok(bytes) = paperpilot_core::url_fetch::resolve_image_url_to_bytes(&s)
+                            && let Ok(mut tf) = NamedTempFile::new()
+                            && tf.write_all(&bytes).is_ok()
+                        {
+                            let path = tf.path().to_owned();
+                            args.insert(
+                                "input".to_string(),
+                                Value::String(path.to_string_lossy().to_string()),
+                            );
+                            temp_files.push(tf);
+                        } else {
+                            return (
+                                axum::http::StatusCode::BAD_REQUEST,
+                                Json(serde_json::json!({"success": false, "error": "Failed to fetch URL"})),
+                            ).into_response();
+                        }
+                    } else if let Ok(path) = paperpilot_core::url_fetch::resolve_url_to_temp_file(&s) {
                         args.insert(
                             "input".to_string(),
                             Value::String(path.to_string_lossy().to_string()),

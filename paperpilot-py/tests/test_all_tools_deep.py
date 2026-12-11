@@ -158,7 +158,7 @@ def test_run_tool_all_12_tools(sample_pdf_3p: bytes, tmp_path: Path):
 
     # list_tools via run_tool
     lt_res = json.loads(paperpilot.run_tool("list_tools", "{}"))
-    assert len(lt_res) == 12
+    assert len(lt_res) == 13
 
     # info via run_tool
     info_res = json.loads(paperpilot.run_tool("info", json.dumps({"input_path": str(pdf_path)})))

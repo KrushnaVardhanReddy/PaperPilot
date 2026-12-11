@@ -8,11 +8,11 @@ describe('OCR Image Desktop E2E Test', () => {
     expect(await operationsPanel.isDisplayed()).toBe(true);
 
     // 2. Select "All" filter or search for "OCR Image" before locating tool
-    const searchInput = await $('[data-testid="tool-search-input"]');
+    const searchInput = await $('#tool-search-input');
     if (await searchInput.isExisting()) {
       await searchInput.setValue('OCR Image');
     } else {
-      const allFilter = await $('[data-testid="filter-all"]');
+      const allFilter = await $('button=All');
       if (await allFilter.isExisting()) {
         await allFilter.click();
       }
