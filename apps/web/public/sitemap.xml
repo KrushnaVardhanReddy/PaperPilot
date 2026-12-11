@@ -153,4 +153,19 @@
   <url>
     <loc>https://usepaperpilot.com/?tool=pdf_edit_text</loc>
   </url>
+  <url>
+    <loc>https://usepaperpilot.com/tools/merge-pdf</loc>
+  </url>
+  <url>
+    <loc>https://usepaperpilot.com/tools/split-pdf</loc>
+  </url>
+  <url>
+    <loc>https://usepaperpilot.com/tools/compress-pdf</loc>
+  </url>
+  <url>
+    <loc>https://usepaperpilot.com/tools/sanitize-pdf</loc>
+  </url>
+  <url>
+    <loc>https://usepaperpilot.com/tools/pdf-to-markdown</loc>
+  </url>
 </urlset>
