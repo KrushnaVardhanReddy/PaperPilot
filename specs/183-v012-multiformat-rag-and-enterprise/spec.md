@@ -4,7 +4,7 @@
 - **Spec Number**: 183
 - **Title**: `v0.12.0` — Unified Multi-Format Ingestion, LaTeX/Table Reconstruction, Streaming Generator & Enterprise Signatures
 - **Branch**: `feature/v0.12.0`
-- **Status**: 🚧 In Progress
+- **Status**: ✅ Completed
 
 ---
 
@@ -17,9 +17,9 @@
 2. **Task 2 (P0): LaTeX Formula & Complex Table Reconstruction**
    - Reconstruct inline and display mathematical formulas into LaTeX (`$...$`, `$$...$$`) from PDF glyph/positioned-span heuristics and Office OMML/MathML.
    - Reconstruct complex tables (merged cells / `colspan` / `rowspan`, multi-line headers, borderless aligned columns) into clean GFM / HTML fallback tables.
-3. **Task 3 (P1): Streaming / Per-Page Generator API (`page_chunks=True`) in `paperpilot-py`**
+3. [x] **Task 3 (P1): Streaming / Per-Page Generator API (`page_chunks=True`) in `paperpilot-py`**
    - Add `page_chunks=True` (and streaming iterator/generator support) to `paperpilot-py` so large documents can be processed page-by-page with bounded memory.
-4. **Task 4 (P1): Cryptographic Digital Signatures (PAdES / X.509) & AcroForm Read/Write**
+4. [x] **Task 4 (P1): Cryptographic Digital Signatures (PAdES / X.509) & AcroForm Read/Write**
    - Support PAdES / X.509 cryptographic PDF signing and signature verification, plus AcroForm field reading and filling in `paperpilot-py` and `paperpilot-cli`.
 
 ---
