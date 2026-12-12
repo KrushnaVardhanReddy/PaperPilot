@@ -289,7 +289,7 @@
       bind:this={fileInputRef}
       type="file"
       multiple
-      accept=".pdf,.docx,.doc,.xlsx,.xls,.pptx,.ppt,.json,.html,.htm,.md,.markdown,.txt,.png,.jpg,.jpeg,.webp,.gif,.bmp,.tiff,.tif,image/*,application/pdf"
+      accept=".pdf,.docx,.doc,.xlsx,.xls,.pptx,.ppt,.json,.html,.htm,.epub,.md,.markdown,.txt,.png,.jpg,.jpeg,.webp,.gif,.bmp,.tiff,.tif,image/*,application/pdf"
       onchange={handleFileInputChange}
       style="display: none;"
     />

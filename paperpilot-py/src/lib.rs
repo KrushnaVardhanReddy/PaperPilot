@@ -30,7 +30,7 @@ use paperpilot_pdf::operations::{
     pdf_a::PdfAConversionOperation,
     pdf_auto_rotate::{PdfAutoRotateOptions, pdf_auto_rotate_bytes},
     pdf_booklet::{PdfBookletOptions, pdf_booklet_bytes},
-    pdf_chunk::{ChunkOptions, chunk_pdf_bytes},
+    pdf_chunk::ChunkOptions,
     pdf_dedup_streams::{PdfDedupStreamsOptions, pdf_dedup_streams_bytes},
     pdf_extract_patterns::{PdfExtractPatternsOptions, pdf_extract_patterns_bytes},
     pdf_invert_colors::{InvertColorsOptions, invert_pdf_colors},
@@ -171,13 +171,15 @@ fn compress<'py>(
     Ok(PyBytes::new(py, &bytes))
 }
 
-/// Convert a PDF to layout-aware Markdown.
+/// Convert a document (PDF, DOCX, PPTX, XLSX, HTML, EPUB) to layout-aware Markdown.
+/// Auto-detects format from magic bytes unless `format` is explicitly provided.
 #[pyfunction]
-fn to_markdown(py: Python<'_>, pdf: Vec<u8>) -> PyResult<String> {
-    let pages = py
-        .allow_threads(|| run_extract_text_bytes(&pdf, None))
-        .map_err(map_pdf_err)?;
-    Ok(pages.join("\n\n---\n\n"))
+#[pyo3(signature = (data, format=None))]
+fn to_markdown(py: Python<'_>, data: Vec<u8>, format: Option<String>) -> PyResult<String> {
+    py.allow_threads(|| {
+        paperpilot_pdf::operations::multiformat::to_markdown_bytes(&data, format.as_deref())
+    })
+    .map_err(map_pdf_err)
 }
 
 /// Extract text from a PDF, optionally restricted to specific 1-based page numbers.
@@ -190,14 +192,15 @@ fn extract_text(py: Python<'_>, pdf: Vec<u8>, pages: Option<Vec<u32>>) -> PyResu
     Ok(extracted.join("\n\n"))
 }
 
-/// Chunk a PDF into RAG-ready semantic chunks with token estimates and page metadata.
+/// Chunk a document (PDF, DOCX, PPTX, XLSX, HTML, EPUB) into RAG-ready semantic chunks.
 #[pyfunction]
-#[pyo3(signature = (pdf, max_tokens=512, overlap=50))]
+#[pyo3(signature = (data, max_tokens=512, overlap=50, format=None))]
 fn chunk_rag<'py>(
     py: Python<'py>,
-    pdf: Vec<u8>,
+    data: Vec<u8>,
     max_tokens: usize,
     overlap: usize,
+    format: Option<String>,
 ) -> PyResult<Bound<'py, PyList>> {
     let chunk_result = py
         .allow_threads(|| {
@@ -206,7 +209,11 @@ fn chunk_rag<'py>(
                 overlap_tokens: overlap,
                 ..Default::default()
             };
-            chunk_pdf_bytes(&pdf, opts)
+            paperpilot_pdf::operations::multiformat::chunk_rag_bytes(
+                &data,
+                format.as_deref(),
+                opts,
+            )
         })
         .map_err(map_pdf_err)?;
 
@@ -395,8 +402,9 @@ fn compress_bytes<'py>(
 
 /// In-memory bytes alias for `to_markdown` (for RAG/FastAPI pipelines).
 #[pyfunction]
-fn to_markdown_bytes(py: Python<'_>, pdf: Vec<u8>) -> PyResult<String> {
-    to_markdown(py, pdf)
+#[pyo3(signature = (data, format=None))]
+fn to_markdown_bytes(py: Python<'_>, data: Vec<u8>, format: Option<String>) -> PyResult<String> {
+    to_markdown(py, data, format)
 }
 
 /// In-memory bytes alias for `extract_text` (for RAG/FastAPI pipelines).
@@ -408,14 +416,15 @@ fn extract_text_bytes(py: Python<'_>, pdf: Vec<u8>, pages: Option<Vec<u32>>) -> 
 
 /// In-memory bytes alias for `chunk_rag` (for RAG/FastAPI pipelines).
 #[pyfunction]
-#[pyo3(signature = (pdf, max_tokens=512, overlap=50))]
+#[pyo3(signature = (data, max_tokens=512, overlap=50, format=None))]
 fn chunk_rag_bytes<'py>(
     py: Python<'py>,
-    pdf: Vec<u8>,
+    data: Vec<u8>,
     max_tokens: usize,
     overlap: usize,
+    format: Option<String>,
 ) -> PyResult<Bound<'py, PyList>> {
-    chunk_rag(py, pdf, max_tokens, overlap)
+    chunk_rag(py, data, max_tokens, overlap, format)
 }
 
 /// In-memory bytes alias for `info` (for RAG/FastAPI pipelines).

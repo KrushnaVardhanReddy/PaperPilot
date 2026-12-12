@@ -12,6 +12,7 @@ pub mod crop;
 pub mod decrypt;
 pub mod delete;
 pub mod docast;
+pub mod multiformat;
 pub mod document_inspection;
 pub mod encrypt;
 pub mod extract;

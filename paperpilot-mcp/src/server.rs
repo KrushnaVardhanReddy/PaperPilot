@@ -3970,21 +3970,46 @@ impl PaperPilotMcpServer {
             "pdf_to_markdown" => {
                 let input = get_string("input")?;
                 let output = get_string("output")?;
+                let format_hint = args
+                    .get("format")
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
 
                 ensure_parent_dir(&output)?;
 
-                let mut doc = LopdfDocument::load(&std::path::PathBuf::from(&input))
-                    .map_err(crate::error::to_mcp_error)?;
+                let raw_bytes = std::fs::read(&input).map_err(|e| {
+                    ErrorData::invalid_params(format!("Failed to read input file: {}", e), None)
+                })?;
 
-                let op = paperpilot_pdf::operations::conversion::PdfToMarkdownOperation::new();
-                op.execute(&mut doc).map_err(crate::error::to_mcp_error)?;
+                let md_data = match paperpilot_pdf::operations::multiformat::detect_format(
+                    &raw_bytes,
+                    format_hint.as_deref(),
+                ) {
+                    Ok(fmt)
+                        if fmt
+                            != paperpilot_pdf::operations::multiformat::DocumentFormat::Pdf =>
+                    {
+                        paperpilot_pdf::operations::multiformat::to_markdown_bytes(
+                            &raw_bytes,
+                            format_hint.as_deref(),
+                        )
+                        .map_err(crate::error::to_mcp_error)?
+                    }
+                    _ => {
+                        let mut doc = LopdfDocument::load(&std::path::PathBuf::from(&input))
+                            .map_err(crate::error::to_mcp_error)?;
 
-                let md_data = op
-                    .extracted_markdown
-                    .lock()
-                    .unwrap()
-                    .clone()
-                    .unwrap_or_default();
+                        let op =
+                            paperpilot_pdf::operations::conversion::PdfToMarkdownOperation::new();
+                        op.execute(&mut doc).map_err(crate::error::to_mcp_error)?;
+
+                        op.extracted_markdown
+                            .lock()
+                            .unwrap()
+                            .clone()
+                            .unwrap_or_default()
+                    }
+                };
 
                 std::fs::write(&output, &md_data).map_err(|e| {
                     ErrorData::invalid_params(
