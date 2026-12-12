@@ -6,7 +6,7 @@ export const BLOG_POSTS_PART_2: BlogPost[] = [
     title: 'PDF to Clean Markdown & Token-Bounded RAG Chunks Locally',
     description:
       'Convert multi-column PDFs into structured Markdown and token-bounded RAG chunks locally—without leaking proprietary documents to cloud parsers.',
-    date: '2026-12-09',
+    date: '2026-12-12',
     readTime: '5 min read',
     tags: ['RAG', 'Markdown', 'Local-First'],
     realInput: {
@@ -114,7 +114,7 @@ Our current read-through cache hits p99 latency spikes during cold starts.
     title: 'Compress PDFs Without Uploading to the Cloud',
     description:
       'Shrink bloated PDFs by downsampling embedded images and deduplicating streams locally—using Python, CLI, REST API, MCP, or Browser WASM.',
-    date: '2026-12-06',
+    date: '2026-12-12',
     readTime: '3 min read',
     tags: ['Compression', 'PDF Optimization', 'Local-First'],
     realInput: {
@@ -201,7 +201,7 @@ with screen, balanced, or lossless presets—no file size limits or uploads.`,
     title: 'Merge & Split PDFs Across Python, CLI, API, MCP & Browser',
     description:
       'Combine multiple PDFs or extract exact page ranges locally with deterministic page ordering across all five PaperPilot surfaces.',
-    date: '2026-12-03',
+    date: '2026-12-12',
     readTime: '4 min read',
     tags: ['Merge', 'Split', 'PDF Workflow'],
     realInput: {
@@ -298,7 +298,7 @@ with instant local download—no account or upload required.`,
     title: 'Scrub Hidden Metadata & Sanitize PDFs Before Sharing',
     description:
       'Strip author names, revision history, XMP metadata, embedded JavaScript, and hidden annotations from PDFs locally before external distribution.',
-    date: '2026-11-30',
+    date: '2026-12-12',
     readTime: '4 min read',
     tags: ['Sanitization', 'Metadata', 'Security'],
     realInput: {
@@ -393,7 +393,7 @@ annotations in one click—100% locally in your browser.`,
     title: 'Local OCR on Dark-Mode Screenshots & Scanned PDFs',
     description:
       'Extract crisp text from dark-mode screenshots and scanned PDFs locally with automatic contrast inversion and deskewing.',
-    date: '2026-11-27',
+    date: '2026-12-12',
     readTime: '4 min read',
     tags: ['OCR', 'Dark Mode', 'Local-First'],
     realInput: {
