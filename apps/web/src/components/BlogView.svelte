@@ -492,7 +492,18 @@
               {#if surface.note}
                 <p class="surface-note">{surface.note}</p>
               {/if}
-              {#if surface.id === 'wasm'}
+              {#if surface.id === 'python'}
+                <div class="surface-ctas">
+                  <a
+                    href="https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/main/paperpilot-py/examples/paperpilot_quickstart.ipynb"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="cta-secondary"
+                  >
+                    Open in Google Colab ↗
+                  </a>
+                </div>
+              {:else if surface.id === 'wasm'}
                 <div class="surface-ctas">
                   {#if surface.ctaHref && surface.ctaLabel}
                     <a
