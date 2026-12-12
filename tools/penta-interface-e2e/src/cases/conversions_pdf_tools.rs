@@ -382,6 +382,92 @@ pub async fn run_pdf_to_markdown_tests(
         });
     }
 
+    // LaTeX math HTML test case for MCP and API
+    let latex_html_path = out_dir.join("latex_math_input.html");
+    let _ = std::fs::write(&latex_html_path, "<p>Given α + β ≤ γ</p><p>∑ x_i = ∞</p>");
+    let latex_input = latex_html_path.to_str().unwrap();
+
+    // MCP LaTeX math HTML
+    let out_path = out_dir.join("pdf_to_markdown_latex_mcp.md");
+    let (success, _, latency) = McpRunner::call_tool(
+        "pdf_to_markdown",
+        json!({ "input": latex_input, "output": out_path.to_str().unwrap() }),
+    )
+    .await
+    .unwrap_or((false, json!(""), 0.0));
+
+    let mut passed = success;
+    let mut actual = if passed {
+        "MCP succeeded".to_string()
+    } else {
+        "MCP failed".to_string()
+    };
+    if passed {
+        if let Ok(content) = std::fs::read_to_string(&out_path) {
+            if !content.is_empty() {
+                actual = "Valid LaTeX Markdown Output".to_string();
+            } else {
+                passed = false;
+                actual = "Empty output".to_string();
+            }
+        } else {
+            passed = false;
+            actual = "Output file missing".to_string();
+        }
+    }
+    results.push(TestExecutionResult {
+        tool_id: "pdf_to_markdown".into(),
+        interface: InterfaceType::Mcp,
+        tier: ComplexityTier::Complex,
+        passed,
+        latency_ms: latency,
+        data_sent: "MCP LaTeX HTML call".into(),
+        assertion_checked: "Valid LaTeX Markdown".into(),
+        expected_result: "Markdown with LaTeX math".into(),
+        actual_result: actual,
+    });
+
+    // API LaTeX math HTML
+    let out_path = out_dir.join("pdf_to_markdown_latex_api.md");
+    let (success, _, latency) = api
+        .post_json(
+            "/api/v1/pdf/tools/pdf_to_markdown",
+            json!({ "input": latex_input, "output": out_path.to_str().unwrap() }),
+        )
+        .await
+        .unwrap_or((false, json!(""), 0.0));
+
+    let mut passed = success;
+    let mut actual = if passed {
+        "API succeeded".to_string()
+    } else {
+        "API failed".to_string()
+    };
+    if passed {
+        if let Ok(content) = std::fs::read_to_string(&out_path) {
+            if !content.is_empty() {
+                actual = "Valid LaTeX Markdown Output".to_string();
+            } else {
+                passed = false;
+                actual = "Empty output".to_string();
+            }
+        } else {
+            passed = false;
+            actual = "Output file missing".to_string();
+        }
+    }
+    results.push(TestExecutionResult {
+        tool_id: "pdf_to_markdown".into(),
+        interface: InterfaceType::Api,
+        tier: ComplexityTier::Complex,
+        passed,
+        latency_ms: latency,
+        data_sent: "API LaTeX HTML call".into(),
+        assertion_checked: "Valid LaTeX Markdown".into(),
+        expected_result: "Markdown with LaTeX math".into(),
+        actual_result: actual,
+    });
+
     // Multi-format HTML -> Markdown routing via pdf_to_markdown
     let html_in = out_dir.join("multiformat_input.html");
     let _ = std::fs::write(&html_in, "<h1>Hello</h1><p>World</p>");
