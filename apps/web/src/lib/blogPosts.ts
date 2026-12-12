@@ -2,6 +2,7 @@ export type SurfaceId = 'python' | 'cli' | 'rest' | 'mcp' | 'wasm';
 
 import { BLOG_POSTS_PART_2 } from './blogPostsPart2';
 import { BLOG_POSTS_PART_3 } from './blogPostsPart3';
+import { BLOG_POSTS_ADVANCED } from './blogPostsAdvanced';
 
 export interface BlogSurfaceExample {
   id: SurfaceId;
@@ -149,7 +150,8 @@ Notes: Requesting Q4 portfolio review.`
   }
   ,
   ...BLOG_POSTS_PART_2,
-  ...BLOG_POSTS_PART_3
+  ...BLOG_POSTS_PART_3,
+  ...BLOG_POSTS_ADVANCED
 ];
 
 export function getBlogPostBySlug(slug: string): BlogPost | undefined {

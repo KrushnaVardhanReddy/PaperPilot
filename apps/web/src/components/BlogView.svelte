@@ -90,6 +90,26 @@
       nativeNote:
         'Full ISO 19005 PDF/A validation & conversion runs in the PaperPilot Desktop App, CLI, and Python SDK, and is not bundled in the browser WASM build.',
     },
+    'advanced-multiformat-rag-langchain-langgraph': {
+      supported: false,
+      nativeNote:
+        'Multi-format RAG pipelines with LangChain (PaperPilotPDFLoader) and LangGraph run natively in the PaperPilot Desktop App, Python SDK, and CLI, and are not bundled in the browser WASM build.',
+    },
+    'advanced-enterprise-compliance-pipeline': {
+      supported: false,
+      nativeNote:
+        'The end-to-end compliance pipeline (scan_pii → redact → sanitize → sign_pdf → to_pdfa) runs natively in the PaperPilot Desktop App, Python SDK, and CLI, and is not bundled in the browser WASM build.',
+    },
+    'advanced-streaming-large-pdfs-iter-pages': {
+      supported: false,
+      nativeNote:
+        'Constant-memory streaming with iter_pages(pdf) and page_chunks=True runs natively in the PaperPilot Desktop App, Python SDK, and CLI, and is not bundled in the browser WASM build.',
+    },
+    'advanced-scientific-latex-and-complex-tables': {
+      supported: false,
+      nativeNote:
+        'LaTeX equation extraction and borderless/merged-cell table parsing run natively in the PaperPilot Desktop App, Python SDK, and CLI, and are not bundled in the browser WASM build.',
+    },
   };
 
   interface Props {
@@ -101,6 +121,35 @@
 
   let activeSurface = $state<SurfaceId>('python');
   let copiedKey = $state<string | null>(null);
+
+  const TOPIC_FILTERS = [
+    'All',
+    'Advanced',
+    'AI & RAG',
+    'Security & PII',
+    'OCR',
+    'Optimization',
+    'Enterprise',
+  ] as const;
+
+  let selectedTopic = $state<string>('All');
+  let searchQuery = $state<string>('');
+
+  let filteredPosts = $derived.by(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return BLOG_POSTS.filter((item) => {
+      const matchesTopic =
+        selectedTopic === 'All' ||
+        item.tags.some((t) => t.toLowerCase() === selectedTopic.toLowerCase());
+      if (!matchesTopic) return false;
+      if (!q) return true;
+      return (
+        item.title.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q) ||
+        item.tags.some((t) => t.toLowerCase().includes(q))
+      );
+    });
+  });
 
   let selectedFile = $state<File | null>(null);
   let optionsJson = $state<string>('{}');
@@ -326,8 +375,30 @@
       </p>
     </header>
 
+    <div class="blog-controls">
+      <input
+        type="search"
+        class="blog-search-input"
+        placeholder="Search workflows by title, summary, or tag..."
+        aria-label="Search blog posts"
+        bind:value={searchQuery}
+      />
+      <div class="blog-filter-pills" role="group" aria-label="Filter by topic">
+        {#each TOPIC_FILTERS as topic}
+          <button
+            type="button"
+            class="blog-filter-pill"
+            class:active={selectedTopic === topic}
+            onclick={() => (selectedTopic = topic)}
+          >
+            {topic}
+          </button>
+        {/each}
+      </div>
+    </div>
+
     <div class="blog-grid">
-      {#each BLOG_POSTS as item}
+      {#each filteredPosts as item}
         <article class="blog-card">
           <div class="blog-card-meta">
             <span>{item.date}</span>
@@ -354,6 +425,9 @@
           </a>
         </article>
       {/each}
+      {#if filteredPosts.length === 0}
+        <p class="blog-empty">No workflows match your current filter or search.</p>
+      {/if}
     </div>
   {:else if post}
     <article class="post-article">
@@ -626,6 +700,57 @@
   .blog-grid {
     display: grid;
     gap: 1.25rem;
+  }
+
+  .blog-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .blog-search-input {
+    width: 100%;
+    padding: 0.65rem 0.9rem;
+    border-radius: var(--border-radius-md, 8px);
+    border: 1px solid var(--border-color);
+    background: var(--surface-1);
+    color: var(--text-primary);
+    font-size: 0.95rem;
+  }
+
+  .blog-filter-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .blog-filter-pill {
+    padding: 0.35rem 0.8rem;
+    border-radius: 999px;
+    border: 1px solid var(--border-color);
+    background: var(--surface-1);
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .blog-filter-pill:hover {
+    border-color: var(--accent-primary);
+    color: var(--text-primary);
+  }
+
+  .blog-filter-pill.active {
+    background: var(--accent-primary);
+    border-color: var(--accent-primary);
+    color: #fff;
+  }
+
+  .blog-empty {
+    color: var(--text-muted);
+    font-size: 0.95rem;
+    padding: 1.5rem 0;
   }
 
   .blog-card {
