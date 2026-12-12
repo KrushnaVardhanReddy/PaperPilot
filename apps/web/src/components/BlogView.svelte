@@ -110,6 +110,21 @@
   let outputText = $state<string | null>(null);
   let outputPdfBytes = $state<Uint8Array | null>(null);
   let outputFilename = $state<string>('output.pdf');
+  let showInputPreview = $state<boolean>(false);
+  let inputPreviewUrl = $state<string | null>(null);
+
+  $effect(() => {
+    if (!selectedFile) {
+      inputPreviewUrl = null;
+      showInputPreview = false;
+      return;
+    }
+    const url = URL.createObjectURL(selectedFile);
+    inputPreviewUrl = url;
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  });
 
   let post = $derived(slug ? getBlogPostBySlug(slug) : undefined);
   let wasmConfig = $derived(slug ? WASM_TOOL_CONFIGS[slug] : undefined);
@@ -464,8 +479,22 @@
                   </button>
                   {#if selectedFile}
                     <span style="font-size: 0.85rem; color: #34d399;">Loaded: {selectedFile.name}</span>
+                    <button
+                      type="button"
+                      class="surface-tab"
+                      onclick={() => (showInputPreview = !showInputPreview)}
+                    >
+                      {showInputPreview ? 'Hide Input PDF' : 'Preview Input PDF'}
+                    </button>
                   {/if}
                 </div>
+                {#if showInputPreview && inputPreviewUrl}
+                  <iframe
+                    src={inputPreviewUrl}
+                    title="Input PDF Preview"
+                    style="width: 100%; height: 420px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 0.5rem; margin-top: 0.5rem; background: #fff;"
+                  ></iframe>
+                {/if}
               </div>
               <label class="wasm-field">
                 <span>Options (JSON)</span>
@@ -475,6 +504,11 @@
                   bind:value={optionsJson}
                   spellcheck="false"
                 ></textarea>
+                <span style="font-size: 0.8rem; color: #94a3b8;">
+                  {!wasmConfig.defaultOptions || Object.keys(wasmConfig.defaultOptions).length === 0
+                    ? 'No options required for this tool.'
+                    : `JSON options for ${wasmConfig.toolName}, e.g. ${JSON.stringify(wasmConfig.defaultOptions)}`}
+                </span>
               </label>
               <div class="wasm-actions">
                 <button
@@ -512,6 +546,15 @@
                   {/if}
                 </div>
                 {#if outputText !== null}
+                  <div style="display: flex; justify-content: flex-end; margin-bottom: 0.35rem;">
+                    <button
+                      type="button"
+                      class="surface-tab"
+                      onclick={() => outputText !== null && copyCode('wasm-output', outputText)}
+                    >
+                      {copiedKey === 'wasm-output' ? 'Copied!' : 'Copy Output'}
+                    </button>
+                  </div>
                   <pre class="code-block"><code>{outputText}</code></pre>
                 {/if}
               </div>
