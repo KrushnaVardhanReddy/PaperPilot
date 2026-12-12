@@ -168,4 +168,43 @@
   <url>
     <loc>https://usepaperpilot.com/tools/pdf-to-markdown</loc>
   </url>
+  <url>
+    <loc>https://usepaperpilot.com/blog</loc>
+  </url>
+  <url>
+    <loc>https://usepaperpilot.com/blog/zero-leak-pii-redaction-before-llm</loc>
+  </url>
+  <url>
+    <loc>https://usepaperpilot.com/blog/pdf-to-markdown-and-rag-chunks</loc>
+  </url>
+  <url>
+    <loc>https://usepaperpilot.com/blog/compress-pdfs-locally</loc>
+  </url>
+  <url>
+    <loc>https://usepaperpilot.com/blog/merge-and-split-pdfs-locally</loc>
+  </url>
+  <url>
+    <loc>https://usepaperpilot.com/blog/scrub-metadata-and-sanitize-pdfs</loc>
+  </url>
+  <url>
+    <loc>https://usepaperpilot.com/blog/local-ocr-dark-mode-screenshots-and-pdfs</loc>
+  </url>
+  <url>
+    <loc>https://usepaperpilot.com/blog/extract-tables-from-pdfs-zero-tokens</loc>
+  </url>
+  <url>
+    <loc>https://usepaperpilot.com/blog/repair-corrupted-pdfs-locally</loc>
+  </url>
+  <url>
+    <loc>https://usepaperpilot.com/blog/encrypt-and-decrypt-pdfs-locally</loc>
+  </url>
+  <url>
+    <loc>https://usepaperpilot.com/blog/watermark-and-bates-stamp-pdfs</loc>
+  </url>
+  <url>
+    <loc>https://usepaperpilot.com/blog/rotate-crop-scale-pdf-pages</loc>
+  </url>
+  <url>
+    <loc>https://usepaperpilot.com/blog/validate-and-convert-to-pdfa</loc>
+  </url>
 </urlset>
