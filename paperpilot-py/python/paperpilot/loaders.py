@@ -3,16 +3,21 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 import paperpilot
+
+try:
+    from langchain_core.document_loaders import BaseLoader as _BaseLoader
+except ImportError:
+    _BaseLoader = object  # type: ignore[assignment,misc]
 
 
 def _read_pdf_bytes(file_path: str | Path) -> bytes:
     return Path(file_path).read_bytes()
 
 
-class PaperPilotPDFLoader:
+class PaperPilotPDFLoader(_BaseLoader):
     """LangChain-compatible PDF loader using PaperPilot."""
 
     def __init__(
@@ -35,7 +40,7 @@ class PaperPilotPDFLoader:
         self.max_tokens = max_tokens
         self.overlap = overlap
 
-    def load(self) -> list[Any]:
+    def lazy_load(self) -> Iterator[Any]:
         try:
             from langchain_core.documents import Document
         except ImportError as exc:
@@ -49,16 +54,18 @@ class PaperPilotPDFLoader:
 
         if self.mode == "markdown":
             text = paperpilot.to_markdown(pdf_bytes)
-            return [Document(page_content=text, metadata=base_meta)]
+            yield Document(page_content=text, metadata=base_meta)
+            return
         if self.mode == "text":
             text = paperpilot.extract_text(pdf_bytes)
-            return [Document(page_content=text, metadata=base_meta)]
+            yield Document(page_content=text, metadata=base_meta)
+            return
         if self.mode == "chunks":
             chunks = paperpilot.chunk_rag(
                 pdf_bytes, max_tokens=self.max_tokens, overlap=self.overlap
             )
-            return [
-                Document(
+            for chunk in chunks:
+                yield Document(
                     page_content=chunk["text"],
                     metadata={
                         **base_meta,
@@ -68,9 +75,13 @@ class PaperPilotPDFLoader:
                         "headings": chunk.get("headings", []),
                     },
                 )
-                for chunk in chunks
-            ]
-        raise ValueError(f"Unsupported mode: {self.mode!r}. Expected 'markdown', 'text', or 'chunks'.")
+            return
+        raise ValueError(
+            f"Unsupported mode: {self.mode!r}. Expected 'markdown', 'text', or 'chunks'."
+        )
+
+    def load(self) -> list[Any]:
+        return list(self.lazy_load())
 
 
 class PaperPilotPDFReader:
