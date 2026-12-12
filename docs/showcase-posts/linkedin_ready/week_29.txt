@@ -25,15 +25,11 @@ PaperPilot v0.10.0 brings a battle-tested, zero-leak Python SDK compiled directl
 ⠀
 pip install usepaperpilot
 ⠀
-from paperpilot import pipe, redact, to_markdown, chunk_rag
-⠀
-# Zero-leak PII redaction before LLM ingestion
-safe_chunks = (
-    pipe("client_intake.pdf")
-    | redact(patterns=["SSN", "EMAIL", "PHONE"])
-    | to_markdown()
-    | chunk_rag(max_tokens=512)
-).run()
+import paperpilot
+
+pdf = open("client_intake.pdf", "rb").read()
+clean_pdf = paperpilot.redact(pdf, terms=["123-45-6789", "alice@acme.com"])
+safe_chunks = paperpilot.chunk_rag(clean_pdf, max_tokens=512)
 ⠀
 Same native Rust engine across Desktop, MCP, CLI, REST API, and Python.
 ⠀
