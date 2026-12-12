@@ -495,7 +495,7 @@
               {#if surface.id === 'python'}
                 <div class="surface-ctas">
                   <a
-                    href="https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/main/paperpilot-py/examples/paperpilot_quickstart.ipynb"
+                    href="https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/v0.11.0/paperpilot-py/examples/paperpilot_quickstart.ipynb"
                     target="_blank"
                     rel="noopener noreferrer"
                     class="cta-secondary"
