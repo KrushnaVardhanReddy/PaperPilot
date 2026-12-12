@@ -381,4 +381,84 @@ pub async fn run_pdf_to_markdown_tests(
             actual_result: "Verified at edge".into(),
         });
     }
+
+    // Multi-format HTML -> Markdown routing via pdf_to_markdown
+    let html_in = out_dir.join("multiformat_input.html");
+    let _ = std::fs::write(&html_in, "<h1>Hello</h1><p>World</p>");
+    let html_out_mcp = out_dir.join("pdf_to_markdown_multiformat_html_mcp.md");
+    let (success, _, latency) = McpRunner::call_tool(
+        "pdf_to_markdown",
+        json!({ "input": html_in.to_str().unwrap(), "output": html_out_mcp.to_str().unwrap() }),
+    )
+    .await
+    .unwrap_or((false, json!(""), 0.0));
+    let mut passed = success;
+    let mut actual = if passed {
+        "MCP multi-format HTML succeeded".to_string()
+    } else {
+        "MCP multi-format HTML failed".to_string()
+    };
+    if passed {
+        if let Ok(content) = std::fs::read_to_string(&html_out_mcp) {
+            if !content.is_empty() {
+                actual = "Valid Markdown Output from HTML".to_string();
+            } else {
+                passed = false;
+                actual = "Empty output".to_string();
+            }
+        } else {
+            passed = false;
+            actual = "Output file missing".to_string();
+        }
+    }
+    results.push(TestExecutionResult {
+        tool_id: "pdf_to_markdown".into(),
+        interface: InterfaceType::Mcp,
+        tier: ComplexityTier::Simple,
+        passed,
+        latency_ms: latency,
+        data_sent: "MCP call (HTML input)".into(),
+        assertion_checked: "Multi-format HTML->Markdown".into(),
+        expected_result: "Markdown format".into(),
+        actual_result: actual,
+    });
+
+    let html_out_api = out_dir.join("pdf_to_markdown_multiformat_html_api.md");
+    let (success, _, latency) = api
+        .post_json(
+            "/api/v1/pdf/tools/pdf_to_markdown",
+            json!({ "input": html_in.to_str().unwrap(), "output": html_out_api.to_str().unwrap() }),
+        )
+        .await
+        .unwrap_or((false, json!(""), 0.0));
+    let mut passed = success;
+    let mut actual = if passed {
+        "API multi-format HTML succeeded".to_string()
+    } else {
+        "API multi-format HTML failed".to_string()
+    };
+    if passed {
+        if let Ok(content) = std::fs::read_to_string(&html_out_api) {
+            if !content.is_empty() {
+                actual = "Valid Markdown Output from HTML".to_string();
+            } else {
+                passed = false;
+                actual = "Empty output".to_string();
+            }
+        } else {
+            passed = false;
+            actual = "Output file missing".to_string();
+        }
+    }
+    results.push(TestExecutionResult {
+        tool_id: "pdf_to_markdown".into(),
+        interface: InterfaceType::Api,
+        tier: ComplexityTier::Simple,
+        passed,
+        latency_ms: latency,
+        data_sent: "API call (HTML input)".into(),
+        assertion_checked: "Multi-format HTML->Markdown".into(),
+        expected_result: "Markdown format".into(),
+        actual_result: actual,
+    });
 }
