@@ -52,17 +52,18 @@
         'Native OCR (ocr-image / Tesseract-backed PDF OCR) is available in the PaperPilot Desktop App, CLI, and Python SDK, and is not bundled in the browser WASM build.',
     },
     'extract-tables-from-pdfs-zero-tokens': {
-      supported: true,
-      toolName: 'extract_text',
-      label: 'Extract Text (WASM)',
-      defaultOptions: {},
-      note: 'Structured CSV/JSON table extraction runs in Desktop/CLI; this WASM runner demonstrates raw text extraction.',
+      supported: false,
+      toolName: 'extract_tables',
+      label: 'Extract Tables',
+      nativeNote:
+        'Structured CSV/JSON table extraction (extract_tables) runs in the PaperPilot Desktop App, CLI, and Python SDK, and is not bundled in the browser WASM build.',
     },
     'repair-corrupted-pdfs-locally': {
-      supported: true,
-      toolName: 'pdf_info',
-      label: 'Inspect PDF Info (WASM)',
-      defaultOptions: {},
+      supported: false,
+      toolName: 'repair_pdf',
+      label: 'Repair PDF',
+      nativeNote:
+        'Corrupted PDF xref & stream repair (repair_pdf) runs in the PaperPilot Desktop App, CLI, and Python SDK, and is not bundled in the browser WASM build.',
     },
     'encrypt-and-decrypt-pdfs-locally': {
       supported: true,
@@ -83,11 +84,11 @@
       defaultOptions: { angle: 90, pages: 'all' },
     },
     'validate-and-convert-to-pdfa': {
-      supported: true,
-      toolName: 'pdf_info',
-      label: 'Inspect PDF Info (WASM)',
-      defaultOptions: {},
-      note: 'Full ISO 19005 PDF/A validation & conversion runs in Desktop/CLI; this WASM runner inspects PDF metadata and structure.',
+      supported: false,
+      toolName: 'pdfa_validate',
+      label: 'PDF/A Validation & Conversion',
+      nativeNote:
+        'Full ISO 19005 PDF/A validation & conversion runs in the PaperPilot Desktop App, CLI, and Python SDK, and is not bundled in the browser WASM build.',
     },
   };
 
