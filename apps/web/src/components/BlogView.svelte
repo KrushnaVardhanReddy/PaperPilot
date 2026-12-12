@@ -146,18 +146,22 @@
   });
 
   async function loadSamplePdf() {
-    runnerError = '';
-    const res = await fetch('/samples/sample.pdf');
-    if (!res.ok) {
-      runnerError = 'Failed to load sample PDF.';
-      return;
+    runError = null;
+    try {
+      const res = await fetch('/samples/sample.pdf');
+      if (!res.ok) {
+        runError = 'Failed to load sample PDF.';
+        return;
+      }
+      const blob = await res.blob();
+      selectedFile = new File([blob], 'sample.pdf', { type: 'application/pdf' });
+      outputText = null;
+      outputPdfBytes = null;
+      outputBytes = null;
+      inputBytes = selectedFile.size;
+    } catch (err) {
+      runError = err instanceof Error ? err.message : 'Failed to load sample PDF.';
     }
-    const buf = new Uint8Array(await res.arrayBuffer());
-    uploadedFileBytes = buf;
-    uploadedFileName = 'sample.pdf';
-    runnerTextOutput = '';
-    runnerDownloadUrl = '';
-    runnerStats = null;
   }
 
   function handleFileChange(e: Event) {
@@ -458,8 +462,8 @@
                   <button type="button" class="surface-tab" onclick={loadSamplePdf}>
                     Use Sample PDF
                   </button>
-                  {#if uploadedFileName}
-                    <span style="font-size: 0.85rem; color: #34d399;">Loaded: {uploadedFileName}</span>
+                  {#if selectedFile}
+                    <span style="font-size: 0.85rem; color: #34d399;">Loaded: {selectedFile.name}</span>
                   {/if}
                 </div>
               </div>
