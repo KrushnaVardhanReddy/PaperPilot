@@ -145,6 +145,21 @@
     outputPdfBytes = null;
   });
 
+  async function loadSamplePdf() {
+    runnerError = '';
+    const res = await fetch('/samples/sample.pdf');
+    if (!res.ok) {
+      runnerError = 'Failed to load sample PDF.';
+      return;
+    }
+    const buf = new Uint8Array(await res.arrayBuffer());
+    uploadedFileBytes = buf;
+    uploadedFileName = 'sample.pdf';
+    runnerTextOutput = '';
+    runnerDownloadUrl = '';
+    runnerStats = null;
+  }
+
   function handleFileChange(e: Event) {
     const input = e.target as HTMLInputElement;
     selectedFile = input.files?.[0] ?? null;
@@ -438,7 +453,12 @@
             <div class="wasm-controls">
               <label class="wasm-field">
                 <span>Upload PDF</span>
-                <input type="file" accept=".pdf,application/pdf" onchange={handleFileChange} />
+                <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                  <input type="file" accept=".pdf,application/pdf" onchange={handleFileChange} />
+                  <button type="button" class="surface-tab" onclick={loadSamplePdf}>
+                    Use Sample PDF
+                  </button>
+                </div>
               </label>
               <label class="wasm-field">
                 <span>Options (JSON)</span>
