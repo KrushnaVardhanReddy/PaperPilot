@@ -451,15 +451,18 @@
               <p class="surface-note">{wasmConfig.note}</p>
             {/if}
             <div class="wasm-controls">
-              <label class="wasm-field">
+              <div class="wasm-field">
                 <span>Upload PDF</span>
                 <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
                   <input type="file" accept=".pdf,application/pdf" onchange={handleFileChange} />
                   <button type="button" class="surface-tab" onclick={loadSamplePdf}>
                     Use Sample PDF
                   </button>
+                  {#if uploadedFileName}
+                    <span style="font-size: 0.85rem; color: #34d399;">Loaded: {uploadedFileName}</span>
+                  {/if}
                 </div>
-              </label>
+              </div>
               <label class="wasm-field">
                 <span>Options (JSON)</span>
                 <textarea
