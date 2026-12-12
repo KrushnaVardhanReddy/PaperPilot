@@ -32,7 +32,7 @@ impl DocElement {
                 let hashes = "#".repeat(lvl);
                 format!("{} {}", hashes, text.trim())
             }
-            DocElement::Paragraph(p) => p.trim().to_string(),
+            DocElement::Paragraph(p) => reconstruct_latex_in_paragraph(p.trim()),
             DocElement::ListItem { ordered, text } => {
                 if *ordered {
                     format!("1. {}", text.trim())
@@ -110,6 +110,85 @@ impl DocElement {
             DocElement::Divider => "---".to_string(),
         }
     }
+}
+
+const MATH_SYMBOL_MAP: &[(char, &str)] = &[
+    ('∑', r"\sum"),
+    ('∫', r"\int"),
+    ('α', r"\alpha"),
+    ('β', r"\beta"),
+    ('γ', r"\gamma"),
+    ('δ', r"\delta"),
+    ('θ', r"\theta"),
+    ('λ', r"\lambda"),
+    ('μ', r"\mu"),
+    ('π', r"\pi"),
+    ('σ', r"\sigma"),
+    ('≤', r"\leq"),
+    ('≥', r"\geq"),
+    ('≠', r"\neq"),
+    ('≈', r"\approx"),
+    ('→', r"\to"),
+    ('×', r"\times"),
+    ('÷', r"\div"),
+    ('√', r"\sqrt"),
+    ('∞', r"\infty"),
+    ('±', r"\pm"),
+    ('∂', r"\partial"),
+    ('∇', r"\nabla"),
+    ('∈', r"\in"),
+    ('∉', r"\notin"),
+    ('⊂', r"\subset"),
+    ('⊆', r"\subseteq"),
+    ('∪', r"\cup"),
+    ('∩', r"\cap"),
+];
+
+fn is_math_symbol(c: char) -> bool {
+    MATH_SYMBOL_MAP.iter().any(|(sym, _)| *sym == c)
+}
+
+fn replace_math_symbols(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if let Some((_, latex)) = MATH_SYMBOL_MAP.iter().find(|(sym, _)| *sym == c) {
+            if !out.is_empty() && !out.ends_with(' ') && !out.ends_with('$') {
+                out.push(' ');
+            }
+            out.push_str(latex);
+            out.push(' ');
+        } else {
+            out.push(c);
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub(crate) fn reconstruct_latex_in_paragraph(text: &str) -> String {
+    if text.is_empty() || text.contains('$') || !text.chars().any(is_math_symbol) {
+        return text.to_string();
+    }
+
+    let word_count = text.split_whitespace().count();
+    let has_sentence_break = text.contains(". ") || text.contains(", ");
+    if text.contains('=') && word_count <= 12 && !has_sentence_break {
+        let latex = replace_math_symbols(text);
+        return format!("$${}$$", latex.trim());
+    }
+
+    // Inline math: wrap tokens containing math symbols in $...$
+    let mut out = Vec::new();
+    for token in text.split_whitespace() {
+        if token.chars().any(is_math_symbol) {
+            let trimmed = token.trim_end_matches(|c: char| c == '.' || c == ',' || c == ';' || c == ':');
+            let suffix = &token[trimmed.len()..];
+            let latex = replace_math_symbols(trimmed);
+            out.push(format!("${}${}", latex.trim(), suffix));
+        } else {
+            out.push(token.to_string());
+        }
+    }
+    out.join(" ")
 }
 
 /// A parsed document or page represented as a sequence of DocAST elements.
@@ -798,5 +877,38 @@ Details of executive summary.
         let md = ast.to_markdown();
         assert!(md.contains("# TABLE OF CONTENTS"));
         assert!(md.contains("# EXECUTIVE SUMMARY"));
+    }
+
+    #[test]
+    fn test_latex_inline_math_reconstruction() {
+        let mut ast = DocAst::new();
+        ast.push(DocElement::Paragraph(
+            "Given α + β ≤ γ and x ≠ y → z, we have √x × ∞ ÷ 2 ≥ 0.".to_string(),
+        ));
+        let md = ast.to_markdown();
+        assert!(md.contains(r"\alpha"), "Expected \\alpha in: {md}");
+        assert!(md.contains(r"\beta"), "Expected \\beta in: {md}");
+        assert!(md.contains(r"\leq"), "Expected \\leq in: {md}");
+        assert!(md.contains(r"\geq"), "Expected \\geq in: {md}");
+        assert!(md.contains(r"\neq"), "Expected \\neq in: {md}");
+        assert!(md.contains(r"\to"), "Expected \\to in: {md}");
+        assert!(md.contains(r"\sqrt"), "Expected \\sqrt in: {md}");
+        assert!(md.contains(r"\times"), "Expected \\times in: {md}");
+        assert!(md.contains(r"\infty"), "Expected \\infty in: {md}");
+        assert!(md.contains(r"\div"), "Expected \\div in: {md}");
+        assert!(md.contains('$'), "Expected $...$ delimiters in: {md}");
+    }
+
+    #[test]
+    fn test_latex_display_equation_reconstruction() {
+        let mut ast = DocAst::new();
+        ast.push(DocElement::Paragraph(
+            "∑ x_i = ∫ f(x) dx".to_string(),
+        ));
+        let md = ast.to_markdown();
+        assert!(
+            md.contains("$$") && md.contains(r"\sum") && md.contains(r"\int"),
+            "Expected display math $$...$$ with \\sum and \\int in: {md}"
+        );
     }
 }

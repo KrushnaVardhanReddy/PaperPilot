@@ -40,3 +40,16 @@
 - [ ] **Task C2**: Add Python `pytest` tests in `paperpilot-py/tests/test_multiformat.py`.
 - [ ] **Task C3**: Add E2E / Desktop test specs in `tools/penta-interface-e2e/` / `apps/desktop/test/specs/`.
 - [ ] **Task C4**: Run `make review-check`, `cargo test --offline -p paperpilot-pdf -j 4`, `cargo test --offline -p paperpilot-mcp --lib -j 4`, `PYTHONPATH=paperpilot-py/python pytest paperpilot-py/tests/ -v`, and `graphify-rs build`.
+
+---
+
+## 3. TDD Task Breakdown (Task 2: LaTeX Formula & Complex Table Reconstruction)
+
+### Phase A: `paperpilot-pdf` Table & Formula Reconstruction
+- [x] **Task 2A1**: Enhance `extract_tables` (`paperpilot-pdf/src/operations/table.rs`) with borderless / whitespace-aligned table extraction and merged-cell (`colspan` / `rowspan` or empty-span) handling.
+- [x] **Task 2A2**: Implement LaTeX equation reconstruction (`$...$` / `$$...$$`) in `paperpilot-pdf` (`to_markdown` / `chunk_rag`) for math symbols (`∑`, `∫`, `α`, `β`, `≤`, `≥`, `≠`, `→`, `×`, `÷`, `√`, `∞`) and common equation patterns.
+
+### Phase B: Tests & Verification
+- [x] **Task 2B1**: Add Rust unit tests in `paperpilot-pdf` for borderless/merged-cell table extraction and LaTeX equation reconstruction.
+- [x] **Task 2B2**: Add Python `pytest` tests in `paperpilot-py/tests/test_latex_and_tables.py`.
+- [x] **Task 2B3**: Rebuild `_paperpilot` and run `cargo test --offline -p paperpilot-pdf -j 4`, `cargo test --offline -p paperpilot-mcp --lib -j 4`, `PYTHONPATH=paperpilot-py/python pytest paperpilot-py/tests/ -v`, and `make review-check`.

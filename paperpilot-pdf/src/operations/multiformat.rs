@@ -143,17 +143,34 @@ fn strip_bom_and_ws(data: &[u8]) -> &[u8] {
 /// Convert any supported document (PDF, DOCX, PPTX, XLSX, HTML, EPUB) to Markdown.
 pub fn to_markdown_bytes(data: &[u8], format_hint: Option<&str>) -> OperationResult<String> {
     let fmt = detect_format(data, format_hint)?;
-    match fmt {
+    let raw = match fmt {
         DocumentFormat::Pdf => {
             let pages = run_extract_text_bytes(data, None)?;
-            Ok(pages.join("\n\n---\n\n"))
+            pages.join("\n\n---\n\n")
         }
-        DocumentFormat::Docx => docx_to_markdown(data),
-        DocumentFormat::Pptx => pptx_to_markdown(data),
-        DocumentFormat::Xlsx => xlsx_to_markdown(data),
-        DocumentFormat::Html => html_bytes_to_markdown(data),
-        DocumentFormat::Epub => epub_to_markdown(data),
-    }
+        DocumentFormat::Docx => docx_to_markdown(data)?,
+        DocumentFormat::Pptx => pptx_to_markdown(data)?,
+        DocumentFormat::Xlsx => xlsx_to_markdown(data)?,
+        DocumentFormat::Html => html_bytes_to_markdown(data)?,
+        DocumentFormat::Epub => epub_to_markdown(data)?,
+    };
+
+    let reconstructed: Vec<String> = raw
+        .lines()
+        .map(|line| {
+            let trimmed = line.trim();
+            if trimmed.is_empty()
+                || trimmed.starts_with('|')
+                || trimmed.starts_with("```")
+                || trimmed == "---"
+            {
+                line.to_string()
+            } else {
+                crate::operations::docast::reconstruct_latex_in_paragraph(trimmed)
+            }
+        })
+        .collect();
+    Ok(reconstructed.join("\n"))
 }
 
 /// Chunk any supported document (PDF, DOCX, PPTX, XLSX, HTML, EPUB) into RAG chunks.
