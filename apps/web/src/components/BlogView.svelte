@@ -1,6 +1,95 @@
 <script lang="ts">
   import { BLOG_POSTS, getBlogPostBySlug, type SurfaceId } from '../lib/blogPosts';
   import { DOWNLOAD_URL } from '../constants';
+  import { wasmPdfClient } from '../lib/wasm';
+
+  interface WasmToolConfig {
+    supported: boolean;
+    toolName: string;
+    label: string;
+    defaultOptions?: Record<string, unknown>;
+    note?: string;
+    nativeNote?: string;
+  }
+
+  const WASM_TOOL_CONFIGS: Record<string, WasmToolConfig> = {
+    'zero-leak-pii-redaction-before-llm': {
+      supported: true,
+      toolName: 'pii_scan',
+      label: 'Scan PII (WASM)',
+      defaultOptions: {},
+    },
+    'pdf-to-markdown-and-rag-chunks': {
+      supported: false,
+      toolName: 'chunk_rag',
+      label: 'RAG Chunking',
+      nativeNote:
+        'Full Markdown layout & token-budgeted RAG chunking (chunk_rag) runs in the PaperPilot Desktop App, CLI, and Python SDK, and is not bundled in the browser WASM build.',
+    },
+    'compress-pdfs-locally': {
+      supported: true,
+      toolName: 'compress',
+      label: 'Compress PDF (WASM)',
+      defaultOptions: {},
+    },
+    'merge-and-split-pdfs-locally': {
+      supported: true,
+      toolName: 'split',
+      label: 'Split PDF (WASM)',
+      defaultOptions: { ranges: '1-1' },
+    },
+    'scrub-metadata-and-sanitize-pdfs': {
+      supported: true,
+      toolName: 'sanitize',
+      label: 'Sanitize PDF (WASM)',
+      defaultOptions: { remove_metadata: true, remove_javascript: true, remove_attachments: true },
+    },
+    'local-ocr-dark-mode-screenshots-and-pdfs': {
+      supported: false,
+      toolName: 'ocr-image',
+      label: 'Offline OCR',
+      nativeNote:
+        'Native OCR (ocr-image / Tesseract-backed PDF OCR) is available in the PaperPilot Desktop App, CLI, and Python SDK, and is not bundled in the browser WASM build.',
+    },
+    'extract-tables-from-pdfs-zero-tokens': {
+      supported: true,
+      toolName: 'extract_text',
+      label: 'Extract Text (WASM)',
+      defaultOptions: {},
+      note: 'Structured CSV/JSON table extraction runs in Desktop/CLI; this WASM runner demonstrates raw text extraction.',
+    },
+    'repair-corrupted-pdfs-locally': {
+      supported: true,
+      toolName: 'pdf_info',
+      label: 'Inspect PDF Info (WASM)',
+      defaultOptions: {},
+    },
+    'encrypt-and-decrypt-pdfs-locally': {
+      supported: true,
+      toolName: 'encrypt',
+      label: 'Encrypt PDF (WASM)',
+      defaultOptions: { password: 'paperpilot-demo-password' },
+    },
+    'watermark-and-bates-stamp-pdfs': {
+      supported: true,
+      toolName: 'watermark',
+      label: 'Watermark PDF (WASM)',
+      defaultOptions: { text: 'CONFIDENTIAL' },
+    },
+    'rotate-crop-scale-pdf-pages': {
+      supported: true,
+      toolName: 'rotate',
+      label: 'Rotate PDF (WASM)',
+      defaultOptions: { angle: 90, pages: 'all' },
+    },
+    'validate-and-convert-to-pdfa': {
+      supported: true,
+      toolName: 'pdf_info',
+      label: 'Inspect PDF Info (WASM)',
+      defaultOptions: {},
+      note: 'Full ISO 19005 PDF/A validation & conversion runs in Desktop/CLI; this WASM runner inspects PDF metadata and structure.',
+    },
+  };
 
   interface Props {
     slug: string | null;
@@ -12,7 +101,18 @@
   let activeSurface = $state<SurfaceId>('python');
   let copiedKey = $state<string | null>(null);
 
+  let selectedFile = $state<File | null>(null);
+  let optionsJson = $state<string>('{}');
+  let isRunning = $state<boolean>(false);
+  let runError = $state<string | null>(null);
+  let inputBytes = $state<number | null>(null);
+  let outputBytes = $state<number | null>(null);
+  let outputText = $state<string | null>(null);
+  let outputPdfBytes = $state<Uint8Array | null>(null);
+  let outputFilename = $state<string>('output.pdf');
+
   let post = $derived(slug ? getBlogPostBySlug(slug) : undefined);
+  let wasmConfig = $derived(slug ? WASM_TOOL_CONFIGS[slug] : undefined);
 
   $effect(() => {
     const title = post
@@ -36,7 +136,132 @@
     if (post && post.surfaces.length > 0) {
       activeSurface = post.surfaces[0].id;
     }
+    const cfg = post ? WASM_TOOL_CONFIGS[post.slug] : undefined;
+    optionsJson = JSON.stringify(cfg?.defaultOptions ?? {}, null, 2);
+    runError = null;
+    inputBytes = null;
+    outputBytes = null;
+    outputText = null;
+    outputPdfBytes = null;
   });
+
+  function handleFileChange(e: Event) {
+    const input = e.target as HTMLInputElement;
+    selectedFile = input.files?.[0] ?? null;
+    runError = null;
+    outputText = null;
+    outputPdfBytes = null;
+    outputBytes = null;
+    inputBytes = selectedFile ? selectedFile.size : null;
+  }
+
+  async function runWasmTool() {
+    if (!selectedFile || !wasmConfig || !wasmConfig.supported) return;
+    isRunning = true;
+    runError = null;
+    outputText = null;
+    outputPdfBytes = null;
+    outputBytes = null;
+
+    try {
+      const parsedOptions = optionsJson.trim() ? JSON.parse(optionsJson) : {};
+      const buffer = await selectedFile.arrayBuffer();
+      const fileBytes = new Uint8Array(buffer);
+      inputBytes = fileBytes.byteLength;
+      const baseName = selectedFile.name.replace(/\.pdf$/i, '') || 'document';
+
+      switch (wasmConfig.toolName) {
+        case 'pii_scan': {
+          const res = await wasmPdfClient.pii_scan(fileBytes, parsedOptions);
+          outputText = res;
+          outputBytes = new TextEncoder().encode(res).byteLength;
+          break;
+        }
+        case 'compress': {
+          const res = await wasmPdfClient.compress(fileBytes);
+          outputPdfBytes = res;
+          outputBytes = res.byteLength;
+          outputFilename = `${baseName}-compressed.pdf`;
+          break;
+        }
+        case 'split': {
+          const ranges = String(parsedOptions.ranges ?? '1-1');
+          const parts = await wasmPdfClient.split(fileBytes, ranges);
+          if (parts.length > 0) {
+            outputPdfBytes = parts[0];
+            outputBytes = parts[0].byteLength;
+            outputFilename = `${baseName}-split-1.pdf`;
+            outputText = `Split into ${parts.length} PDF part(s). Showing download for part 1.`;
+          } else {
+            outputText = 'No pages matched the specified range.';
+          }
+          break;
+        }
+        case 'sanitize': {
+          const res = await wasmPdfClient.sanitize(fileBytes, parsedOptions);
+          outputPdfBytes = res;
+          outputBytes = res.byteLength;
+          outputFilename = `${baseName}-sanitized.pdf`;
+          break;
+        }
+        case 'extract_text': {
+          const res = await wasmPdfClient.extract_text(fileBytes);
+          outputText = res;
+          outputBytes = new TextEncoder().encode(res).byteLength;
+          break;
+        }
+        case 'pdf_info': {
+          const res = await wasmPdfClient.pdf_info(fileBytes);
+          outputText = res;
+          outputBytes = new TextEncoder().encode(res).byteLength;
+          break;
+        }
+        case 'encrypt': {
+          const password = String(parsedOptions.password ?? 'paperpilot-demo-password');
+          const res = await wasmPdfClient.encrypt(fileBytes, password);
+          outputPdfBytes = res;
+          outputBytes = res.byteLength;
+          outputFilename = `${baseName}-encrypted.pdf`;
+          break;
+        }
+        case 'watermark': {
+          const text = String(parsedOptions.text ?? 'CONFIDENTIAL');
+          const res = await wasmPdfClient.watermark(fileBytes, text);
+          outputPdfBytes = res;
+          outputBytes = res.byteLength;
+          outputFilename = `${baseName}-watermarked.pdf`;
+          break;
+        }
+        case 'rotate': {
+          const angle = Number(parsedOptions.angle ?? 90);
+          const pages = String(parsedOptions.pages ?? 'all');
+          const res = await wasmPdfClient.rotate(fileBytes, angle, pages);
+          outputPdfBytes = res;
+          outputBytes = res.byteLength;
+          outputFilename = `${baseName}-rotated.pdf`;
+          break;
+        }
+        default:
+          throw new Error(`Unsupported WASM tool: ${wasmConfig.toolName}`);
+      }
+    } catch (err) {
+      runError = err instanceof Error ? err.message : String(err);
+    } finally {
+      isRunning = false;
+    }
+  }
+
+  function downloadOutputPdf() {
+    if (!outputPdfBytes) return;
+    const copy = new Uint8Array(outputPdfBytes);
+    const blob = new Blob([copy], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = outputFilename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   function handleLinkClick(e: MouseEvent, path: string) {
     e.preventDefault();
@@ -199,6 +424,88 @@
         <h3>Redacted Markdown Sent to LLM</h3>
         <pre class="code-block"><code>{post.postRunOutput.redactedMarkdown}</code></pre>
       </section>
+
+      {#if wasmConfig}
+        <section class="post-section wasm-runner">
+          <h2>4. Try It Live in Browser (WASM)</h2>
+          {#if wasmConfig.supported}
+            <p class="section-note">
+              Run <code>{wasmConfig.toolName}</code> locally in your browser via <code>paperpilot-wasm</code> — your PDF never leaves your device.
+            </p>
+            {#if wasmConfig.note}
+              <p class="surface-note">{wasmConfig.note}</p>
+            {/if}
+            <div class="wasm-controls">
+              <label class="wasm-field">
+                <span>Upload PDF</span>
+                <input type="file" accept=".pdf,application/pdf" onchange={handleFileChange} />
+              </label>
+              <label class="wasm-field">
+                <span>Options (JSON)</span>
+                <textarea
+                  class="wasm-textarea"
+                  rows="4"
+                  bind:value={optionsJson}
+                  spellcheck="false"
+                ></textarea>
+              </label>
+              <div class="wasm-actions">
+                <button
+                  type="button"
+                  class="wasm-run-btn"
+                  disabled={!selectedFile || isRunning}
+                  onclick={runWasmTool}
+                >
+                  {isRunning ? 'Running…' : 'Run in Browser ▶'}
+                </button>
+                {#if outputPdfBytes}
+                  <button
+                    type="button"
+                    class="wasm-download-btn"
+                    onclick={downloadOutputPdf}
+                  >
+                    Download Output PDF
+                  </button>
+                {/if}
+              </div>
+            </div>
+
+            {#if runError}
+              <p class="wasm-error" role="alert">{runError}</p>
+            {/if}
+
+            {#if inputBytes !== null || outputBytes !== null || outputText !== null}
+              <div class="wasm-output">
+                <div class="wasm-stats">
+                  {#if inputBytes !== null}
+                    <span>Input: <strong>{inputBytes.toLocaleString()}</strong> bytes</span>
+                  {/if}
+                  {#if outputBytes !== null}
+                    <span>Output: <strong>{outputBytes.toLocaleString()}</strong> bytes</span>
+                  {/if}
+                </div>
+                {#if outputText !== null}
+                  <pre class="code-block"><code>{outputText}</code></pre>
+                {/if}
+              </div>
+            {/if}
+          {:else}
+            <div class="wasm-native-note">
+              <p>
+                <strong>Native-only tool (<code>{wasmConfig.toolName}</code>):</strong> {wasmConfig.nativeNote}
+              </p>
+              <a
+                href={DOWNLOAD_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="cta-secondary"
+              >
+                Download Desktop App
+              </a>
+            </div>
+          {/if}
+        </section>
+      {/if}
     </article>
   {:else}
     <div class="post-not-found">
@@ -319,6 +626,104 @@
     color: var(--accent-primary);
     text-decoration: none;
     font-weight: 500;
+  }
+
+  .wasm-runner {
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 1.25rem;
+    background: var(--bg-secondary);
+  }
+
+  .wasm-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    margin-top: 0.75rem;
+  }
+
+  .wasm-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--text-primary);
+  }
+
+  .wasm-textarea {
+    width: 100%;
+    padding: 0.65rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.85rem;
+    resize: vertical;
+  }
+
+  .wasm-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: center;
+  }
+
+  .wasm-run-btn,
+  .wasm-download-btn {
+    padding: 0.55rem 1rem;
+    border-radius: 8px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid transparent;
+  }
+
+  .wasm-run-btn {
+    background: var(--accent-primary);
+    color: #fff;
+  }
+
+  .wasm-run-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .wasm-download-btn {
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    border-color: var(--border-color);
+  }
+
+  .wasm-output {
+    margin-top: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .wasm-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+  }
+
+  .wasm-error {
+    margin-top: 0.75rem;
+    color: #ef4444;
+    font-size: 0.875rem;
+  }
+
+  .wasm-native-note {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    align-items: flex-start;
+    font-size: 0.925rem;
+    color: var(--text-secondary);
   }
 
   .post-header {

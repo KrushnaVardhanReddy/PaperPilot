@@ -6,7 +6,7 @@ export const BLOG_POSTS_PART_3: BlogPost[] = [
     title: 'Extract Tables & Structured Data from PDFs at Zero Token Cost',
     description:
       'Extract multi-column tables and structured rows from PDFs into JSON or CSV locally—without spending a single LLM token—via Python, CLI, REST API, MCP, or Browser WASM.',
-    date: '2026-12-12',
+    date: '2026-11-24',
     readTime: '4 min read',
     tags: ['Table Extraction', 'Zero Tokens', 'Structured Data'],
     realInput: {
@@ -112,7 +112,7 @@ paperpilot-cli extract-tables q4_invoice_ledger.pdf --format csv --output ledger
     title: 'Auto-Repair Corrupted PDFs & Broken XREF Streams',
     description:
       'Recover unreadable PDFs with broken XREF tables, truncated trailers, or malformed object streams locally using Python, CLI, REST API, MCP, or Browser WASM.',
-    date: '2026-12-12',
+    date: '2026-11-21',
     readTime: '4 min read',
     tags: ['PDF Repair', 'XREF Recovery', 'Local-First'],
     realInput: {
@@ -207,7 +207,7 @@ directly in browser memory—no server upload required.`,
     title: 'Encrypt, Decrypt & Password-Protect PDFs Locally',
     description:
       'Apply AES-256 encryption, set owner/user permissions, or unlock password-protected PDFs locally—using Python, CLI, REST API, MCP, or Browser WASM.',
-    date: '2026-12-12',
+    date: '2026-11-18',
     readTime: '3 min read',
     tags: ['PDF Encryption', 'AES-256', 'Security'],
     realInput: {
@@ -311,7 +311,7 @@ Your passwords and document bytes never leave your device.`,
     title: 'Add Watermarks, Page Numbers & Bates Stamping to PDFs',
     description:
       'Apply diagonal text watermarks, page numbers, and sequential Bates stamps (e.g., ACME-0001) to legal or enterprise PDFs locally via Python, CLI, REST API, MCP, or Browser WASM.',
-    date: '2026-12-12',
+    date: '2026-11-15',
     readTime: '4 min read',
     tags: ['Bates Stamping', 'Watermarking', 'Legal Tech'],
     realInput: {
@@ -411,7 +411,7 @@ Bates numbering directly in your browser—zero file uploads.`,
     title: 'Rotate, Crop & Scale PDF Pages Programmatically',
     description:
       'Fix sideways scans, trim printer margins, or standardize page dimensions to A4/Letter locally using Python, CLI, REST API, MCP, or Browser WASM.',
-    date: '2026-12-12',
+    date: '2026-11-12',
     readTime: '3 min read',
     tags: ['Page Geometry', 'Rotate & Crop', 'PDF Normalization'],
     realInput: {
@@ -514,7 +514,7 @@ paperpilot-cli transform-pages scanned_blueprint.pdf \\
     title: 'Validate PDFs & Convert to PDF/A for Long-Term Archival',
     description:
       'Check ISO 19005 PDF/A compliance and convert standard PDFs into self-contained PDF/A-2b archives locally via Python, CLI, REST API, MCP, or Browser WASM.',
-    date: '2026-12-12',
+    date: '2026-11-10',
     readTime: '4 min read',
     tags: ['PDF/A', 'Archival Compliance', 'ISO 19005'],
     realInput: {
