@@ -734,6 +734,14 @@ impl PaperPilotMcpServer {
 
         add_io_tool(
             &mut tools,
+            "document_to_markdown",
+            "Convert a document (PDF, Office, Web, Data, or Image) into structured Markdown (.md) text. When to use: turning any supported document into Markdown documentation or LLM-ready prose. Difference from related tools: alias for pdf_to_markdown that emphasizes multi-format support (PDF, DOCX, PPTX, XLSX, HTML, EPUB, CSV, JSON, MD, TXT, XML, PNG, JPG, JPEG). Key parameters: input, output. [Input: PDF, DOCX, PPTX, XLSX, HTML, EPUB, CSV, JSON, MD, TXT, XML, PNG, JPG, JPEG | Output: Markdown (.md)]",
+            "Path to the input document file.",
+            "Destination path for the output .md file.",
+        );
+
+        add_io_tool(
+            &mut tools,
             "pdf_to_html",
             "Convert a PDF document into a responsive, styled HTML5 web page. When to use: publishing PDF content to the web or inspecting styled HTML output. Difference from related tools: unlike pdf_convert_html (renders HTML input into PDF), pdf_to_html converts PDF to HTML; unlike pdf_to_markdown (.md) or pdf_to_epub (.epub), it outputs a standalone .html page. Key parameters: input, output. [Input: PDF (.pdf) | Output: HTML (.html)]",
             "Path to the input PDF file.",
@@ -3967,7 +3975,7 @@ impl PaperPilotMcpServer {
                     diff_detected: None,
                 })
             }
-            "pdf_to_markdown" => {
+            "pdf_to_markdown" | "document_to_markdown" => {
                 let input = get_string("input")?;
                 let output = get_string("output")?;
                 let format_hint = args
@@ -6402,11 +6410,11 @@ mod tests {
     #[test]
     fn test_execute_list_tools() {
         let res = PaperPilotMcpServer::new(None).execute_list_tools().unwrap();
-        assert_eq!(res.tools.len(), 94);
+        assert_eq!(res.tools.len(), 95);
 
         let names: std::collections::HashSet<&str> =
             res.tools.iter().map(|t| t.name.as_ref()).collect();
-        assert_eq!(names.len(), 94, "All exposed tool names must be unique");
+        assert_eq!(names.len(), 95, "All exposed tool names must be unique");
 
         for suppressed_alias in ["cli_fill_batch", "html_to_pdf", "md_to_pdf", "img_to_pdf"] {
             assert!(
@@ -6426,6 +6434,7 @@ mod tests {
             "execution_receipt_get",
             "pdf_extract_text",
             "pdf_to_markdown",
+            "document_to_markdown",
             "pdf_to_json",
             "pdf_chunk",
             "pdf_rag_chunks",

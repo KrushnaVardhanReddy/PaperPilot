@@ -878,7 +878,11 @@ pub enum ExtendedPdfCommands {
         #[arg(long)]
         output: PathBuf,
     },
-    #[command(name = "pdf-to-markdown")]
+    #[command(
+        name = "pdf-to-markdown",
+        alias = "document-to-markdown",
+        alias = "document_to_markdown"
+    )]
     PdfToMarkdown {
         #[arg(long)]
         input: PathBuf,

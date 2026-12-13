@@ -601,6 +601,10 @@ pub async fn build_app(registry: WatcherRegistry) -> Router {
             "/api/v1/pdf/pdf_to_markdown",
             post(handlers::pdf_to_markdown),
         )
+        .route(
+            "/api/v1/pdf/document_to_markdown",
+            post(handlers::document_to_markdown),
+        )
         .route("/api/v1/pdf/pdf_to_json", post(handlers::pdf_to_json))
         .route("/api/v1/pdf/json_to_pdf", post(handlers::json_to_pdf))
         .route("/api/v1/pdf/pdf_to_epub", post(handlers::pdf_to_epub))

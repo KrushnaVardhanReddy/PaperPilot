@@ -194,6 +194,18 @@ fn to_markdown<'py>(
     Ok(list.into_any().unbind())
 }
 
+/// Alias for `to_markdown`: convert a document (PDF, Office, Web, Data, Image) to Markdown.
+#[pyfunction]
+#[pyo3(signature = (data, format=None, page_chunks=false))]
+fn document_to_markdown<'py>(
+    py: Python<'py>,
+    data: Vec<u8>,
+    format: Option<String>,
+    page_chunks: bool,
+) -> PyResult<Py<PyAny>> {
+    to_markdown(py, data, format, page_chunks)
+}
+
 /// Iterate over a document page-by-page, returning a list of dicts with `page`, `text`, and `char_count`.
 #[pyfunction]
 #[pyo3(signature = (data, format=None))]
@@ -558,6 +570,17 @@ fn to_markdown_bytes(py: Python<'_>, data: Vec<u8>, format: Option<String>) -> P
         paperpilot_pdf::operations::multiformat::to_markdown_bytes(&data, format.as_deref())
     })
     .map_err(map_pdf_err)
+}
+
+/// In-memory bytes alias for `document_to_markdown` (for RAG/FastAPI pipelines).
+#[pyfunction]
+#[pyo3(signature = (data, format=None))]
+fn document_to_markdown_bytes(
+    py: Python<'_>,
+    data: Vec<u8>,
+    format: Option<String>,
+) -> PyResult<String> {
+    to_markdown_bytes(py, data, format)
 }
 
 /// In-memory bytes alias for `extract_text` (for RAG/FastAPI pipelines).
@@ -1618,6 +1641,7 @@ fn _paperpilot(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(split, m)?)?;
     m.add_function(wrap_pyfunction!(compress, m)?)?;
     m.add_function(wrap_pyfunction!(to_markdown, m)?)?;
+    m.add_function(wrap_pyfunction!(document_to_markdown, m)?)?;
     m.add_function(wrap_pyfunction!(iter_pages, m)?)?;
     m.add_function(wrap_pyfunction!(read_form, m)?)?;
     m.add_function(wrap_pyfunction!(fill_form, m)?)?;
@@ -1634,6 +1658,7 @@ fn _paperpilot(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(merge_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(compress_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(to_markdown_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(document_to_markdown_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(extract_text_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(chunk_rag_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(info_bytes, m)?)?;

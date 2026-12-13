@@ -3326,6 +3326,11 @@ pub async fn pdf_to_markdown(req: axum::extract::Request) -> impl IntoResponse {
     handle_tool(Path("pdf_to_markdown".to_string()), req).await
 }
 
+/// Execute document_to_markdown operation (alias for pdf_to_markdown)
+pub async fn document_to_markdown(req: axum::extract::Request) -> impl IntoResponse {
+    handle_tool(Path("pdf_to_markdown".to_string()), req).await
+}
+
 /// Execute pdf_to_json operation
 #[utoipa::path(
     post,
