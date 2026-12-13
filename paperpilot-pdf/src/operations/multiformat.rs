@@ -20,6 +20,13 @@ pub enum DocumentFormat {
     Xlsx,
     Html,
     Epub,
+    Csv,
+    Json,
+    Markdown,
+    Txt,
+    Xml,
+    Png,
+    Jpeg,
 }
 
 impl DocumentFormat {
@@ -32,6 +39,13 @@ impl DocumentFormat {
             "xlsx" => Some(Self::Xlsx),
             "html" | "htm" => Some(Self::Html),
             "epub" => Some(Self::Epub),
+            "csv" => Some(Self::Csv),
+            "json" => Some(Self::Json),
+            "md" | "markdown" => Some(Self::Markdown),
+            "txt" | "text" => Some(Self::Txt),
+            "xml" => Some(Self::Xml),
+            "png" => Some(Self::Png),
+            "jpg" | "jpeg" => Some(Self::Jpeg),
             _ => None,
         }
     }
@@ -45,6 +59,13 @@ impl DocumentFormat {
             Self::Xlsx => "xlsx",
             Self::Html => "html",
             Self::Epub => "epub",
+            Self::Csv => "csv",
+            Self::Json => "json",
+            Self::Markdown => "markdown",
+            Self::Txt => "txt",
+            Self::Xml => "xml",
+            Self::Png => "png",
+            Self::Jpeg => "jpeg",
         }
     }
 }
@@ -54,10 +75,17 @@ pub fn detect_format(data: &[u8], format_hint: Option<&str>) -> OperationResult<
     if let Some(hint) = format_hint.map(str::trim).filter(|s| !s.is_empty()) {
         return DocumentFormat::from_str_hint(hint).ok_or_else(|| {
             PdfError::InvalidInput(format!(
-                "Unsupported format '{}'. Expected one of: pdf, docx, pptx, xlsx, html, epub",
+                "Unsupported format '{}'. Expected one of: pdf, docx, pptx, xlsx, html, epub, csv, json, md, txt, xml, png, jpg, jpeg",
                 hint
             ))
         });
+    }
+
+    if data.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Ok(DocumentFormat::Png);
+    }
+    if data.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return Ok(DocumentFormat::Jpeg);
     }
 
     let trimmed_start = strip_bom_and_ws(data);
@@ -120,8 +148,12 @@ pub fn detect_format(data: &[u8], format_hint: Option<&str>) -> OperationResult<
         return Ok(DocumentFormat::Html);
     }
 
+    if prefix.starts_with("<?xml") {
+        return Ok(DocumentFormat::Xml);
+    }
+
     Err(PdfError::InvalidInput(
-        "Unable to auto-detect document format; pass format explicitly (pdf, docx, pptx, xlsx, html, epub)".to_string(),
+        "Unable to auto-detect document format; pass format explicitly (pdf, docx, pptx, xlsx, html, epub, csv, json, md, txt, xml, png, jpg, jpeg)".to_string(),
     ))
 }
 
@@ -153,6 +185,11 @@ pub fn to_markdown_bytes(data: &[u8], format_hint: Option<&str>) -> OperationRes
         DocumentFormat::Xlsx => xlsx_to_markdown(data)?,
         DocumentFormat::Html => html_bytes_to_markdown(data)?,
         DocumentFormat::Epub => epub_to_markdown(data)?,
+        DocumentFormat::Csv => csv_to_markdown(data)?,
+        DocumentFormat::Json => fenced_utf8_to_markdown(data, "json")?,
+        DocumentFormat::Markdown | DocumentFormat::Txt => clean_utf8_text(data)?,
+        DocumentFormat::Xml => fenced_utf8_to_markdown(data, "xml")?,
+        DocumentFormat::Png | DocumentFormat::Jpeg => image_to_markdown(data)?,
     };
 
     let reconstructed: Vec<String> = raw
@@ -631,6 +668,98 @@ fn epub_to_markdown(data: &[u8]) -> OperationResult<String> {
     Ok(chapters.join("\n\n---\n\n"))
 }
 
+fn clean_utf8_text(data: &[u8]) -> OperationResult<String> {
+    let text = std::str::from_utf8(data)
+        .map_err(|e| PdfError::InvalidInput(format!("Invalid UTF-8 text: {e}")))?;
+    let stripped = text.strip_prefix('\u{FEFF}').unwrap_or(text);
+    Ok(stripped.replace("\r\n", "\n").trim().to_string())
+}
+
+fn fenced_utf8_to_markdown(data: &[u8], lang: &str) -> OperationResult<String> {
+    let text = clean_utf8_text(data)?;
+    if text.is_empty() {
+        return Ok(String::new());
+    }
+    Ok(format!("```{lang}\n{text}\n```"))
+}
+
+fn parse_csv_row(line: &str) -> Vec<String> {
+    let mut fields = Vec::new();
+    let mut current = String::new();
+    let mut chars = line.chars().peekable();
+    let mut in_quotes = false;
+
+    while let Some(c) = chars.next() {
+        match c {
+            '"' if in_quotes => {
+                if chars.peek() == Some(&'"') {
+                    chars.next();
+                    current.push('"');
+                } else {
+                    in_quotes = false;
+                }
+            }
+            '"' if !in_quotes && current.is_empty() => {
+                in_quotes = true;
+            }
+            ',' if !in_quotes => {
+                fields.push(current.trim().to_string());
+                current.clear();
+            }
+            _ => current.push(c),
+        }
+    }
+    fields.push(current.trim().to_string());
+    fields
+}
+
+fn csv_to_markdown(data: &[u8]) -> OperationResult<String> {
+    let text = clean_utf8_text(data)?;
+    let rows: Vec<Vec<String>> = text
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(parse_csv_row)
+        .collect();
+    if rows.is_empty() {
+        return Ok(String::new());
+    }
+    let col_count = rows.iter().map(Vec::len).max().unwrap_or(0);
+    if col_count == 0 {
+        return Ok(String::new());
+    }
+
+    let mut out = Vec::with_capacity(rows.len() + 1);
+    for (idx, row) in rows.iter().enumerate() {
+        let mut cells = Vec::with_capacity(col_count);
+        for c in 0..col_count {
+            let val = row.get(c).map(String::as_str).unwrap_or("");
+            cells.push(val.replace('|', "\\|"));
+        }
+        out.push(format!("| {} |", cells.join(" | ")));
+        if idx == 0 {
+            let sep = vec!["---"; col_count].join(" | ");
+            out.push(format!("| {sep} |"));
+        }
+    }
+    Ok(out.join("\n"))
+}
+
+#[cfg(feature = "ocr")]
+fn image_to_markdown(data: &[u8]) -> OperationResult<String> {
+    crate::operations::ocr_image::ocr_image_bytes(
+        data,
+        &crate::operations::ocr_image::OcrImageOptions::default(),
+    )
+}
+
+#[cfg(not(feature = "ocr"))]
+fn image_to_markdown(_data: &[u8]) -> OperationResult<String> {
+    Err(PdfError::InvalidInput(
+        "OCR feature is not enabled; rebuild with --features ocr to extract text from PNG/JPEG images"
+            .to_string(),
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -719,5 +848,41 @@ mod tests {
         let e_md = to_markdown_bytes(&epub, None).unwrap();
         assert!(e_md.contains("# Chapter 1"));
         assert!(e_md.contains("Once upon a time."));
+    }
+
+    #[test]
+    fn test_text_structured_and_image_formats() {
+        let png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR";
+        assert_eq!(detect_format(png, None).unwrap(), DocumentFormat::Png);
+        assert_eq!(detect_format(b"x", Some("png")).unwrap(), DocumentFormat::Png);
+
+        let jpg = b"\xff\xd8\xff\xe0\x00\x10JFIF";
+        assert_eq!(detect_format(jpg, None).unwrap(), DocumentFormat::Jpeg);
+        assert_eq!(detect_format(b"x", Some("jpg")).unwrap(), DocumentFormat::Jpeg);
+        assert_eq!(detect_format(b"x", Some("jpeg")).unwrap(), DocumentFormat::Jpeg);
+
+        let csv_md = to_markdown_bytes(b"name,score\n\"Alice, B\",95\nBob,88", Some("csv")).unwrap();
+        assert!(csv_md.contains("| name | score |"));
+        assert!(csv_md.contains("| --- | --- |"));
+        assert!(csv_md.contains("| Alice, B | 95 |"));
+        assert!(csv_md.contains("| Bob | 88 |"));
+
+        let json_md = to_markdown_bytes(b"{\"key\": \"value\"}", Some("json")).unwrap();
+        assert!(json_md.starts_with("```json\n"));
+        assert!(json_md.contains("\"key\": \"value\""));
+        assert!(json_md.ends_with("\n```"));
+
+        let md_out = to_markdown_bytes(b"\xef\xbb\xbf# Heading\r\nBody", Some("md")).unwrap();
+        assert_eq!(md_out, "# Heading\nBody");
+
+        let txt_out = to_markdown_bytes(b"Plain text line", Some("txt")).unwrap();
+        assert_eq!(txt_out, "Plain text line");
+
+        let xml_bytes = b"<?xml version=\"1.0\"?><root><item>1</item></root>";
+        assert_eq!(detect_format(xml_bytes, None).unwrap(), DocumentFormat::Xml);
+        let xml_md = to_markdown_bytes(xml_bytes, None).unwrap();
+        assert!(xml_md.starts_with("```xml\n"));
+        assert!(xml_md.contains("<root><item>1</item></root>"));
+        assert!(xml_md.ends_with("\n```"));
     }
 }
