@@ -282,16 +282,7 @@ pnpm --dir apps/desktop test
 
 ## 🚀 What You Should Do Next
 
-1. **Release `usepaperpilot` v0.11.0 first**: Merge `feature/v0.11.0` and tag/release `usepaperpilot` `v0.11.0` so the PyPI package is available.
-2. **Publish `integrations/langchain-paperpilot/` to PyPI**:
-   ```bash
-   cd integrations/langchain-paperpilot && uv build && uv publish
-   ```
-3. **Publish `integrations/llama-index-readers-paperpilot/` and `integrations/haystack-paperpilot/` to PyPI**:
-   ```bash
-   cd integrations/llama-index-readers-paperpilot && uv build && uv publish
-   cd integrations/haystack-paperpilot && uv build && uv publish
-   ```
-4. **Open a PR to `github.com/langchain-ai/docs`**:
+1. **Release `usepaperpilot` v0.11.0 (and integrations) via GitHub Actions**: Merge `feature/v0.11.0` and tag/release `v0.11.0`. `.github/workflows/pypi.yml` automatically publishes `usepaperpilot` and then builds and publishes `integrations/langchain-paperpilot`, `integrations/llama-index-readers-paperpilot`, and `integrations/haystack-paperpilot` to PyPI.
+2. **Open a PR to `github.com/langchain-ai/docs`**:
    - Copy `integrations/langchain-paperpilot/DOCS_TEMPLATE.mdx` into `src/oss/python/integrations/document_loaders/paperpilot.mdx`.
    - Add PaperPilot to their document loaders index.

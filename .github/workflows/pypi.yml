@@ -99,3 +99,25 @@ jobs:
           merge-multiple: true
           path: dist
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+      - name: Build integration packages
+        run: |
+          uv build integrations/langchain-paperpilot --out-dir integrations/langchain-paperpilot/dist
+          uv build integrations/llama-index-readers-paperpilot --out-dir integrations/llama-index-readers-paperpilot/dist
+          uv build integrations/haystack-paperpilot --out-dir integrations/haystack-paperpilot/dist
+      - name: Publish langchain-paperpilot to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          packages-dir: integrations/langchain-paperpilot/dist
+      - name: Publish llama-index-readers-paperpilot to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          packages-dir: integrations/llama-index-readers-paperpilot/dist
+      - name: Publish haystack-paperpilot to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          packages-dir: integrations/haystack-paperpilot/dist
