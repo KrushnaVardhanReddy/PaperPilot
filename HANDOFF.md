@@ -287,6 +287,11 @@ pnpm --dir apps/desktop test
    ```bash
    cd integrations/langchain-paperpilot && uv build && uv publish
    ```
-3. **Open a PR to `github.com/langchain-ai/docs`**:
+3. **Publish `integrations/llama-index-readers-paperpilot/` and `integrations/haystack-paperpilot/` to PyPI**:
+   ```bash
+   cd integrations/llama-index-readers-paperpilot && uv build && uv publish
+   cd integrations/haystack-paperpilot && uv build && uv publish
+   ```
+4. **Open a PR to `github.com/langchain-ai/docs`**:
    - Copy `integrations/langchain-paperpilot/DOCS_TEMPLATE.mdx` into `src/oss/python/integrations/document_loaders/paperpilot.mdx`.
    - Add PaperPilot to their document loaders index.
