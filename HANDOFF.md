@@ -272,8 +272,21 @@ pnpm --dir apps/desktop test
 
 ## `v0.11.0` & `v0.12.0+` Roadmap Notes
 
-- **`v0.11.0` (`specs/182-v011-python-packaging-and-seo`)**: Mixed Rust/Python wheel (`paperpilot._paperpilot` + `pipe` + `loaders`), `HOMEBREW_TAP_TOKEN` + `pypi.yml` `workflow_dispatch`, and `/tools/<slug>` SEO routes + `sitemap.xml`.
+- **`v0.11.0` (`specs/182-v011-python-packaging-and-seo`)**: Mixed Rust/Python wheel (`paperpilot._paperpilot` + `pipe` + `loaders`), `HOMEBREW_TAP_TOKEN` + `pypi.yml` `workflow_dispatch`, `/tools/<slug>` SEO routes + `sitemap.xml`, `document_to_markdown` alias across all interfaces, `PaperPilotLoader` / `PaperPilotDirectoryLoader`, and `integrations/langchain-paperpilot/` partner package scaffold.
 - **`v0.12.0+` Planned**:
   - **P0**: Unified multi-format ingestion (DOCX/PPTX/XLSX/HTML/EPUB) in `paperpilot-py` (`to_markdown` / `chunk_rag`), plus LaTeX formula & complex table reconstruction.
   - **P1**: Per-page streaming (`page_chunks=True`) in `paperpilot-py`, plus PAdES/X.509 digital signatures & AcroForm read/write.
   - **P2**: Batch directory watch mode & pipeline presets with progress callbacks.
+
+---
+
+## 🚀 What You Should Do Next
+
+1. **Release `usepaperpilot` v0.11.0 first**: Merge `feature/v0.11.0` and tag/release `usepaperpilot` `v0.11.0` so the PyPI package is available.
+2. **Publish `integrations/langchain-paperpilot/` to PyPI**:
+   ```bash
+   cd integrations/langchain-paperpilot && uv build && uv publish
+   ```
+3. **Open a PR to `github.com/langchain-ai/docs`**:
+   - Copy `integrations/langchain-paperpilot/DOCS_TEMPLATE.mdx` into `src/oss/python/integrations/document_loaders/paperpilot.mdx`.
+   - Add PaperPilot to their document loaders index.

@@ -37,3 +37,8 @@
 - [x] **Task C2 (Implementation)**: Wire `/tools/<slug>` routing in `apps/web/src/App.svelte` / `OperationsView.svelte` and update `document.title` / meta description.
 - [x] **Task C3 (Verify)**: Run `npm --prefix apps/web run build` and `make review-check` — 0 errors.
 - [x] **Task C4 (`sitemap.xml`)**: Add all `/tools/<slug>` SEO routes to `apps/web/public/sitemap.xml` and verify `dist/sitemap.xml`.
+
+### Phase D: LangChain Integration & Document-to-Markdown Alias
+- [x] **Task D1 (`document_to_markdown` Alias)**: Add `document_to_markdown` alias across Python (`paperpilot-py`), CLI (`paperpilot-cli`), REST (`paperpilot-gateway`), MCP (`paperpilot-mcp`), and Desktop UI (`apps/desktop`, displayed as "Document to Markdown").
+- [x] **Task D2 (`PaperPilotLoader` & `PaperPilotDirectoryLoader`)**: Implement `PaperPilotLoader` and `PaperPilotDirectoryLoader` with directory & glob loading and LangChain `BaseLoader` compatibility (`lazy_load()` / `load()`).
+- [x] **Task D3 (`integrations/langchain-paperpilot/`)**: Scaffold the `langchain-paperpilot` partner package (`pyproject.toml`, `DOCS_TEMPLATE.mdx`, tests, and loader exports).
