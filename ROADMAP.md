@@ -2,15 +2,19 @@
 
 > **Architecture Mandate:** 100% Pure-Rust engine, Zero-Python/Zero-C++ runtime, Penta-Interface Parity (Core Engine ➔ CLI ➔ MCP Server ➔ REST Gateway ➔ WASM/Edge).
 
-## Current Status & Milestones Update — December 2026 (`v0.10.0` & `v0.11.0+`)
+## Current Status & Milestones Update — December 2026 (`v0.11.0` & `v0.12.0`)
 
-- **`v0.10.0` (Ready for Release)**:
-  - **Full Python SDK (`usepaperpilot` / `paperpilot-py`)**: ✅ **Complete**. All core, Batch 1, Batch 2, and Batch 3 typed wrappers + `_bytes` variants, `.pyi` stubs, and 25 unmocked real-PDF `pytest` tests passing.
-  - **LangChain & LlamaIndex Loaders**: ✅ **Complete**. `PaperPilotPDFLoader` and `PaperPilotPDFReader` (`pip install "usepaperpilot[langchain]"` / `"usepaperpilot[llamaindex]"`).
-  - **Obsidian Plugin (`packages/obsidian-paperpilot`)**: ✅ **Complete**. 100% local PDF → Markdown & RAG Chunks via bundled `paperpilot-wasm` (manual local install).
-  - **MCP & Glama Indexing (`@usepaperpilot/mcp`)**: ✅ **Complete**. Added `glama.json` and updated positioning as a local-first PDF manipulation & RAG prep MCP server.
-- **`v0.11.0+` (Next)**:
-  - **Office-to-Markdown & RAG**: Expand local Rust conversion & RAG prep to **DOCX / PPTX / XLSX**.
+- **`v0.11.0` (Completed)**:
+  - **Unified Multi-Format Ingestion**: Full pure-Rust ingestion for **PDF, DOCX, PPTX, XLSX, HTML, EPUB, CSV, JSON, MD, TXT, XML, and Images**.
+  - **LaTeX Math & Complex Table Reconstruction**: High-accuracy math formula extraction and complex multi-span table reconstruction in Markdown output.
+  - **Streaming (`page_chunks=True`)**: Memory-efficient per-page chunked streaming for large documents.
+  - **PAdES / X.509 Digital Signatures & AcroForm Read/Write**: Cryptographic signing, verification, and interactive form field reading/writing.
+  - **`document_to_markdown` Alias & Penta-Interface Parity**: Unified `document_to_markdown` alias across **Python SDK, CLI, REST Gateway, MCP Server, and Desktop UI**.
+  - **AI Framework Integrations & Packages**: LangChain `BaseLoader` + `PaperPilotDirectoryLoader`, standalone `langchain-paperpilot`, `llama-index-readers-paperpilot`, and `haystack-paperpilot` packages.
+  - **Interactive WASM Blog & Colab Notebooks**: Live browser-based WASM demo and interactive Google Colab notebooks.
+- **`v0.12.0` (Planned)**:
+  - **Vectorless Tree-Traversal RAG (`to_tree`)**: Deterministic, zero-LLM-token hierarchical bookmark/heading/page-range tree index for MCP agents and long-document RAG (inspired by PageIndex), with full Penta-Interface Parity (Core Engine ➔ CLI ➔ MCP Server ➔ REST Gateway ➔ Python SDK / WASM). See [`specs/183-v012-vectorless-tree-rag/`](specs/183-v012-vectorless-tree-rag/spec.md).
+  - **Multi-Format RAG & Enterprise Expansion**: Continued enterprise governance, async job orchestration, and cross-format RAG enhancements (see [`specs/183-v012-multiformat-rag-and-enterprise/spec.md`](specs/183-v012-multiformat-rag-and-enterprise/spec.md)).
 
 ## Current Status & Milestones Update — November 2026
 

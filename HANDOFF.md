@@ -2,15 +2,12 @@
  
 > **Single Source of Truth** for resuming work on PaperPilot.  
 > Start any new agent or human session by reading this document.  
-> **Date of Last Update:** November 25, 2026
+> **Date of Last Update:** December 13, 2026
 >
-> **Active Target (Milestone: v0.8.2):** 
-> 1. **Enterprise Security Hardening & DAST Penetration Suite**: Mitigated DoS panic vectors, implemented DNS-rebinding SSRF protection in core HTTP fetch, enforced OWASP baseline security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`), added automated PDF fuzzing & penetration test suite (`security_dast_test.rs`).
-> 2. **Configurable Gateway Body Limits**: Added dynamic request body limit configuration via `PAPERPILOT_MAX_BODY_LIMIT_MB` and `--max-body-mb <MB>` (supporting safe 100MB defaults, custom sizes, and `0`/`unlimited` for enterprise high-throughput nodes).
-> 3. **Sub-5ms Document Ingestion Gateway for LLMs**: Validated drop-in Apache Tika 3 (`/tika/text`) and Tika 4 (`/tika/json/md`) wire compatibility with Open-WebUI & Ollama, parsing multi-page tabular reports in 3.42ms under 50MB RAM with zero cloud egress.
-> 4. **Monthly Security Pentest Automation**: Wired `make security-audit`, `make audit-deps`, `make audit-sast`, `make test-security-dast`, and `make pentest` into the Makefile.
-> 5. **v0.8.2 Workspace Synchronization**: All Rust crates (`paperpilot-core`, `pdf`, `cli`, `mcp`, `gateway`, `wasm`, `ai`, `nlp`, `storage`), `@usepaperpilot/mcp` npm package, and Starlight documentation versioning upgraded to `v0.8.2`.
-> 6. **Active Branch**: `chore/bump-v0.8.2` (preparing for merge into `feature/dev`).
+> **Active Target (Milestone: `v0.12.0` — Planned; `v0.11.0` Completed):**
+> 1. **`v0.11.0` Completed**: Unified multi-format ingestion (PDF, DOCX, PPTX, XLSX, HTML, EPUB, CSV, JSON, MD, TXT, XML, Images), LaTeX math & complex table reconstruction, `page_chunks=True` streaming, PAdES/X.509 digital signatures & AcroForm read/write, `document_to_markdown` alias across Python/CLI/REST/MCP/Desktop UI, LangChain `BaseLoader` + `PaperPilotDirectoryLoader`, `langchain-paperpilot`, `llama-index-readers-paperpilot`, `haystack-paperpilot`, and interactive WASM blog + Colab notebooks.
+> 2. **Next Up (`v0.12.0`) — Vectorless Tree-Traversal RAG (`to_tree`)**: Deterministic, zero-LLM-token hierarchical bookmark/heading/page-range tree index for MCP agents and long-document RAG. See [`ROADMAP.md`](ROADMAP.md) and [`specs/183-v012-vectorless-tree-rag/`](specs/183-v012-vectorless-tree-rag/spec.md) (`spec.md` & `tasks.md`).
+> 3. **Active Branch**: `feature/v0.11.0`.
 
 ---
 
