@@ -258,6 +258,14 @@ pub enum Commands {
         #[arg(long)]
         output: PathBuf,
     },
+    /// Document to Tree: Build a deterministic hierarchical bookmark and heading tree index with page ranges and token estimates for vectorless RAG.
+    #[command(name = "to-tree")]
+    ToTree {
+        #[arg(long)]
+        input: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+    },
     /// Declarative multi-step document workflow execution
     Run {
         /// TOML .ppflow or JSON recipe

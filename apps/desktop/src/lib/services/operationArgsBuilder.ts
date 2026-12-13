@@ -1429,6 +1429,12 @@ export async function buildOperationArgs(toolId: string, context: OperationConte
                 output: customOutputPath || getOutputPath(`${docName}_output.text`)
             };
             break;
+        case 'to_tree':
+            args = {
+                input: docPath,
+                output: customOutputPath || getOutputPath(`${docName.replace(/\.[^.]+$/i, '')}_output.json`)
+            };
+            break;
         default:
             args = {
                 input: docPath,

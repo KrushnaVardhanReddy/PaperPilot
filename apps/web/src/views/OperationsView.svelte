@@ -177,6 +177,7 @@
     { id: 'img_deskew', title: 'Deskew Image', icon: '📐', category: 'convert', releaseStatus: 'preview', description: 'Automatically detect and correct rotational skew in scanned document images' },
     { id: 'img_convert', title: 'Convert Image', icon: '🔄', category: 'convert', releaseStatus: 'preview', description: 'Convert image formats between PNG, JPEG, WebP, BMP, and TIFF' },
     { id: 'img_crop_to_content', title: 'Crop to Content', icon: '✂️', category: 'convert', releaseStatus: 'preview', description: 'Automatically trim empty borders and margins around visual content' },
+    { id: 'to_tree', title: 'Document to Tree', icon: '🌳', category: 'convert', releaseStatus: 'preview', description: 'Build a deterministic hierarchical bookmark and heading tree index with page ranges and token estimates for vectorless RAG.' },
   ];
 
   const currentToolObj = $derived(tools.find((t) => t.id === activeTool));

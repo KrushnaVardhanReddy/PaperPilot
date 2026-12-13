@@ -40,3 +40,4 @@ pub mod pdf_validate_signatures;
 pub mod showcase_gif;
 pub mod table;
 pub mod ocr_image;
+pub mod to_tree;

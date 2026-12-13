@@ -12,8 +12,8 @@
   - **`document_to_markdown` Alias & Penta-Interface Parity**: Unified `document_to_markdown` alias across **Python SDK, CLI, REST Gateway, MCP Server, and Desktop UI**.
   - **AI Framework Integrations & Packages**: LangChain `BaseLoader` + `PaperPilotDirectoryLoader`, standalone `langchain-paperpilot`, `llama-index-readers-paperpilot`, and `haystack-paperpilot` packages.
   - **Interactive WASM Blog & Colab Notebooks**: Live browser-based WASM demo and interactive Google Colab notebooks.
-- **`v0.12.0` (Planned)**:
   - **Vectorless Tree-Traversal RAG (`to_tree`)**: Deterministic, zero-LLM-token hierarchical bookmark/heading/page-range tree index for MCP agents and long-document RAG (inspired by PageIndex), with full Penta-Interface Parity (Core Engine ➔ CLI ➔ MCP Server ➔ REST Gateway ➔ Python SDK / WASM). See [`specs/183-v012-vectorless-tree-rag/`](specs/183-v012-vectorless-tree-rag/spec.md).
+- **`v0.12.0` (Planned)**:
   - **Multi-Format RAG & Enterprise Expansion**: Continued enterprise governance, async job orchestration, and cross-format RAG enhancements (see [`specs/183-v012-multiformat-rag-and-enterprise/spec.md`](specs/183-v012-multiformat-rag-and-enterprise/spec.md)).
 
 ## Current Status & Milestones Update — November 2026

@@ -5,8 +5,8 @@
 > **Date of Last Update:** December 13, 2026
 >
 > **Active Target (Milestone: `v0.12.0` — Planned; `v0.11.0` Completed):**
-> 1. **`v0.11.0` Completed**: Unified multi-format ingestion (PDF, DOCX, PPTX, XLSX, HTML, EPUB, CSV, JSON, MD, TXT, XML, Images), LaTeX math & complex table reconstruction, `page_chunks=True` streaming, PAdES/X.509 digital signatures & AcroForm read/write, `document_to_markdown` alias across Python/CLI/REST/MCP/Desktop UI, LangChain `BaseLoader` + `PaperPilotDirectoryLoader`, `langchain-paperpilot`, `llama-index-readers-paperpilot`, `haystack-paperpilot`, and interactive WASM blog + Colab notebooks.
-> 2. **Next Up (`v0.12.0`) — Vectorless Tree-Traversal RAG (`to_tree`)**: Deterministic, zero-LLM-token hierarchical bookmark/heading/page-range tree index for MCP agents and long-document RAG. See [`ROADMAP.md`](ROADMAP.md) and [`specs/183-v012-vectorless-tree-rag/`](specs/183-v012-vectorless-tree-rag/spec.md) (`spec.md` & `tasks.md`).
+> 1. **`v0.11.0` Completed**: Unified multi-format ingestion (PDF, DOCX, PPTX, XLSX, HTML, EPUB, CSV, JSON, MD, TXT, XML, Images), LaTeX math & complex table reconstruction, `page_chunks=True` streaming, PAdES/X.509 digital signatures & AcroForm read/write, `document_to_markdown` alias across Python/CLI/REST/MCP/Desktop UI, LangChain `BaseLoader` + `PaperPilotDirectoryLoader`, `langchain-paperpilot`, `llama-index-readers-paperpilot`, `haystack-paperpilot`, interactive WASM blog + Colab notebooks, and **Vectorless Tree-Traversal RAG (`to_tree`)** across all 5 interfaces + Python SDK.
+> 2. **Next Up (`v0.12.0`)**: Multi-Format RAG & Enterprise Expansion. See [`ROADMAP.md`](ROADMAP.md) and [`specs/183-v012-multiformat-rag-and-enterprise/`](specs/183-v012-multiformat-rag-and-enterprise/spec.md).
 > 3. **Active Branch**: `feature/v0.11.0`.
 
 ---

@@ -652,4 +652,12 @@ describe('operationArgsBuilder', () => {
             output: '/docs/test_output.text'
         });
     });
+
+    it('builds args for to_tree', async () => {
+        const args = await buildOperationArgs('to_tree', defaultContext);
+        expect(args).toEqual({
+            input: '/docs/test.pdf',
+            output: '/docs/test_output.json'
+        });
+    });
 });

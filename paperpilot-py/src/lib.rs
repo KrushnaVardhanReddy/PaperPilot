@@ -1424,6 +1424,51 @@ fn to_epub<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> 
 }
 
 #[pyfunction]
+#[pyo3(signature = (path, max_depth=None, include_content=false, preview_chars=200, format="json"))]
+fn to_tree<'py>(
+    py: Python<'py>,
+    path: String,
+    max_depth: Option<usize>,
+    include_content: bool,
+    preview_chars: usize,
+    format: &str,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let pdf = std::fs::read(&path).map_err(|e| PyErr::new::<pyo3::exceptions::PyIOError, _>(e.to_string()))?;
+    let options = paperpilot_pdf::operations::to_tree::ToTreeOptions {
+        max_depth,
+        include_content,
+        preview_chars,
+        format: format.to_string(),
+    };
+    let bytes = py
+        .allow_threads(|| paperpilot_pdf::operations::to_tree::to_tree_bytes(&pdf, &options))
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
+#[pyo3(signature = (pdf, max_depth=None, include_content=false, preview_chars=200, format="json"))]
+fn to_tree_bytes<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    max_depth: Option<usize>,
+    include_content: bool,
+    preview_chars: usize,
+    format: &str,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let options = paperpilot_pdf::operations::to_tree::ToTreeOptions {
+        max_depth,
+        include_content,
+        preview_chars,
+        format: format.to_string(),
+    };
+    let bytes = py
+        .allow_threads(|| paperpilot_pdf::operations::to_tree::to_tree_bytes(&pdf, &options))
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
 fn to_pdfa<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
         .allow_threads(|| {
@@ -1520,6 +1565,12 @@ const TOOL_CATALOG: &[ToolCatalogEntry] = &[
         id: "ocr-image",
         name: "ocr-image",
         description: "Scaffolded ocr-image operation.",
+        category: "pdf",
+    },
+        ToolCatalogEntry {
+        id: "to_tree",
+        name: "to_tree",
+        description: "Scaffolded to_tree operation.",
         category: "pdf",
     },
     // PENTA_SCAFFOLD_TOOL_CATALOG_MARKER
@@ -1709,6 +1760,8 @@ fn _paperpilot(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(split_by_outline, m)?)?;
     m.add_function(wrap_pyfunction!(stamp, m)?)?;
     m.add_function(wrap_pyfunction!(to_epub, m)?)?;
+    m.add_function(wrap_pyfunction!(to_tree, m)?)?;
+    m.add_function(wrap_pyfunction!(to_tree_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(ocr_image, m)?)?;
     m.add_function(wrap_pyfunction!(to_pdfa, m)?)?;
     Ok(())

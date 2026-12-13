@@ -3954,3 +3954,17 @@ pub async fn pdf_edit_text(req: axum::extract::Request) -> impl IntoResponse {
 pub async fn ocr_image(req: axum::extract::Request) -> impl IntoResponse {
     handle_tool(Path("ocr-image".to_string()), req).await
 }
+/// Document to Tree [Build a deterministic hierarchical bookmark and heading tree index with page ranges and token estimates for vectorless RAG.] [Input: .PDF | Output: .JSON]
+#[utoipa::path(
+    post,
+    path = "/api/v1/pdf/to-tree",
+    tag = "PDF Operations",
+    responses(
+        (status = 200, description = "Document to Tree completed", body = ApiResponse),
+        (status = 400, description = "Invalid request arguments"),
+        (status = 500, description = "Execution error")
+    )
+)]
+pub async fn to_tree(req: axum::extract::Request) -> impl IntoResponse {
+    handle_tool(Path("to_tree".to_string()), req).await
+}

@@ -1,0 +1,509 @@
+use crate::operations::bookmarks::{BookmarkItem, BookmarksOperation};
+use lopdf::{Document, Object};
+use paperpilot_core::error::{OperationResult, PdfError};
+use paperpilot_core::traits::{PdfDocument, PdfOperation};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ToTreeOptions {
+    #[serde(default)]
+    pub max_depth: Option<usize>,
+    #[serde(default)]
+    pub include_content: bool,
+    #[serde(default = "default_preview_chars")]
+    pub preview_chars: usize,
+    #[serde(default = "default_format")]
+    pub format: String,
+}
+
+fn default_preview_chars() -> usize {
+    200
+}
+
+fn default_format() -> String {
+    "json".to_string()
+}
+
+impl Default for ToTreeOptions {
+    fn default() -> Self {
+        Self {
+            max_depth: None,
+            include_content: false,
+            preview_chars: default_preview_chars(),
+            format: default_format(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TreeNode {
+    pub id: String,
+    pub title: String,
+    pub level: usize,
+    pub start_page: u32,
+    pub end_page: u32,
+    pub token_estimate: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preview: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content: Option<String>,
+    #[serde(default)]
+    pub children: Vec<TreeNode>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DocumentTree {
+    pub title: String,
+    pub total_pages: u32,
+    pub source_type: String,
+    pub nodes: Vec<TreeNode>,
+}
+
+pub fn to_tree_bytes(
+    input_bytes: &[u8],
+    options: &ToTreeOptions,
+) -> Result<Vec<u8>, PdfError> {
+    if input_bytes.is_empty() {
+        return Err(PdfError::InvalidFormat("Empty PDF input".to_string()));
+    }
+    let doc = Document::load_mem(input_bytes)
+        .map_err(|e| PdfError::InvalidFormat(format!("Failed to parse PDF: {e}")))?;
+
+    let tree = build_document_tree(&doc, options)?;
+    if options.format.eq_ignore_ascii_case("md") || options.format.eq_ignore_ascii_case("markdown") {
+        Ok(render_markdown(&tree).into_bytes())
+    } else {
+        serde_json::to_vec_pretty(&tree)
+            .map_err(|e| PdfError::InvalidFormat(format!("Failed to serialize tree: {e}")))
+    }
+}
+
+fn build_document_tree(doc: &Document, options: &ToTreeOptions) -> Result<DocumentTree, PdfError> {
+    let total_pages = doc.get_pages().len() as u32;
+    if total_pages == 0 {
+        return Err(PdfError::InvalidFormat("PDF has no pages".to_string()));
+    }
+
+    let title = extract_doc_title(doc).unwrap_or_else(|| "Untitled Document".to_string());
+    let page_texts: Vec<String> = (1..=total_pages)
+        .map(|p| doc.extract_text(&[p]).unwrap_or_default())
+        .collect();
+
+    let bookmarks = BookmarksOperation::extract(doc);
+    let (source_type, mut nodes) = if !bookmarks.is_empty() {
+        (
+            "pdf_outlines".to_string(),
+            bookmarks_to_nodes(&bookmarks, "", total_pages),
+        )
+    } else {
+        (
+            "heading_heuristics".to_string(),
+            headings_to_nodes(&page_texts, &title, total_pages),
+        )
+    };
+
+    resolve_end_pages(&mut nodes, total_pages);
+    populate_node_metrics(&mut nodes, &page_texts, options);
+    if let Some(max_depth) = options.max_depth {
+        prune_depth(&mut nodes, max_depth, 1);
+    }
+
+    Ok(DocumentTree {
+        title,
+        total_pages,
+        source_type,
+        nodes,
+    })
+}
+
+fn extract_doc_title(doc: &Document) -> Option<String> {
+    let info_ref = doc.trailer.get(b"Info").ok()?.as_reference().ok()?;
+    let info_dict = doc.get_object(info_ref).ok()?.as_dict().ok()?;
+    let title_obj = info_dict.get(b"Title").ok()?;
+    if let Object::String(bytes, _) = title_obj {
+        let s = String::from_utf8_lossy(bytes).trim().to_string();
+        if !s.is_empty() {
+            return Some(s);
+        }
+    }
+    None
+}
+
+fn bookmarks_to_nodes(items: &[BookmarkItem], prefix: &str, total_pages: u32) -> Vec<TreeNode> {
+    items
+        .iter()
+        .enumerate()
+        .map(|(idx, item)| {
+            let id = if prefix.is_empty() {
+                format!("{}", idx + 1)
+            } else {
+                format!("{}.{}", prefix, idx + 1)
+            };
+            let start_page = item.page.unwrap_or(1).clamp(1, total_pages);
+            let children = bookmarks_to_nodes(&item.children, &id, total_pages);
+            TreeNode {
+                id,
+                title: item.title.clone(),
+                level: item.level + 1,
+                start_page,
+                end_page: start_page,
+                token_estimate: 0,
+                preview: None,
+                content: None,
+                children,
+            }
+        })
+        .collect()
+}
+
+fn headings_to_nodes(page_texts: &[String], doc_title: &str, total_pages: u32) -> Vec<TreeNode> {
+    let mut flat: Vec<(usize, String, u32)> = Vec::new();
+    for (idx, text) in page_texts.iter().enumerate() {
+        let page_num = (idx + 1) as u32;
+        for line in text.lines() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.len() > 120 {
+                continue;
+            }
+            if let Some((level, heading)) = classify_heading_line(trimmed) {
+                flat.push((level, heading, page_num));
+            }
+        }
+    }
+
+    if flat.is_empty() {
+        return vec![TreeNode {
+            id: "1".to_string(),
+            title: doc_title.to_string(),
+            level: 1,
+            start_page: 1,
+            end_page: total_pages,
+            token_estimate: 0,
+            preview: None,
+            content: None,
+            children: Vec::new(),
+        }];
+    }
+
+    flat.into_iter()
+        .enumerate()
+        .map(|(idx, (level, title, start_page))| TreeNode {
+            id: format!("{}", idx + 1),
+            title,
+            level,
+            start_page,
+            end_page: start_page,
+            token_estimate: 0,
+            preview: None,
+            content: None,
+            children: Vec::new(),
+        })
+        .collect()
+}
+
+fn classify_heading_line(line: &str) -> Option<(usize, String)> {
+    // Markdown-style headings
+    let hashes = line.bytes().take_while(|&b| b == b'#').count();
+    if (1..=6).contains(&hashes) && line.as_bytes().get(hashes) == Some(&b' ') {
+        let title = line[hashes + 1..].trim();
+        if !title.is_empty() {
+            return Some((hashes, title.to_string()));
+        }
+    }
+
+    // Numbered headings like "1. Introduction" or "1.1 Background"
+    if let Some((num_part, rest)) = line.split_once(' ') {
+        let clean_num = num_part.trim_end_matches('.');
+        if !clean_num.is_empty()
+            && clean_num.chars().all(|c| c.is_ascii_digit() || c == '.')
+            && clean_num.chars().any(|c| c.is_ascii_digit())
+            && !rest.trim().is_empty()
+        {
+            let level = clean_num.split('.').count().min(6);
+            return Some((level, line.to_string()));
+        }
+    }
+
+    // All-caps short headings
+    let alpha_count = line.chars().filter(|c| c.is_alphabetic()).count();
+    if alpha_count >= 3
+        && line.len() <= 80
+        && line
+            .chars()
+            .filter(|c| c.is_alphabetic())
+            .all(|c| c.is_uppercase())
+    {
+        return Some((1, line.to_string()));
+    }
+
+    None
+}
+
+fn resolve_end_pages(nodes: &mut [TreeNode], parent_end_page: u32) {
+    for i in 0..nodes.len() {
+        let next_start = if i + 1 < nodes.len() {
+            nodes[i + 1].start_page
+        } else {
+            parent_end_page + 1
+        };
+        let end_page = if next_start > nodes[i].start_page {
+            (next_start - 1).min(parent_end_page)
+        } else {
+            nodes[i].start_page
+        };
+        nodes[i].end_page = end_page.max(nodes[i].start_page);
+        if !nodes[i].children.is_empty() {
+            let child_bound = nodes[i].end_page;
+            resolve_end_pages(&mut nodes[i].children, child_bound);
+        }
+    }
+}
+
+fn populate_node_metrics(nodes: &mut [TreeNode], page_texts: &[String], options: &ToTreeOptions) {
+    for node in nodes.iter_mut() {
+        let start_idx = (node.start_page.saturating_sub(1) as usize).min(page_texts.len());
+        let end_idx = (node.end_page as usize).min(page_texts.len());
+        let combined = if start_idx < end_idx {
+            page_texts[start_idx..end_idx].join("\n")
+        } else {
+            String::new()
+        };
+        let trimmed = combined.trim();
+        node.token_estimate = (trimmed.len() / 4).max(if trimmed.is_empty() { 0 } else { 1 });
+        if options.preview_chars > 0 && !trimmed.is_empty() {
+            let preview: String = trimmed.chars().take(options.preview_chars).collect();
+            node.preview = Some(preview);
+        }
+        if options.include_content {
+            node.content = Some(trimmed.to_string());
+        }
+        populate_node_metrics(&mut node.children, page_texts, options);
+    }
+}
+
+fn prune_depth(nodes: &mut [TreeNode], max_depth: usize, current_depth: usize) {
+    for node in nodes.iter_mut() {
+        if current_depth >= max_depth {
+            node.children.clear();
+        } else {
+            prune_depth(&mut node.children, max_depth, current_depth + 1);
+        }
+    }
+}
+
+fn render_markdown(tree: &DocumentTree) -> String {
+    fn write_nodes(nodes: &[TreeNode], out: &mut String) {
+        for node in nodes {
+            let hashes = "#".repeat(node.level.clamp(1, 6));
+            out.push_str(&format!(
+                "{} {} (pp. {}-{}, ~{} tokens)\n",
+                hashes, node.title, node.start_page, node.end_page, node.token_estimate
+            ));
+            if let Some(preview) = &node.preview {
+                out.push_str(&format!("> {}\n", preview.replace('\n', " ")));
+            }
+            out.push('\n');
+            write_nodes(&node.children, out);
+        }
+    }
+
+    let mut out = format!(
+        "# {} ({} pages, {})\n\n",
+        tree.title, tree.total_pages, tree.source_type
+    );
+    write_nodes(&tree.nodes, &mut out);
+    out
+}
+
+#[derive(Default)]
+pub struct ToTreeOperation {
+    options: ToTreeOptions,
+}
+
+impl ToTreeOperation {
+    pub fn new(options: ToTreeOptions) -> Self {
+        Self { options }
+    }
+}
+
+impl PdfOperation for ToTreeOperation {
+    fn execute(&self, document: &mut dyn PdfDocument) -> OperationResult<()> {
+        let _ = &self.options;
+        let _ = document;
+        Err(PdfError::UnsupportedOperation("Not yet implemented".to_string()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lopdf::content::{Content, Operation};
+    use lopdf::{Stream, dictionary};
+
+    fn create_pdf_with_pages_and_outlines(with_outlines: bool) -> Vec<u8> {
+        let mut doc = Document::with_version("1.5");
+        let pages_id = doc.new_object_id();
+        let font_id = doc.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type1",
+            "BaseFont" => "Helvetica",
+        });
+        let resources_id = doc.add_object(dictionary! {
+            "Font" => dictionary! {
+                "F1" => font_id,
+            },
+        });
+
+        let page_texts = [
+            "1. Introduction\nThis is the introduction on page one.",
+            "1.1 Background\nBackground details on page two.",
+            "2. Methodology\nMethodology details on page three.",
+        ];
+
+        let mut page_ids = Vec::new();
+        for text in &page_texts {
+            let mut ops = Vec::new();
+            ops.push(Operation::new("BT", vec![]));
+            ops.push(Operation::new("Tf", vec!["F1".into(), 12.into()]));
+            ops.push(Operation::new("Td", vec![50.into(), 700.into()]));
+            for (idx, line) in text.lines().enumerate() {
+                if idx > 0 {
+                    ops.push(Operation::new("Td", vec![0.into(), (-20).into()]));
+                }
+                ops.push(Operation::new("Tj", vec![Object::string_literal(line)]));
+            }
+            ops.push(Operation::new("ET", vec![]));
+            let content = Content { operations: ops };
+            let content_id = doc.add_object(Stream::new(dictionary! {}, content.encode().unwrap()));
+            let page_id = doc.add_object(dictionary! {
+                "Type" => "Page",
+                "Parent" => pages_id,
+                "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+                "Resources" => resources_id,
+                "Contents" => content_id,
+            });
+            page_ids.push(page_id);
+        }
+
+        let kids: Vec<Object> = page_ids.iter().map(|&id| Object::Reference(id)).collect();
+        doc.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => kids,
+                "Count" => page_ids.len() as i64,
+            }),
+        );
+
+        let mut catalog = dictionary! {
+            "Type" => "Catalog",
+            "Pages" => pages_id,
+        };
+
+        if with_outlines {
+            let outlines_id = doc.new_object_id();
+            let item1_id = doc.new_object_id();
+            let item1_1_id = doc.new_object_id();
+            let item2_id = doc.new_object_id();
+
+            doc.objects.insert(
+                item1_1_id,
+                Object::Dictionary(dictionary! {
+                    "Title" => Object::string_literal("1.1 Background"),
+                    "Parent" => item1_id,
+                    "Dest" => vec![Object::Reference(page_ids[1]), Object::Name(b"Fit".to_vec())],
+                }),
+            );
+            doc.objects.insert(
+                item1_id,
+                Object::Dictionary(dictionary! {
+                    "Title" => Object::string_literal("1. Introduction"),
+                    "Parent" => outlines_id,
+                    "First" => item1_1_id,
+                    "Last" => item1_1_id,
+                    "Next" => item2_id,
+                    "Dest" => vec![Object::Reference(page_ids[0]), Object::Name(b"Fit".to_vec())],
+                }),
+            );
+            doc.objects.insert(
+                item2_id,
+                Object::Dictionary(dictionary! {
+                    "Title" => Object::string_literal("2. Methodology"),
+                    "Parent" => outlines_id,
+                    "Prev" => item1_id,
+                    "Dest" => vec![Object::Reference(page_ids[2]), Object::Name(b"Fit".to_vec())],
+                }),
+            );
+            doc.objects.insert(
+                outlines_id,
+                Object::Dictionary(dictionary! {
+                    "Type" => "Outlines",
+                    "First" => item1_id,
+                    "Last" => item2_id,
+                }),
+            );
+            catalog.set("Outlines", outlines_id);
+        }
+
+        let catalog_id = doc.add_object(catalog);
+        doc.trailer.set("Root", catalog_id);
+
+        let mut buf = Vec::new();
+        doc.save_to(&mut buf).unwrap();
+        buf
+    }
+
+    #[test]
+    fn test_to_tree_empty_document() {
+        let options = ToTreeOptions::default();
+        let bytes = vec![];
+        let result = to_tree_bytes(&bytes, &options);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_to_tree_with_outlines() {
+        let bytes = create_pdf_with_pages_and_outlines(true);
+        let out = to_tree_bytes(&bytes, &ToTreeOptions::default()).unwrap();
+        let tree: DocumentTree = serde_json::from_slice(&out).unwrap();
+        assert_eq!(tree.source_type, "pdf_outlines");
+        assert_eq!(tree.total_pages, 3);
+        assert_eq!(tree.nodes.len(), 2);
+        assert_eq!(tree.nodes[0].id, "1");
+        assert_eq!(tree.nodes[0].title, "1. Introduction");
+        assert_eq!(tree.nodes[0].start_page, 1);
+        assert_eq!(tree.nodes[0].end_page, 2);
+        assert_eq!(tree.nodes[0].children.len(), 1);
+        assert_eq!(tree.nodes[0].children[0].id, "1.1");
+        assert_eq!(tree.nodes[0].children[0].start_page, 2);
+        assert_eq!(tree.nodes[0].children[0].end_page, 2);
+        assert_eq!(tree.nodes[1].id, "2");
+        assert_eq!(tree.nodes[1].start_page, 3);
+        assert_eq!(tree.nodes[1].end_page, 3);
+        assert!(tree.nodes[0].token_estimate > 0);
+    }
+
+    #[test]
+    fn test_to_tree_heading_fallback() {
+        let bytes = create_pdf_with_pages_and_outlines(false);
+        let out = to_tree_bytes(&bytes, &ToTreeOptions::default()).unwrap();
+        let tree: DocumentTree = serde_json::from_slice(&out).unwrap();
+        assert_eq!(tree.source_type, "heading_heuristics");
+        assert_eq!(tree.total_pages, 3);
+        assert!(!tree.nodes.is_empty());
+    }
+
+    #[test]
+    fn test_to_tree_max_depth_and_include_content() {
+        let bytes = create_pdf_with_pages_and_outlines(true);
+        let options = ToTreeOptions {
+            max_depth: Some(1),
+            include_content: true,
+            ..Default::default()
+        };
+        let out = to_tree_bytes(&bytes, &options).unwrap();
+        let tree: DocumentTree = serde_json::from_slice(&out).unwrap();
+        assert!(tree.nodes[0].children.is_empty());
+        assert!(tree.nodes[0].content.is_some());
+    }
+}
