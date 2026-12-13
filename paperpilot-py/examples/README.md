@@ -24,6 +24,7 @@ pip install usepaperpilot
 - [`structured_extraction_zero_tokens.py`](./structured_extraction_zero_tokens.py) — Deterministic structured extraction (`extract_tables`, `extract_patterns`, `to_json`) locally at zero token cost.
 - [`llm_rag_pipeline.py`](./llm_rag_pipeline.py) — Standalone end-to-end script demonstrating Zero-Token RAG Ingestion, Privacy-Safe LLM Intake, Agent Pre-Flight & Cost Control, and LLM client integration (OpenAI-compatible, Ollama, Anthropic).
 - [`realtime_prod_ingestion.py`](./realtime_prod_ingestion.py) ([Open in Colab](https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/v0.11.0/paperpilot-py/examples/realtime_prod_ingestion.ipynb)) — Production-style concurrent PDF ingestion benchmark using `ThreadPoolExecutor` with GIL-released `to_markdown` and `chunk_rag`, plus an optional OpenAI-compatible local endpoint example.
+- [`vectorless_tree_rag_langchain.py`](./vectorless_tree_rag_langchain.py) — Vectorless Tree-Traversal RAG using `paperpilot.to_tree()` and LangChain `Document` objects with zero embeddings or vector database.
 
 ## Running
 
@@ -35,4 +36,5 @@ PYTHONPATH=paperpilot-py:paperpilot-py/python python3 paperpilot-py/examples/zer
 PYTHONPATH=paperpilot-py:paperpilot-py/python python3 paperpilot-py/examples/structured_extraction_zero_tokens.py
 python3 paperpilot-py/examples/llm_rag_pipeline.py
 PYTHONPATH=paperpilot-py/python python3 paperpilot-py/examples/realtime_prod_ingestion.py
+PYTHONPATH=paperpilot-py/python python3 paperpilot-py/examples/vectorless_tree_rag_langchain.py
 ```
