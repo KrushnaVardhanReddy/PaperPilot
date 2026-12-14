@@ -75,6 +75,8 @@
   - Added `/tools/<slug>` SEO routes + `apps/web/public/sitemap.xml`.
 
 - **Phase 6.4 (`v0.12.0+` — Planned Competitive & Enterprise Enhancements)**:
+  - **P0**: Bounding-box citations (`bbox` `(page, x, y, w, h)`) in `to_markdown`, `to_tree`, and `extract_tables` for verifiable AI/RAG source highlighting.
+  - **P0**: Public layout & complex-table accuracy benchmarks (alongside `BENCHMARKS.md` speed benchmarks) to drive developer trust and organic growth.
   - **P0**: Unified multi-format ingestion (DOCX, PPTX, XLSX, HTML, EPUB → `to_markdown` & `chunk_rag` in `paperpilot-py`).
   - **P0**: LaTeX formula reconstruction & complex/borderless table extraction accuracy.
   - **P1**: Streaming / per-page generator API (`page_chunks=True`) in `paperpilot-py` for large PDFs.
