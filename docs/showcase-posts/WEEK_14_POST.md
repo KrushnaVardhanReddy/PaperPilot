@@ -40,12 +40,12 @@ Drop confidential financials into PaperPilot Desktop -> Check "Disable Copying",
 
 💻 **CLI (Sub-15ms Terminal Security Command)**
 ```bash
-paperpilot encrypt -i financials.pdf -o vault.pdf   --user-pw "Client2026!" --owner-pw "AdminSecret!"   --cipher aes-256 --no-copy --no-print
+paperpilot encrypt --input financials.pdf --output vault.pdf --user-password "Client2026!" --owner-password "AdminSecret!"
 ```
 
 🌐 **Python / REST API (Sub-5ms Microservice)**
 ```python
-resp = requests.post("http://localhost:8080/api/v1/encrypt", json={
+resp = requests.post("http://localhost:8080/api/v1/pdf/tools/pdf_encrypt", json={
     "input_path": "tax_return.pdf",
     "user_password": "TaxClient987!",
     "cipher": "aes-256"

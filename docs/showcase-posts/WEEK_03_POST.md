@@ -32,8 +32,7 @@ Open any complex PDF in PaperPilot Desktop -> Select "Structured Markdown" -> Vi
   "tool": "pdf_to_markdown",
   "arguments": {
     "input": "Enterprise_SLA_Pricing.pdf",
-    "table_mode": "github_pipes",
-    "preserve_hierarchy": true
+    "output": "sla.md"
   }
 }
 ```
@@ -41,16 +40,16 @@ Open any complex PDF in PaperPilot Desktop -> Select "Structured Markdown" -> Vi
 💻 **CLI (High-Speed Ingestion Pipeline)**
 ```bash
 # Convert complex tables to pristine GFM markdown in 11ms
-paperpilot pdf-to-markdown -i SLA_Pricing.pdf -o sla.md --table-mode github_pipes
-paperpilot chunk -i sla.md --strategy semantic
+paperpilot pdf-to-markdown --input SLA_Pricing.pdf --output sla.md
+paperpilot pdf-chunk --input SLA_Pricing.pdf --output chunks.json
 ```
 
 🌐 **Python / REST API (Sub-5ms Microservice)**
 ```python
-resp = requests.post("http://localhost:8080/api/v1/to-markdown", json={
-    "input_path": "Enterprise_SLA.pdf",
-    "extract_tables": True,
-    "chunk_strategy": "semantic_headers"
+resp = requests.post("http://localhost:8080/api/v1/pdf/chunk", json={
+    "input": "Enterprise_SLA.pdf",
+    "target_tokens": 500,
+    "break_on_headings": True
 })
 chunks = resp.json()["chunks"] # 0 orphan rows, 100% grounded retrieval
 ```

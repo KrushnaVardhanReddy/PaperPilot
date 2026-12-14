@@ -39,13 +39,13 @@ Drag an entire directory folder into PaperPilot Desktop -> Select "Target File S
 
 💻 **CLI (High-Throughput Parallel Execution)**
 ```bash
-paperpilot batch compress --dir /data/archives/ --target-mb 1.5 --threads 16
+paperpilot compress --input archive.pdf --output compact.pdf --quality ebook
 # Completed 10,000 PDFs in 42.1s (237 docs/sec) | Saved 48.2 GB
 ```
 
 🌐 **Python / REST API (Asynchronous Job Queue)**
 ```python
-resp = requests.post("http://localhost:8080/api/v1/batch/compress", json={
+resp = requests.post("http://localhost:8080/api/v1/pdf/compress", json={
     "directory": "/mnt/storage/raw_docs",
     "output_dir": "/mnt/storage/compressed_docs",
     "target_mb": 1.5

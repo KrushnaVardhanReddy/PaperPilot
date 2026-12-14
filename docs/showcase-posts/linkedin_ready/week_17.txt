@@ -28,11 +28,10 @@ Drop an unindexed PDF into PaperPilot Desktop -> Click "Auto-Generate Outline" -
 }
 ⠀
 💻 CLI (Sub-20ms Terminal Indexing)
-paperpilot toc -i manual.pdf -o manual_indexed.pdf --depth 3
-paperpilot bookmark add -i report.pdf -o report_bm.pdf --title "Executive Summary" --page 3
+paperpilot bookmarks --input manual.pdf --output bookmarks.json
 ⠀
 🌐 Python / REST API (Sub-10ms Microservice)
-resp = requests.post("http://localhost:7823/api/v1/toc", json={
+resp = requests.post("http://localhost:7823/api/v1/pdf/tools/pdf_bookmarks", json={
 "input_path": "audit_report.pdf",
 "output_path": "audit_report_indexed.pdf"
 }) # Complete 300-page outline built in 8.1ms

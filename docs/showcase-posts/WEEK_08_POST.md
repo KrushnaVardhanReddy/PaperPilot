@@ -39,15 +39,16 @@ Reorder discovery filings with drag-and-drop -> Set prefix "EXHIBIT-A-" with sta
 
 💻 **CLI (Sub-25ms Terminal Pipeline)**
 ```bash
-paperpilot merge -i pleading.pdf exhibits/*.pdf -o bundle.pdf
-paperpilot bates -i bundle.pdf -o discovery.pdf --prefix "EX-2026-" --start 1
-paperpilot watermark -i discovery.pdf -o final.pdf --text "CONFIDENTIAL"
+paperpilot merge --input pleading.pdf exhibits/*.pdf --output bundle.pdf
+paperpilot bates --input bundle.pdf --output discovery.pdf --prefix "EX-2026-" --start 1
+paperpilot watermark --input discovery.pdf --output final.pdf --text "CONFIDENTIAL"
 ```
 
 🌐 **Python / REST API (Sub-10ms Microservice)**
 ```python
-resp = requests.post("http://localhost:8080/api/v1/bates", json={
-    "input_path": "bundle.pdf",
+resp = requests.post("http://localhost:8080/api/v1/pdf/tools/pdf_bates", json={
+    "input": "bundle.pdf",
+    "output": "discovery.pdf",
     "output_path": "discovery_stamped.pdf",
     "prefix": "SEC-INVESTIGATION-",
     "start_number": 1001

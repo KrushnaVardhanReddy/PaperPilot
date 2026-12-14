@@ -30,10 +30,8 @@ Drag `contract_v1.0.pdf` and `contract_v1.1.pdf` into PaperPilot Desktop -> Visu
   "server": "paperpilot",
   "tool": "pdf_compare",
   "arguments": {
-    "original": "contract_v1.0.pdf",
-    "revised": "contract_v1.1.pdf",
-    "mode": "structural_ast",
-    "verify_signatures": true
+    "input": "contract_v1.0.pdf",
+    "input_b": "contract_v1.1.pdf"
   }
 }
 ```
@@ -41,15 +39,15 @@ Drag `contract_v1.0.pdf` and `contract_v1.1.pdf` into PaperPilot Desktop -> Visu
 💻 **CLI (Terminal Audit One-Liner)**
 ```bash
 # Structural AST diff and digital signature audit in 11ms
-paperpilot compare contract_v1.0.pdf contract_v1.1.pdf --format json
-paperpilot verify -i contract_v1.1.pdf # => REJECTED: Digest mismatch post-signing
+paperpilot compare --input contract_v1.0.pdf --input-b contract_v1.1.pdf --json
+paperpilot pdf-validate-signatures --input contract_v1.1.pdf --output sig_report.json # => REJECTED: Digest mismatch post-signing
 ```
 
 🌐 **Python / REST API (Sub-5ms Webhook Approval Gate)**
 ```python
-resp = requests.post("http://localhost:8080/api/v1/compare", json={
-    "original_path": "contract_v1.0.pdf",
-    "revised_path": "contract_v1.1.pdf"
+resp = requests.post("http://localhost:8080/api/v1/pdf/compare", json={
+    "input": "contract_v1.0.pdf",
+    "input_b": "contract_v1.1.pdf"
 })
 if resp.json()["tamper_detected"]:
     raise SecurityException("Unauthorized contract modification detected!")

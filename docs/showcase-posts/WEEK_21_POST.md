@@ -39,13 +39,12 @@ Drop pitch slides into PaperPilot Desktop -> Select "Vision Model Resolution (15
 
 💻 **CLI (Sub-30ms Terminal Rasterization)**
 ```bash
-paperpilot to-png -i deck.pdf -o ./slides/ --dpi 150
-paperpilot thumbnail -i deck.pdf -o thumb.png --width 400
+paperpilot render --input deck.pdf --output ./slides/ --dpi 150
 ```
 
 🌐 **Python / REST API (Sub-15ms Vision Microservice)**
 ```python
-resp = requests.post("http://localhost:8080/api/v1/to-png", json={
+resp = requests.post("http://localhost:8080/api/v1/pdf/render-page", json={
     "input_path": "schematic.pdf",
     "page": 1,
     "dpi": 200

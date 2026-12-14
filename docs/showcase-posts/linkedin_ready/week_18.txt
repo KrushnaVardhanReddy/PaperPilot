@@ -28,11 +28,11 @@ Drop a massive document into PaperPilot Desktop -> Select pages 12 through 16 in
 }
 ⠀
 💻 CLI (Sub-10ms Terminal Slicing)
-paperpilot extract-pages -i mega_report.pdf -o slice.pdf --pages 1-5,42-45
-paperpilot crop -i slice.pdf -o focused.pdf --margin-top 50 --margin-bottom 50
+paperpilot extract-pages --input mega_report.pdf --output slice.pdf --pages 1-5,42-45
+paperpilot crop --input slice.pdf --output focused.pdf --rect 50,50,500,700
 ⠀
 🌐 Python / REST API (Sub-5ms Slicing Payload)
-resp = requests.post("http://localhost:7823/api/v1/extract-pages", json={
+resp = requests.post("http://localhost:7823/api/v1/pdf/tools/pdf_extract_pages", json={
 "input_path": "annual_filing.pdf",
 "pages": "80-85"
 })

@@ -29,13 +29,13 @@ Drag monthly invoices into PaperPilot Desktop -> Toggle "Extract JSON", "Lossles
 }
 ⠀
 💻 CLI (Terminal Batch Automation)
-paperpilot extract-form -i invoice.pdf -o invoice.json
-paperpilot compress -i invoice.pdf -o invoice_compact.pdf --target-mb 1.0
-paperpilot encrypt -i invoice_compact.pdf -o vault.pdf --aes-256 --user-pw "Pass2026!"
+paperpilot form read-form --input invoice.pdf --output invoice.json
+paperpilot compress --input invoice.pdf --output invoice_compact.pdf --quality ebook
+paperpilot encrypt --input invoice_compact.pdf --output vault.pdf --user-password "Pass2026!"
 ⠀
 🌐 n8n / REST API (Sub-5ms Webhook Node)
-resp = requests.post("http://localhost:7823/api/v1/extract-form", json={
-"input_path": "/invoices/inv_9482.pdf"
+resp = requests.post("http://localhost:7823/api/v1/pdf/tools/pdf_read_form", json={
+"input": "/invoices/inv_9482.pdf"
 })
 data = resp.json()["data"] # Sub-5ms response inside n8n HTTP Request node
 ⠀

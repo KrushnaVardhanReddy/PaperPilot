@@ -39,17 +39,17 @@ Drop an unreadable or crashed PDF into PaperPilot Desktop -> Visual diagnostic s
 
 💻 **CLI (Sub-15ms Diagnostic & Repair)**
 ```bash
-paperpilot doctor -i damaged_contract.pdf
-paperpilot repair -i damaged_contract.pdf -o healed.pdf --rebuild-xref
+paperpilot doctor
+paperpilot pdf-repair --input damaged_contract.pdf --output healed.pdf
 ```
 
 🌐 **Python / REST API (Resilient Ingestion Gateway)**
 ```python
 try:
-    doc = requests.post("http://localhost:8080/api/v1/extract", json={"path": "doc.pdf"})
+    doc = requests.post("http://localhost:8080/api/v1/pdf/extract-text", json={"path": "doc.pdf"})
 except Exception:
     # Auto-heal on failure
-    requests.post("http://localhost:8080/api/v1/repair", json={"path": "doc.pdf", "output": "doc_healed.pdf"})
+    requests.post("http://localhost:8080/api/v1/pdf/tools/pdf_repair", json={"path": "doc.pdf", "output": "doc_healed.pdf"})
 ```
 
 Give your autonomous agents the resilience to heal corrupted enterprise documents on the fly.

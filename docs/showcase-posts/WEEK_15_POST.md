@@ -39,13 +39,13 @@ Drop `blueprint_v1.pdf` and `blueprint_v2.pdf` into PaperPilot Desktop -> Move t
 
 💻 **CLI (Sub-35ms Visual Comparison)**
 ```bash
-paperpilot compare-visual -a plan_v1.pdf -b plan_v2.pdf -o diff_overlay.png --dpi 300
+paperpilot compare --input plan_v1.pdf --input-b plan_v2.pdf --output diff.pdf
 # Visual discrepancy score: 2.4% difference detected on Page 3
 ```
 
 🌐 **Python / REST API (Sub-15ms Webhook Diff)**
 ```python
-resp = requests.post("http://localhost:8080/api/v1/compare-visual", json={
+resp = requests.post("http://localhost:8080/api/v1/pdf/compare", json={
     "file_a": "drawing_rev1.pdf",
     "file_b": "drawing_rev2.pdf",
     "generate_overlay": True

@@ -255,10 +255,10 @@ def render_scene3_cli_api(state):
     cy = wy + 55
     prompt = "$ "
     draw.text((cx, cy), prompt, font=font_mono_md, fill=(80, 220, 120))
-    cmd1 = "paperpilot bates -i exhibit_bundle.pdf \\"
+    cmd1 = "paperpilot bates --input exhibit_bundle.pdf \\"
     draw.text((cx + 20, cy), cmd1, font=font_mono_sm, fill=(240, 245, 255))
     cy += 20
-    cmd2 = "  -o bundle_stamped.pdf --prefix 'CASE-2026-'"
+    cmd2 = "  --output bundle_stamped.pdf --prefix 'CASE-2026-'"
     draw.text((cx + 20, cy), cmd2, font=font_mono_sm, fill=(240, 245, 255))
     cy += 26
     draw.text((cx + 20, cy), "✓ Bates stamped 6 pages in 14.1ms", font=font_mono_sm, fill=(80, 220, 140))
@@ -266,7 +266,7 @@ def render_scene3_cli_api(state):
     cy += 48
 
     draw.text((cx, cy), prompt, font=font_mono_md, fill=(80, 220, 120))
-    cmd3 = "paperpilot split -i bundle_stamped.pdf -r 1-2,3-4,5-6"
+    cmd3 = "paperpilot split --input bundle_stamped.pdf --pages 1-2"
     draw.text((cx + 20, cy), cmd3, font=font_mono_sm, fill=(240, 245, 255))
     cy += 24
     draw.text((cx + 20, cy), "✓ Split into 3 legal exhibits in 8.6ms", font=font_mono_sm, fill=(80, 220, 140))

@@ -40,13 +40,13 @@ Drop workflow frames or documents into PaperPilot Desktop -> Select "Showcase GI
 
 💻 **CLI (Terminal Showcase Generator)**
 ```bash
-paperpilot showcase-gif -d ./frames/ -o walkthrough.gif --fps 10 --optimize-palette
+paperpilot showcase-gif --input before.pdf --output walkthrough.gif
 # Generated 1200x675 crisp animated GIF (198 KB) in 1.4s
 ```
 
 🌐 **Python / REST API (Sub-second Media Engine)**
 ```python
-resp = requests.post("http://localhost:8080/api/v1/showcase_gif", json={
+resp = requests.post("http://localhost:8080/api/v1/pdf/showcase-gif", json={
     "input_directory": "./frames",
     "output_path": "showcase.gif",
     "two_pass_palette": True

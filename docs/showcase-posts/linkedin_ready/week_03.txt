@@ -23,24 +23,20 @@ Open any complex PDF in PaperPilot Desktop -> Select "Structured Markdown" -> Vi
 "server": "paperpilot",
 "tool": "pdf_to_markdown",
 "arguments": {
-"input": "Enterprise_SLA_Pricing.pdf",
-"table_mode": "github_pipes",
-"preserve_hierarchy": true
+"input_path": "Enterprise_SLA_Pricing.pdf",
+"output_path": "Enterprise_SLA_Pricing.md"
 }
 }
 ⠀
 💻 CLI (High-Speed Ingestion Pipeline)
-# Convert complex tables to pristine GFM markdown in 11ms
-paperpilot pdf-to-markdown -i SLA_Pricing.pdf -o sla.md --table-mode github_pipes
-paperpilot chunk -i sla.md --strategy semantic
+# Convert complex tables to pristine GFM markdown & semantic RAG chunks
+paperpilot pdf-to-markdown --input SLA_Pricing.pdf --output sla.md
+paperpilot pdf-chunk --input SLA_Pricing.pdf --target-tokens 500 --overlap 50 --json
 ⠀
-🌐 Python / REST API (Sub-5ms Microservice)
-resp = requests.post("http://localhost:7823/api/v1/to-markdown", json={
-"input_path": "Enterprise_SLA.pdf",
-"extract_tables": True,
-"chunk_strategy": "semantic_headers"
-})
-chunks = resp.json()["chunks"] # 0 orphan rows, 100% grounded retrieval
+🌐 Python (Sub-5ms Native Rust Bindings)
+import paperpilot
+markdown = paperpilot.to_markdown("Enterprise_SLA.pdf")
+chunks = paperpilot.chunk_rag("Enterprise_SLA.pdf", max_tokens=500) # 0 orphan rows, 100% grounded retrieval
 ⠀
 Garbage in, garbage out. High-performance RAG starts with structure-aware document parsing.
 ⠀

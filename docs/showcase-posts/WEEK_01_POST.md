@@ -38,15 +38,15 @@ Let your AI agent orchestrate compliance locally:
 
 💻 **CLI (Sub-15ms Terminal Execution)**
 ```bash
-paperpilot redact -i contract.pdf -o safe.pdf --regex '\d{3}-\d{2}-\d{4}'
-paperpilot hash -i safe.pdf # => SHA-256 verified audit seal
+paperpilot redact --input contract.pdf --output safe.pdf --regex '\d{3}-\d{2}-\d{4}'
+paperpilot hash --input safe.pdf # => SHA-256 verified audit seal
 ```
 
 🌐 **Python / REST API (Sub-5ms Microservice)**
 ```python
-resp = requests.post("http://localhost:8080/api/v1/redact", json={
-    "input_path": "contract.pdf",
-    "output_path": "safe.pdf",
+resp = requests.post("http://localhost:8080/api/v1/pdf/tools/pdf_redact", json={
+    "input": "contract.pdf",
+    "output": "safe.pdf",
     "regex": r"\d{3}-\d{2}-\d{4}"
 }) # Completed in 3.8ms
 ```

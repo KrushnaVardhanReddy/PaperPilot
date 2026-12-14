@@ -263,10 +263,10 @@ def render_scene3_cli_api(state):
     cy = wy + 55
     prompt = "$ "
     draw.text((cx, cy), prompt, font=font_mono_md, fill=(80, 220, 120))
-    cmd1 = "paperpilot pdf-to-markdown -i SLA_Pricing.pdf \\"
+    cmd1 = "paperpilot pdf-to-markdown --input SLA_Pricing.pdf \\"
     draw.text((cx + 20, cy), cmd1, font=font_mono_sm, fill=(240, 245, 255))
     cy += 20
-    cmd2 = "  -o sla.md --table-mode github_pipes"
+    cmd2 = "  --output sla.md"
     draw.text((cx + 20, cy), cmd2, font=font_mono_sm, fill=(240, 245, 255))
     cy += 26
     draw.text((cx + 20, cy), "✓ Structured markdown generated in 11.2ms", font=font_mono_sm, fill=(80, 220, 140))
@@ -274,7 +274,7 @@ def render_scene3_cli_api(state):
     cy += 48
 
     draw.text((cx, cy), prompt, font=font_mono_md, fill=(80, 220, 120))
-    cmd3 = "paperpilot chunk -i sla.md --strategy semantic"
+    cmd3 = "paperpilot pdf-chunk --input SLA_Pricing.pdf --json"
     draw.text((cx + 20, cy), cmd3, font=font_mono_sm, fill=(240, 245, 255))
     cy += 24
     draw.text((cx + 20, cy), "✓ Produced 8 semantic chunks without table splitting", font=font_mono_sm, fill=(80, 220, 140))

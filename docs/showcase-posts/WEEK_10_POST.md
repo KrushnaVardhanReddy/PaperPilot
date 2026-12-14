@@ -38,14 +38,14 @@ Drag Word documents, slide decks, or spreadsheets into PaperPilot Desktop -> Sel
 
 💻 **CLI (Sub-20ms Terminal Conversion)**
 ```bash
-paperpilot docx-to-md -i architecture.docx -o context.md
-paperpilot pptx-to-text -i roadmap.pptx -o slides.txt --notes
-paperpilot xlsx-to-csv -i financials.xlsx -o balance_sheet.csv
+paperpilot office to-markdown --input architecture.docx --output context.md
+paperpilot office extract --input roadmap.pptx --output slides.txt
+paperpilot office excel-to-csv --input financials.xlsx --output balance_sheet.csv
 ```
 
 🌐 **Python / REST API (Sub-5ms Webhook Ingestion)**
 ```python
-resp = requests.post("http://localhost:8080/api/v1/docx_to_md", json={
+resp = requests.post("http://localhost:8080/api/v1/pdf/office-to-markdown", json={
     "input_path": "specs.docx",
     "preserve_tables": True
 })

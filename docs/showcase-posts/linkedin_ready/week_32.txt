@@ -1,0 +1,28 @@
+Python is the language of AI, but pure-Python PDF parsing is often the slowest bottleneck in your ingestion pipeline. ⚡
+⠀
+PaperPilot's Python SDK (pip install paperpilot) wraps our native Rust engine via PyO3—giving you 0.68 ms – 3.2 ms execution across 48 document tools, with zero subprocess overhead and zero GIL contention.
+⠀
+🐍 Python SDK (In-Memory Bytes, Sub-Millisecond)
+import paperpilot
+
+# Tree-traversal RAG extraction (~0.68ms)
+tree_json = paperpilot.to_tree("contract.pdf")
+
+# Structured Markdown & semantic RAG chunking (~1.2ms - 3.2ms)
+markdown = paperpilot.to_markdown("contract.pdf")
+chunks = paperpilot.chunk_rag("contract.pdf", max_tokens=500)
+
+# Irreversible PII redaction before LLM calls
+paperpilot.redact("contract.pdf", "safe.pdf", regex=r"\d{3}-\d{2}-\d{4}")
+⠀
+💻 CLI (Same Rust Core)
+paperpilot pdf-chunk --input contract.pdf --target-tokens 500 --overlap 50 --json
+⠀
+Stop waiting seconds per document in Python. Process thousands of pages per second locally.
+⠀
+⚡ Try it now or wire it into your agent:
+• Python SDK: pip install paperpilot
+• AI Agent / Claude MCP: npx -y @usepaperpilot/mcp
+• Website & Downloads: https://usepaperpilot.com
+⠀
+#Python #Rust #PyO3 #Performance #AI #RAG #OpenSource #PaperPilot

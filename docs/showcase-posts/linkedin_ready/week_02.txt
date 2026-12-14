@@ -22,6 +22,7 @@ Ask Claude: *"Stamp exhibit_bundle.pdf with prefix 'CASE-2026-', bottom-right co
 "tool": "pdf_bates",
 "arguments": {
 "input": "exhibit_bundle.pdf",
+"output": "stamped.pdf",
 "prefix": "CASE-2026-",
 "start": 1,
 "position": "bottom-right"
@@ -29,12 +30,13 @@ Ask Claude: *"Stamp exhibit_bundle.pdf with prefix 'CASE-2026-', bottom-right co
 }
 ⠀
 💻 CLI (High-Speed Batch Terminal)
-paperpilot bates -i bundle.pdf -o stamped.pdf --prefix "CASE-2026-" --start 1
-paperpilot split -i stamped.pdf --ranges "1-2,3-4,5-6" -o "./exhibits/"
+paperpilot bates --input bundle.pdf --output stamped.pdf --prefix "CASE-2026-" --start 1
+paperpilot split --input stamped.pdf --pages "1-2,3-4,5-6" --output "./exhibits/"
 ⠀
 🌐 Python / REST API (Sub-5ms Discovery Service)
-resp = requests.post("http://localhost:7823/api/v1/bates", json={
-"input_path": "bundle.pdf",
+resp = requests.post("http://localhost:7823/api/v1/pdf/tools/pdf_bates", json={
+"input": "bundle.pdf",
+"output": "stamped.pdf",
 "prefix": "CASE-2026-",
 "start": 1,
 "position": "bottom-right"

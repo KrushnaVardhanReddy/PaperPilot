@@ -39,9 +39,9 @@ Launch PaperPilot Desktop -> Click "Local AI Gateway" -> Point Open-WebUI, Ollam
 
 💻 **CLI (High-Speed Terminal Extraction)**
 ```bash
-paperpilot gateway --port 7823
+paperpilot serve --port 7823
 # Or extract tables directly to stdout:
-paperpilot extract -i quarterly_financial_report.pdf --format markdown
+paperpilot pdf-to-markdown --input quarterly_financial_report.pdf --output report.md
 ```
 
 🌐 **Open-WebUI / REST API (Drop-in Wire Compatibility)**

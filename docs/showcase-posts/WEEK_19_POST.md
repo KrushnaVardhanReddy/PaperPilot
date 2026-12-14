@@ -40,13 +40,13 @@ Drag a PDF into PaperPilot Desktop -> Inspect detected metadata leaks in the red
 
 💻 **CLI (Sub-10ms Terminal Scrubbing)**
 ```bash
-paperpilot inspect -i draft.pdf # Inspect author, software, and timestamp tags
-paperpilot strip-metadata -i draft.pdf -o public.pdf --all
+paperpilot info --input draft.pdf # Inspect author, software, and timestamp tags
+paperpilot sanitize --input draft.pdf --output public.pdf
 ```
 
 🌐 **Python / REST API (Sub-5ms Security Gateway)**
 ```python
-resp = requests.post("http://localhost:8080/api/v1/strip-metadata", json={
+resp = requests.post("http://localhost:8080/api/v1/pdf/sanitize", json={
     "input_path": "court_filing.pdf",
     "wipe_all": True
 }) # 100% sanitized in 3.6ms

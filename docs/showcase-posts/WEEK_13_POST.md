@@ -43,13 +43,13 @@ Drag an IRS W-9 or I-9 form into PaperPilot Desktop -> Fill fields via clean vis
 
 💻 **CLI (Terminal Form Automation)**
 ```bash
-paperpilot read-form -i form.pdf -o schema.json
-paperpilot fill-form -i form.pdf -o filled.pdf --data '{"Name":"John Doe","Agree":true}' --flatten
+paperpilot form read-form --input form.pdf --output schema.json
+paperpilot form fill-form --input form.pdf --output filled.pdf --data '{"Name":"John Doe","Agree":true}'
 ```
 
 🌐 **Python / REST API (Sub-5ms Webhook Ingestion)**
 ```python
-resp = requests.post("http://localhost:8080/api/v1/fill-form", json={
+resp = requests.post("http://localhost:8080/api/v1/pdf/tools/pdf_fill_form", json={
     "template_path": "irs_w9.pdf",
     "fields": {"business_name": "Acme Corp", "ein": "12-3456789"},
     "flatten": True

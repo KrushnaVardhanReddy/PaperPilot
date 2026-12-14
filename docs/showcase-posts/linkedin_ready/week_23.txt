@@ -21,8 +21,8 @@ Inspect audit logs, verify local certificate signatures, and toggle air-gapped s
 Claude Desktop, Cursor, and enterprise agents execute tool calls with 100% deterministic schema conformance.
 ⠀
 💻 CLI (Sub-5ms Health & Audit Check)
-paperpilot mcp audit # Verifies schema contracts and security policies
-paperpilot doctor --strict # Comprehensive runtime sanity check
+paperpilot list-tools # Lists all available tools and capabilities
+paperpilot doctor # Comprehensive runtime sanity check
 ⠀
 🌐 Python / REST API (OpenAPI 3.1 Conformance)
 resp = requests.get("http://localhost:7823/openapi.json")

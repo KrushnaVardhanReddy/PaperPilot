@@ -39,14 +39,14 @@ Drag crooked scans into PaperPilot Desktop -> Click "Auto-Deskew & Crop Content"
 
 💻 **CLI (Sub-20ms Terminal CV Pipeline)**
 ```bash
-paperpilot img-deskew -i crooked.png -o straight.png
-paperpilot img-crop -i straight.png -o clean.png --auto-border
-paperpilot img-optimize -i clean.png -o for_llm.webp --target-kb 400
+paperpilot img-deskew --input crooked.png --output straight.png
+paperpilot img-crop-to-content --input straight.png --output clean.png
+paperpilot img-optimize-for-llm --input clean.png --output for_llm.webp
 ```
 
 🌐 **Python / REST API (Sub-10ms CV Microservice)**
 ```python
-resp = requests.post("http://localhost:8080/api/v1/cv/prep", json={
+resp = requests.post("http://localhost:8080/api/v1/pdf/img-optimize-for-llm", json={
     "image_path": "scan.jpg",
     "deskew": True,
     "crop_margins": True

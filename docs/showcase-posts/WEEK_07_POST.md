@@ -39,15 +39,15 @@ Drag in legacy documents -> Select "ISO PDF/A-2b Standard" -> Click "Convert & O
 
 💻 **CLI (Sub-20ms Terminal Execution)**
 ```bash
-paperpilot pdf_to_pdfa -i clinical_988.pdf -o archive.pdf --profile pdfa-2b
-paperpilot optimize -i archive.pdf -o archive_opt.pdf # -66% size
+paperpilot pdf-a --input clinical_988.pdf --output archive.pdf
+paperpilot compress --input archive.pdf --output archive_opt.pdf --quality ebook # -66% size
 ```
 
 🌐 **Python / REST API (Sub-5ms Webhook Payload)**
 ```python
-resp = requests.post("http://localhost:8080/api/v1/pdf_to_pdfa", json={
-    "input_path": "clinical_988.pdf",
-    "profile": "pdfa-2b"
+resp = requests.post("http://localhost:8080/api/v1/pdf/tools/pdf_to_pdfa", json={
+    "input": "clinical_988.pdf",
+    "output": "archive.pdf"
 }) # Verified ISO 19005-2 in 4.2ms
 ```
 

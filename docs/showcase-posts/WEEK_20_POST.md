@@ -38,13 +38,13 @@ Drop a 50-page research paper into PaperPilot Desktop -> Click "Harvest Embedded
 
 💻 **CLI (Sub-25ms Terminal Figure Extraction)**
 ```bash
-paperpilot extract-images -i paper.pdf -o ./figures/ --format png
-paperpilot optimize-img -i ./figures/*.png --quality 85
+paperpilot extract-images --input paper.pdf --output ./figures/
+paperpilot img-optimize-for-llm --input ./figures/fig1.png --output ./figures/fig1_opt.webp
 ```
 
 🌐 **Python / REST API (Sub-15ms Figure Extraction)**
 ```python
-resp = requests.post("http://localhost:8080/api/v1/extract-images", json={
+resp = requests.post("http://localhost:8080/api/v1/pdf/tools/pdf_extract_images", json={
     "input_path": "patent_spec.pdf",
     "output_dir": "/tmp/figures"
 })

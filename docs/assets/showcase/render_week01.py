@@ -310,10 +310,10 @@ def render_scene3_cli_api(state):
     cy = wy + 55
     prompt = "$ "
     draw.text((cx, cy), prompt, font=font_mono_md, fill=(80, 220, 120))
-    cmd1 = "paperpilot redact -i agreement.pdf \\"
+    cmd1 = "paperpilot redact --input agreement.pdf \\"
     draw.text((cx + 20, cy), cmd1, font=font_mono_sm, fill=(240, 245, 255))
     cy += 20
-    cmd2 = "  -o safe.pdf --regex '\\d{3}-\\d{2}-\\d{4}'"
+    cmd2 = "  --output safe.pdf --regex '\\d{3}-\\d{2}-\\d{4}'"
     draw.text((cx + 20, cy), cmd2, font=font_mono_sm, fill=(240, 245, 255))
     cy += 26
     draw.text((cx + 20, cy), "✓ Stream redaction completed in 12.4ms", font=font_mono_sm, fill=(80, 220, 140))
@@ -321,14 +321,14 @@ def render_scene3_cli_api(state):
     cy += 48
 
     draw.text((cx, cy), prompt, font=font_mono_md, fill=(80, 220, 120))
-    cmd3 = "paperpilot hash -i safe.pdf"
+    cmd3 = "paperpilot hash --input safe.pdf"
     draw.text((cx + 20, cy), cmd3, font=font_mono_sm, fill=(240, 245, 255))
     cy += 24
     draw.text((cx + 20, cy), "SHA-256: 4f9a88b14e2...c1e3 (VERIFIED)", font=font_mono_sm, fill=(100, 200, 255))
     cy += 40
 
     draw.text((cx, cy), prompt, font=font_mono_md, fill=(80, 220, 120))
-    cmd4 = "paperpilot extract-text -i safe.pdf | grep SSN"
+    cmd4 = "paperpilot extract-text --input safe.pdf | grep SSN"
     draw.text((cx + 20, cy), cmd4, font=font_mono_sm, fill=(240, 245, 255))
     cy += 24
     draw.text((cx + 20, cy), "[0 matches found — byte stream 100% sanitized]", font=font_mono_sm, fill=(255, 120, 120))

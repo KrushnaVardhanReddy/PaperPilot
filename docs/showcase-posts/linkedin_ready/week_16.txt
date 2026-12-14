@@ -29,11 +29,10 @@ Drag a grainy scanned receipt or contract into PaperPilot Desktop -> Select "Mul
 }
 ⠀
 💻 CLI (Sub-second Terminal OCR)
-paperpilot ocr -i customs_bill.pdf -o clean_text.txt --lang eng+deu
-paperpilot clean-text -i clean_text.txt -o prompt_context.md
+paperpilot ocr --input customs_bill.pdf --output clean_text.txt --format txt
 ⠀
 🌐 Python / REST API (Sub-50ms OCR Microservice)
-resp = requests.post("http://localhost:7823/api/v1/ocr", json={
+resp = requests.post("http://localhost:7823/api/v1/pdf/tools/pdf_ocr", json={
 "input_path": "receipt_scan.pdf",
 "clean_whitespace": True
 })

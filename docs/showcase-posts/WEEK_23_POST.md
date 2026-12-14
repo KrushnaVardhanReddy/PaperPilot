@@ -29,8 +29,8 @@ Claude Desktop, Cursor, and enterprise agents execute tool calls with 100% deter
 
 💻 **CLI (Sub-5ms Health & Audit Check)**
 ```bash
-paperpilot mcp audit # Verifies schema contracts and security policies
-paperpilot doctor --strict # Comprehensive runtime sanity check
+paperpilot list-tools # Lists all available tools and capabilities
+paperpilot doctor # Comprehensive runtime sanity check
 ```
 
 🌐 **Python / REST API (OpenAPI 3.1 Conformance)**
