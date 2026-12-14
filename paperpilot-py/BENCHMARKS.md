@@ -75,6 +75,29 @@ Median and mean times are aggregated across all 5 real PDF fixtures (throughput 
 | `bookmarks` | 0.838 | 0.782 | 35.99 | 3089.1 | bytes |
 | `decrypt / decrypt_bytes` | 0.831 | 0.884 | 9.10 | 9622.0 | slides_8_pages.pdf (encrypted) |
 
+## Accuracy Benchmarks
+
+Deterministic layout, heading hierarchy, and table extraction accuracy benchmarks (`paperpilot-py/benchmarks/run_accuracy_benchmarks.py`):
+
+| Benchmark | Metric | Observed Value |
+| --- | --- | ---: |
+| Reading Order & Multi-Column (`to_markdown`) | Token F1 | 1.0000 |
+| Reading Order & Multi-Column (`to_markdown`) | Normalized Levenshtein Similarity | 1.0000 |
+| Reading Order & Multi-Column (`to_markdown`) | Column Order Preserved | `true` |
+| Heading Hierarchy & BBox (`to_tree(..., include_bbox=True)`) | Heading Recall | 1.0000 |
+| Heading Hierarchy & BBox (`to_tree(..., include_bbox=True)`) | BBox Validity | 1.0000 |
+| Table Extraction (`extract_tables`) | Cell Exact-Match | 0.6667 |
+| Table Extraction (`extract_tables`) | Cell Token F1 | 0.8696 |
+| Table Extraction (`extract_tables`) | BBox Validity | 1.0000 |
+| Real Fixture (`sample.pdf`) | Markdown Non-Empty / Tree Valid | `true` / `true` |
+
+Reproduce accuracy benchmarks and regression tests:
+
+```bash
+PYTHONPATH=paperpilot-py/python /tmp/pp-lc-venv/bin/python paperpilot-py/benchmarks/run_accuracy_benchmarks.py
+PYTHONPATH=paperpilot-py/python /tmp/pp-lc-venv/bin/pytest paperpilot-py/tests/test_accuracy_benchmarks.py
+```
+
 ## How to Reproduce
 
 ```bash
