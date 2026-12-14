@@ -3661,6 +3661,7 @@ pub async fn pdf_chunk_endpoint(req: axum::extract::Request) -> impl IntoRespons
             overlap_tokens,
             strip_boilerplate,
             break_on_headings,
+            include_bbox: false,
         };
 
         let doc_source =

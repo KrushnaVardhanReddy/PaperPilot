@@ -17,6 +17,7 @@ pub fn handle_pdf_chunk_command(
         overlap_tokens: overlap,
         strip_boilerplate,
         break_on_headings,
+        include_bbox: false,
     };
 
     let result = PdfChunkOperation::chunk_source(&doc_source, options)?;

@@ -2705,6 +2705,7 @@ impl PaperPilotMcpServer {
                             overlap_tokens: 40,
                             strip_boilerplate: true,
                             break_on_headings: true,
+                            include_bbox: false,
                         };
                         if let Ok(chunk_res) = PdfChunkOperation::chunk_source(&source, chunk_opts)
                         {
@@ -3665,6 +3666,7 @@ impl PaperPilotMcpServer {
                     overlap_tokens,
                     strip_boilerplate,
                     break_on_headings,
+                    include_bbox: get_bool("include_bbox").unwrap_or(false),
                 };
 
                 let result =

@@ -1662,6 +1662,7 @@ fn execute_ai_media(command: &AiMediaCommands) -> OperationResult<()> {
                         overlap_tokens: 40,
                         strip_boilerplate: true,
                         break_on_headings: true,
+                        include_bbox: false,
                     };
                     if let Ok(chunk_res) = PdfChunkOperation::chunk_source(&source, chunk_opts) {
                         for chunk in chunk_res.chunks {
