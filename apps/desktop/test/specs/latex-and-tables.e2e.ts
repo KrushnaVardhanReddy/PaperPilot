@@ -1,6 +1,11 @@
 import { expect, $ } from '@wdio/globals';
 
 async function selectTool(toolId: string) {
+  const backBtn = await $('#btn-back-tools');
+  if (await backBtn.isDisplayed()) {
+    await backBtn.click();
+  }
+
   const searchInput = await $('#tool-search-input');
   if (await searchInput.isExisting()) {
     await searchInput.clearValue();
