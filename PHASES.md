@@ -77,11 +77,9 @@
 - **Phase 6.4 (`v0.12.0+` — Planned Competitive & Enterprise Enhancements)**:
   - **P0**: Bounding-box citations (`bbox` `(page, x, y, w, h)`) in `to_markdown`, `to_tree`, and `extract_tables` for verifiable AI/RAG source highlighting.
   - **P0**: Public layout & complex-table accuracy benchmarks (alongside `BENCHMARKS.md` speed benchmarks) to drive developer trust and organic growth.
-  - **P0**: Unified multi-format ingestion (DOCX, PPTX, XLSX, HTML, EPUB → `to_markdown` & `chunk_rag` in `paperpilot-py`).
-  - **P0**: LaTeX formula reconstruction & complex/borderless table extraction accuracy.
-  - **P1**: Streaming / per-page generator API (`page_chunks=True`) in `paperpilot-py` for large PDFs.
   - **P1**: Cryptographic digital signatures (PAdES / X.509) & programmatic AcroForm read/write in `paperpilot-py` / CLI.
   - **P2**: Batch directory watch mode & pipeline presets with progress callbacks in CLI and `paperpilot-py`.
+  *(Note: Unified multi-format ingestion `document_to_markdown`, `page_chunks`, and `extract_tables`/LaTeX reconstruction are already implemented in `v0.11.0`.)*
 
 For session handoff, checklist, and developer guides, see [`HANDOFF.md`](file:///home/krushna/Project/PaperPilot/HANDOFF.md).
 
