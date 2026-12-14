@@ -3538,7 +3538,6 @@
                   : 'var(--text-primary)'}; font-size: 13px;"
                 onclick={() => {
                   attachmentAction = "list";
-                  updateDefaultOutputPath();
                 }}>📋 List</button
               >
               <button
@@ -3552,7 +3551,6 @@
                   : 'var(--text-primary)'}; font-size: 13px;"
                 onclick={() => {
                   attachmentAction = "add";
-                  updateDefaultOutputPath();
                 }}>➕ Add</button
               >
               <button
@@ -3566,7 +3564,6 @@
                   : 'var(--text-primary)'}; font-size: 13px;"
                 onclick={() => {
                   attachmentAction = "extract";
-                  updateDefaultOutputPath();
                 }}>📥 Extract</button
               >
               <button
@@ -3580,7 +3577,6 @@
                   : 'var(--text-primary)'}; font-size: 13px;"
                 onclick={() => {
                   attachmentAction = "remove";
-                  updateDefaultOutputPath();
                 }}>❌ Remove</button
               >
             </div>
@@ -3596,7 +3592,6 @@
                 type="text"
                 class="form-input"
                 bind:value={attachmentFileName}
-                oninput={() => updateDefaultOutputPath()}
                 placeholder={attachmentAction === "extract"
                   ? "e.g. security_notes.txt or leave blank for .zip"
                   : "e.g. security_notes.txt"}
@@ -4774,10 +4769,6 @@
               id="renderFormat"
               class="form-input"
               bind:value={renderFormat}
-              onchange={() => {
-                const ext = renderFormat === "jpeg" ? "jpg" : renderFormat;
-                customOutputPath = getOutputPath(`${base}_rendered.${ext}`);
-              }}
             >
               <option value="png">PNG (Lossless with Alpha Channel)</option>
               <option value="jpeg"

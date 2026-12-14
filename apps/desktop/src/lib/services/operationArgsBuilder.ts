@@ -169,6 +169,7 @@ export interface OperationContext {
     hasHeaders?: boolean;
     workspaceQuery?: string;
     workspaceDir?: string;
+    workspaceFormats?: string;
     semanticQuery?: string;
     semanticLimit?: number;
     classifyDetail?: boolean;

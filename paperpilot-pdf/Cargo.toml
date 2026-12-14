@@ -7,7 +7,7 @@ edition = "2024"
 aho-corasick = "1.1.5"
 base64 = "0.23.1"
 bytemuck = "1.25.2"
-calamine = { version = "0.38.0", optional = true }
+calamine = { version = "0.39.0", optional = true }
 chrono = "0.4.45"
 csv = "1.4.0"
 docx-rs = "0.4.22"

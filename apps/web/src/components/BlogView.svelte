@@ -5,8 +5,8 @@
 
   interface WasmToolConfig {
     supported: boolean;
-    toolName: string;
-    label: string;
+    toolName?: string;
+    label?: string;
     defaultOptions?: Record<string, unknown>;
     note?: string;
     nativeNote?: string;
