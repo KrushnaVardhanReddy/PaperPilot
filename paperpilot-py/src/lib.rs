@@ -1424,7 +1424,7 @@ fn to_epub<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> 
 }
 
 #[pyfunction]
-#[pyo3(signature = (path, max_depth=None, include_content=false, preview_chars=200, format="json"))]
+#[pyo3(signature = (path, max_depth=None, include_content=false, preview_chars=200, format="json", include_bbox=false))]
 fn to_tree<'py>(
     py: Python<'py>,
     path: String,
@@ -1432,6 +1432,7 @@ fn to_tree<'py>(
     include_content: bool,
     preview_chars: usize,
     format: &str,
+    include_bbox: bool,
 ) -> PyResult<Bound<'py, PyBytes>> {
     let pdf = std::fs::read(&path).map_err(|e| PyErr::new::<pyo3::exceptions::PyIOError, _>(e.to_string()))?;
     let options = paperpilot_pdf::operations::to_tree::ToTreeOptions {
@@ -1439,6 +1440,7 @@ fn to_tree<'py>(
         include_content,
         preview_chars,
         format: format.to_string(),
+        include_bbox,
     };
     let bytes = py
         .allow_threads(|| paperpilot_pdf::operations::to_tree::to_tree_bytes(&pdf, &options))
@@ -1447,7 +1449,7 @@ fn to_tree<'py>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (pdf, max_depth=None, include_content=false, preview_chars=200, format="json"))]
+#[pyo3(signature = (pdf, max_depth=None, include_content=false, preview_chars=200, format="json", include_bbox=false))]
 fn to_tree_bytes<'py>(
     py: Python<'py>,
     pdf: Vec<u8>,
@@ -1455,12 +1457,14 @@ fn to_tree_bytes<'py>(
     include_content: bool,
     preview_chars: usize,
     format: &str,
+    include_bbox: bool,
 ) -> PyResult<Bound<'py, PyBytes>> {
     let options = paperpilot_pdf::operations::to_tree::ToTreeOptions {
         max_depth,
         include_content,
         preview_chars,
         format: format.to_string(),
+        include_bbox,
     };
     let bytes = py
         .allow_threads(|| paperpilot_pdf::operations::to_tree::to_tree_bytes(&pdf, &options))

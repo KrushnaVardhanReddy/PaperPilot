@@ -2498,6 +2498,7 @@ impl PaperPilotMcpServer {
                 let output = get_string("output").ok();
                 let format = get_string("format").unwrap_or_else(|_| "json".to_string());
                 let pages = get_string("pages").unwrap_or_else(|_| "all".to_string());
+                let include_bbox = get_bool("include_bbox").unwrap_or(false);
 
                 let input_bytes = std::fs::read(&input).map_err(|e| {
                     ErrorData::invalid_params(format!("Failed to read input file: {}", e), None)
@@ -2506,6 +2507,7 @@ impl PaperPilotMcpServer {
                 let options = paperpilot_pdf::operations::table::TableExtractOptions {
                     format: format.clone(),
                     pages: pages.clone(),
+                    include_bbox,
                     ..Default::default()
                 };
 
@@ -5673,7 +5675,11 @@ impl PaperPilotMcpServer {
 
                 let input_bytes = std::fs::read(&input)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
-                let options = paperpilot_pdf::operations::to_tree::ToTreeOptions::default();
+                let include_bbox = get_bool("include_bbox").unwrap_or(false);
+                let options = paperpilot_pdf::operations::to_tree::ToTreeOptions {
+                    include_bbox,
+                    ..Default::default()
+                };
                 let result = paperpilot_pdf::operations::to_tree::to_tree_bytes(&input_bytes, &options)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
 

@@ -16,6 +16,8 @@ pub struct TableExtractOptions {
     pub format: String, // "json" or "csv"
     #[serde(default = "default_confidence")]
     pub min_confidence: f32,
+    #[serde(default)]
+    pub include_bbox: bool,
 }
 
 impl Default for TableExtractOptions {
@@ -24,6 +26,7 @@ impl Default for TableExtractOptions {
             pages: default_pages(),
             format: default_format(),
             min_confidence: default_confidence(),
+            include_bbox: false,
         }
     }
 }
@@ -43,6 +46,8 @@ pub struct ExtractedTable {
     pub page: u32,
     pub table_index: usize,
     pub bbox: [f32; 4],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bbox_citation: Option<crate::operations::to_tree::BBox>,
     pub rows: usize,
     pub cols: usize,
     pub headers: Vec<String>,
@@ -161,7 +166,18 @@ fn extract_tables_document(
         guard.clone().unwrap_or_default()
     };
 
-    let tables = extract_tables_from_html(&html, options);
+    let mut tables = extract_tables_from_html(&html, options);
+    if options.include_bbox {
+        for t in &mut tables {
+            t.bbox_citation = Some(crate::operations::to_tree::BBox {
+                page: t.page as usize,
+                x: t.bbox[0],
+                y: t.bbox[1],
+                w: t.bbox[2],
+                h: t.bbox[3],
+            });
+        }
+    }
 
     let csv_output = if options.format.to_lowercase() == "csv" {
         Some(serialize_tables_to_csv(&tables))
@@ -347,6 +363,7 @@ fn parse_html_table_with_spans(
         page: page_num,
         table_index: *overall_table_index,
         bbox: [0.0, 0.0, 612.0, 792.0],
+        bbox_citation: None,
         rows: data.len(),
         cols,
         headers,
@@ -411,6 +428,7 @@ fn extract_borderless_tables_from_lines(
                 page: page_num,
                 table_index: *overall_table_index,
                 bbox: [0.0, 0.0, 612.0, 792.0],
+        bbox_citation: None,
                 rows: data.len(),
                 cols,
                 headers,
@@ -534,6 +552,7 @@ mod tests {
             page: 1,
             table_index: 1,
             bbox: [0.0, 0.0, 100.0, 100.0],
+            bbox_citation: None,
             rows: 2,
             cols: 2,
             headers: vec!["Header 1".to_string(), "Header, 2".to_string()],

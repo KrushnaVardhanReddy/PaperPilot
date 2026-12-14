@@ -27,6 +27,8 @@ pub struct ChunkOptions {
     pub strip_boilerplate: bool, // default true
     #[serde(default = "default_true")]
     pub break_on_headings: bool, // default true
+    #[serde(default)]
+    pub include_bbox: bool,
 }
 
 impl Default for ChunkOptions {
@@ -36,6 +38,7 @@ impl Default for ChunkOptions {
             overlap_tokens: 50,
             strip_boilerplate: true,
             break_on_headings: true,
+            include_bbox: false,
         }
     }
 }
@@ -64,6 +67,8 @@ pub struct DocumentChunk {
     pub estimated_tokens: usize,
     pub text: String,
     pub headings_context: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bbox: Option<crate::operations::to_tree::BBox>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -642,6 +647,7 @@ pub fn chunk_pages(mut pages: Vec<(u32, String)>, mut options: ChunkOptions) -> 
             estimated_tokens: est,
             text,
             headings_context: headings.clone(),
+            bbox: None,
         });
         *prev_text = Some(saved_text);
         *was_heading = is_heading_break;
@@ -716,6 +722,7 @@ pub fn chunk_pages(mut pages: Vec<(u32, String)>, mut options: ChunkOptions) -> 
                                 estimated_tokens: est,
                                 text: chunk_text,
                                 headings_context: current_headings.clone(),
+                                bbox: None,
                             });
                             previous_chunk_text = Some(saved_text);
                             previous_chunk_was_heading_break = false;
@@ -767,6 +774,7 @@ pub fn chunk_pages(mut pages: Vec<(u32, String)>, mut options: ChunkOptions) -> 
                                 estimated_tokens: est,
                                 text: chunk_text,
                                 headings_context: current_headings.clone(),
+                                bbox: None,
                             });
                             previous_chunk_text = Some(saved_text);
                             previous_chunk_was_heading_break = false;
@@ -809,6 +817,7 @@ pub fn chunk_pages(mut pages: Vec<(u32, String)>, mut options: ChunkOptions) -> 
                                 estimated_tokens: est,
                                 text: chunk_text,
                                 headings_context: current_headings.clone(),
+                                bbox: None,
                             });
                             previous_chunk_text = Some(saved_text);
                             previous_chunk_was_heading_break = false;
@@ -861,6 +870,7 @@ pub fn chunk_pages(mut pages: Vec<(u32, String)>, mut options: ChunkOptions) -> 
                                 estimated_tokens: est,
                                 text: chunk_text,
                                 headings_context: current_headings.clone(),
+                                bbox: None,
                             });
                             previous_chunk_text = Some(saved_text);
                             previous_chunk_was_heading_break = false;
@@ -1026,7 +1036,16 @@ pub fn pdf_chunk_bytes(bytes: &[u8], options: &ChunkOptions) -> Result<Vec<u8>, 
 }
 
 pub fn chunk_pdf_bytes(bytes: &[u8], options: ChunkOptions) -> Result<ChunkResult, PdfError> {
-    PdfChunkOperation::chunk_bytes(bytes, options)
+    let include_bbox = options.include_bbox;
+    let mut res = PdfChunkOperation::chunk_bytes(bytes, options)?;
+    if include_bbox {
+        if let Ok(doc) = lopdf::Document::load_mem(bytes) {
+            for c in &mut res.chunks {
+                c.bbox = Some(crate::operations::to_tree::page_media_box(&doc, c.page_start));
+            }
+        }
+    }
+    Ok(res)
 }
 
 pub fn chunk_pdf_source(

@@ -4,7 +4,7 @@
 //! auto-detection or an explicit `format` hint.
 
 use crate::operations::extract_text::run_extract_text_bytes;
-use crate::operations::pdf_chunk::{chunk_pdf_bytes, ChunkOptions, ChunkResult, DocumentChunk};
+pub use crate::operations::pdf_chunk::{chunk_pdf_bytes, ChunkOptions, ChunkResult, DocumentChunk};
 use paperpilot_core::error::{OperationResult, PdfError};
 use scraper::{ElementRef, Html, Selector};
 use std::collections::HashMap;
@@ -172,6 +172,36 @@ fn strip_bom_and_ws(data: &[u8]) -> &[u8] {
     s
 }
 
+pub fn to_markdown_with_options(
+    data: &[u8],
+    format_hint: Option<&str>,
+    include_bbox: bool,
+) -> OperationResult<String> {
+    let markdown = to_markdown_bytes(data, format_hint)?;
+    if !include_bbox {
+        return Ok(markdown);
+    }
+    let fmt = detect_format(data, format_hint)?;
+    let bboxes: Vec<crate::operations::to_tree::BBox> = if fmt == DocumentFormat::Pdf {
+        if let Ok(doc) = lopdf::Document::load_mem(data) {
+            let total_pages = doc.get_pages().len() as u32;
+            (1..=total_pages)
+                .map(|p| crate::operations::to_tree::page_media_box(&doc, p))
+                .collect()
+        } else {
+            Vec::new()
+        }
+    } else {
+        Vec::new()
+    };
+    let payload = serde_json::json!({
+        "markdown": markdown,
+        "bboxes": bboxes,
+    });
+    serde_json::to_string(&payload)
+        .map_err(|e| paperpilot_core::error::PdfError::InvalidFormat(e.to_string()))
+}
+
 /// Convert any supported document (PDF, DOCX, PPTX, XLSX, HTML, EPUB) to Markdown.
 pub fn to_markdown_bytes(data: &[u8], format_hint: Option<&str>) -> OperationResult<String> {
     let fmt = detect_format(data, format_hint)?;
@@ -250,6 +280,7 @@ fn chunk_markdown_text(markdown: &str, options: ChunkOptions) -> ChunkResult {
             page_end: page,
             estimated_tokens,
             headings_context: headings.to_vec(),
+            bbox: None,
         });
     };
 

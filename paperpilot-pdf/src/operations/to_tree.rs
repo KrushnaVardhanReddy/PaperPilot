@@ -4,6 +4,15 @@ use paperpilot_core::error::{OperationResult, PdfError};
 use paperpilot_core::traits::{PdfDocument, PdfOperation};
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct BBox {
+    pub page: usize,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ToTreeOptions {
     #[serde(default)]
@@ -14,6 +23,8 @@ pub struct ToTreeOptions {
     pub preview_chars: usize,
     #[serde(default = "default_format")]
     pub format: String,
+    #[serde(default)]
+    pub include_bbox: bool,
 }
 
 fn default_preview_chars() -> usize {
@@ -31,11 +42,12 @@ impl Default for ToTreeOptions {
             include_content: false,
             preview_chars: default_preview_chars(),
             format: default_format(),
+            include_bbox: false,
         }
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct TreeNode {
     pub id: String,
     pub title: String,
@@ -47,11 +59,13 @@ pub struct TreeNode {
     pub preview: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bbox: Option<BBox>,
     #[serde(default)]
     pub children: Vec<TreeNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct DocumentTree {
     pub title: String,
     pub total_pages: u32,
@@ -109,6 +123,9 @@ fn build_document_tree(doc: &Document, options: &ToTreeOptions) -> Result<Docume
 
     resolve_end_pages(&mut nodes, total_pages);
     populate_node_metrics(&mut nodes, &page_texts, options);
+    if options.include_bbox {
+        populate_node_bboxes(doc, &mut nodes);
+    }
     if let Some(max_depth) = options.max_depth {
         prune_depth(&mut nodes, max_depth, 1);
     }
@@ -155,6 +172,7 @@ fn bookmarks_to_nodes(items: &[BookmarkItem], prefix: &str, total_pages: u32) ->
                 token_estimate: 0,
                 preview: None,
                 content: None,
+                bbox: None,
                 children,
             }
         })
@@ -186,6 +204,7 @@ fn headings_to_nodes(page_texts: &[String], doc_title: &str, total_pages: u32) -
             token_estimate: 0,
             preview: None,
             content: None,
+            bbox: None,
             children: Vec::new(),
         }];
     }
@@ -201,9 +220,53 @@ fn headings_to_nodes(page_texts: &[String], doc_title: &str, total_pages: u32) -
             token_estimate: 0,
             preview: None,
             content: None,
+            bbox: None,
             children: Vec::new(),
         })
         .collect()
+}
+
+pub fn page_media_box(doc: &Document, page_num: u32) -> BBox {
+    let pages = doc.get_pages();
+    if let Some(&page_id) = pages.get(&page_num) {
+        if let Ok(page_dict) = doc.get_dictionary(page_id) {
+            if let Ok(Object::Array(arr)) = page_dict.get(b"MediaBox") {
+                if arr.len() == 4 {
+                    let nums: Vec<f32> = arr
+                        .iter()
+                        .filter_map(|o| match o {
+                            Object::Integer(i) => Some(*i as f32),
+                            Object::Real(r) => Some(*r),
+                            _ => None,
+                        })
+                        .collect();
+                    if nums.len() == 4 {
+                        return BBox {
+                            page: page_num as usize,
+                            x: nums[0],
+                            y: nums[1],
+                            w: (nums[2] - nums[0]).abs().max(1.0),
+                            h: (nums[3] - nums[1]).abs().max(1.0),
+                        };
+                    }
+                }
+            }
+        }
+    }
+    BBox {
+        page: page_num as usize,
+        x: 0.0,
+        y: 0.0,
+        w: 612.0,
+        h: 792.0,
+    }
+}
+
+fn populate_node_bboxes(doc: &Document, nodes: &mut [TreeNode]) {
+    for node in nodes.iter_mut() {
+        node.bbox = Some(page_media_box(doc, node.start_page));
+        populate_node_bboxes(doc, &mut node.children);
+    }
 }
 
 fn classify_heading_line(line: &str) -> Option<(usize, String)> {
