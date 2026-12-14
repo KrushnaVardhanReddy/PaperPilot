@@ -78,6 +78,7 @@
   - **P0**: Bounding-box citations (`bbox` `(page, x, y, w, h)`) in `to_markdown`, `to_tree`, and `extract_tables` for verifiable AI/RAG source highlighting.
   - **P0**: Public layout & complex-table accuracy benchmarks (alongside `BENCHMARKS.md` speed benchmarks) to drive developer trust and organic growth.
   - **P1**: Cryptographic digital signatures (PAdES / X.509) & programmatic AcroForm read/write in `paperpilot-py` / CLI.
+  - **P1**: Pluggable `OcrBackend` trait in `paperpilot-pdf` (keeping `ocrs` + `rten` as the pure-Rust/WASM default) so `PaperPilot-Enterprise` can inject `oar-ocr` / `oar-ocr-vl` tiers cleanly.
   - **P2**: Batch directory watch mode & pipeline presets with progress callbacks in CLI and `paperpilot-py`.
   *(Note: Unified multi-format ingestion `document_to_markdown`, `page_chunks`, and `extract_tables`/LaTeX reconstruction are already implemented in `v0.11.0`.)*
 

@@ -17,6 +17,7 @@
   - **Multi-Format RAG & Enterprise Expansion**: Continued enterprise governance, async job orchestration, and cross-format RAG enhancements (see [`specs/183-v012-multiformat-rag-and-enterprise/spec.md`](specs/183-v012-multiformat-rag-and-enterprise/spec.md)).
   - **Bounding-Box Citations (`bbox`) in Community**: Return `(page, x, y, w, h)` coordinates in `to_markdown`, `to_tree`, and `extract_tables` so AI/RAG apps can highlight exact source citations.
   - **Public Accuracy Benchmarks**: Publish layout, reading-order, and complex-table accuracy benchmarks alongside `BENCHMARKS.md` speed numbers to drive developer adoption.
+  - **Pluggable `OcrBackend` Trait**: Extract a lightweight `OcrBackend` trait in `paperpilot-pdf` with `OcrsBackend` (`ocrs` + `rten`) as the zero-C++/WASM-safe default, enabling `PaperPilot-Enterprise` and custom callers to inject higher-accuracy backends (`oar-ocr`, `oar-ocr-vl`) without duplicating PDF rendering or coordinate-mapping logic.
 
 ## Current Status & Milestones Update — November 2026
 
