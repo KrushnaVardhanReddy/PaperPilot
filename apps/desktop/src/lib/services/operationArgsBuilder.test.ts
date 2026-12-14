@@ -649,7 +649,7 @@ describe('operationArgsBuilder', () => {
         const args = await buildOperationArgs('ocr-image', defaultContext);
         expect(args).toEqual({
             input: '/docs/test.pdf',
-            output: '/docs/test_output.text'
+            output: '/docs/test_ocr.txt'
         });
     });
 
@@ -657,7 +657,7 @@ describe('operationArgsBuilder', () => {
         const args = await buildOperationArgs('to_tree', defaultContext);
         expect(args).toEqual({
             input: '/docs/test.pdf',
-            output: '/docs/test_output.json'
+            output: '/docs/test_tree.json'
         });
     });
 });

@@ -1805,12 +1805,16 @@
         "office_extract_text",
         "cli_ask",
         "ask",
+        "hash",
+        "pdf_hash",
+        "ocr-image",
       ].includes(rawToolId) ||
-      ["extract_text", "pdf_extract_text", "cli_ask"].includes(toolId)
+      ["extract_text", "pdf_extract_text", "cli_ask", "pdf_hash"].includes(toolId)
     )
       ext = ".txt";
     else if (
       [
+        "to_tree",
         "pdf_to_json",
         "excel_to_json",
         "pdf_extract_patterns",
@@ -1828,6 +1832,19 @@
         "chunk",
         "watcher_start",
         "watcher_stop",
+        "validate",
+        "pdf_validate",
+        "read_form",
+        "pdf_read_form",
+        "bookmarks",
+        "pdf_bookmarks",
+        "compare",
+        "pdf_compare",
+        "validate_signatures",
+        "pdf_validate_signatures",
+        "document_pii_scan",
+        "pii_scan",
+        "pdf_document_pii_scan",
       ].includes(rawToolId) ||
       [
         "pdf_to_json",
@@ -1841,6 +1858,12 @@
         "pdf_chunk",
         "watcher_start",
         "watcher_stop",
+        "pdf_validate",
+        "pdf_read_form",
+        "pdf_bookmarks",
+        "pdf_compare",
+        "pdf_validate_signatures",
+        "pdf_document_pii_scan",
       ].includes(toolId)
     )
       ext = ".json";
@@ -1869,6 +1892,35 @@
       rawToolId === "pdf_extract_tables"
     )
       ext = tableFormat === "csv" ? ".csv" : ".json";
+    else if (
+      ["pdf_to_pptx"].includes(rawToolId) ||
+      ["pdf_to_pptx"].includes(toolId)
+    )
+      ext = ".pptx";
+    else if (
+      ["pdf_to_epub", "to_epub"].includes(rawToolId) ||
+      ["pdf_to_epub"].includes(toolId)
+    )
+      ext = ".epub";
+    else if (
+      ["pdf_comic_archive", "comic_archive"].includes(rawToolId) ||
+      ["pdf_comic_archive"].includes(toolId)
+    )
+      ext = ".cbz";
+    else if (
+      ["pdf_split_by_outline"].includes(rawToolId) ||
+      ["pdf_split_by_outline"].includes(toolId)
+    )
+      ext = ".zip";
+    else if (
+      ["pdf_to_gif", "showcase_gif", "images_to_gif"].includes(rawToolId) ||
+      ["pdf_to_gif", "showcase_gif", "images_to_gif"].includes(toolId)
+    )
+      ext = ".gif";
+    else if (
+      ["img_deskew", "img_optimize_for_llm", "img_crop_to_content", "img_redact"].includes(rawToolId)
+    )
+      ext = ".png";
     else if (rawToolId === "office_modernize_legacy") {
       const srcExt = docPath.split(".").pop()?.toLowerCase() ?? "docx";
       ext =
@@ -1881,11 +1933,9 @@
               : ".docx";
     }
 
+    const suffix = rawToolId === "to_tree" ? "tree" : activeTool.id.replace("pdf_", "");
     const defaultOutput = docPath
-      ? docPath.replace(
-          /\.[^/.]+$/,
-          `_${activeTool.id.replace("pdf_", "")}${ext}`,
-        )
+      ? docPath.replace(/\.[^/.]+$/, `_${suffix}${ext}`)
       : `output${ext}`;
     const output = customOutputPath || defaultOutput;
 
