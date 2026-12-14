@@ -66,6 +66,11 @@ pub fn to_tree_bytes(
     if input_bytes.is_empty() {
         return Err(PdfError::InvalidFormat("Empty PDF input".to_string()));
     }
+    if crate::operations::repair::RepairOperation::has_objstm_indirect_length(input_bytes) {
+        return Err(PdfError::InvalidFormat(
+            "Object stream has indirect /Length reference (potential cycle)".to_string(),
+        ));
+    }
     let doc = Document::load_mem(input_bytes)
         .map_err(|e| PdfError::InvalidFormat(format!("Failed to parse PDF: {e}")))?;
 

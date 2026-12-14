@@ -283,3 +283,10 @@ pnpm --dir apps/desktop test
 2. **Open a PR to `github.com/langchain-ai/docs`**:
    - Copy `integrations/langchain-paperpilot/DOCS_TEMPLATE.mdx` into `src/oss/python/integrations/document_loaders/paperpilot.mdx`.
    - Add PaperPilot to their document loaders index.
+
+## Spec 184: QPDF Edge-Case Corpus QA (2026-12-14)
+- Added 20 curated QPDF edge-case PDFs (112 KB) in `paperpilot-pdf/tests/fixtures/qpdf/`.
+- Added `paperpilot-py/tests/test_qpdf_corpus.py` testing 25 `paperpilot` tools across all 20 fixtures (500 tool×PDF cases) + 18 differential tests against `qpdf 11.9.0` (`--show-npages`, `--check`).
+- **Results**: **519 passed in 1.65s** (0 panics, 0 segfaults).
+- **Bug Fixed**: `object-stream-length-loop.pdf` previously triggered a SIGSEGV (exit code 139) due to infinite recursion in `lopdf` on object stream `/Length` cycles; fixed by adding `RepairOperation::has_objstm_indirect_length` guard in `repair.rs`, `to_tree.rs`, `pdf_extract_patterns.rs`, `pii.rs`, `pdf_dedup_streams.rs`, and `sanitize.rs`.
+- **Differential**: 100% agreement on all 9 valid non-encrypted fixtures.

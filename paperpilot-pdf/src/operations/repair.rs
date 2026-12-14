@@ -13,8 +13,64 @@ impl RepairOperation {
         Self
     }
 
+    /// Detects `/ObjStm` dictionaries whose `/Length` is an indirect reference (`N G R`),
+    /// which can trigger infinite recursion / stack overflow in `lopdf` if the length object
+    /// is itself stored in an object stream.
+    pub(crate) fn has_objstm_indirect_length(bytes: &[u8]) -> bool {
+        let mut i = 0;
+        while let Some(pos) = bytes[i..].windows(7).position(|w| w == b"/ObjStm") {
+            let start = i + pos;
+            // Look back up to 256 bytes for `<<` and forward up to 256 bytes for `>>`
+            let dict_start = bytes[..start]
+                .windows(2)
+                .rposition(|w| w == b"<<")
+                .unwrap_or(start.saturating_sub(256));
+            let dict_end = bytes[start..]
+                .windows(2)
+                .position(|w| w == b">>")
+                .map(|p| start + p + 2)
+                .unwrap_or((start + 256).min(bytes.len()));
+            let dict = &bytes[dict_start..dict_end];
+            if let Some(len_pos) = dict.windows(7).position(|w| w == b"/Length") {
+                let after = &dict[len_pos + 7..];
+                let mut k = 0;
+                while k < after.len() && after[k].is_ascii_whitespace() {
+                    k += 1;
+                }
+                let d1 = k;
+                while k < after.len() && after[k].is_ascii_digit() {
+                    k += 1;
+                }
+                if k > d1 {
+                    while k < after.len() && after[k].is_ascii_whitespace() {
+                        k += 1;
+                    }
+                    let d2 = k;
+                    while k < after.len() && after[k].is_ascii_digit() {
+                        k += 1;
+                    }
+                    if k > d2 {
+                        while k < after.len() && after[k].is_ascii_whitespace() {
+                            k += 1;
+                        }
+                        if k < after.len() && after[k] == b'R' {
+                            return true;
+                        }
+                    }
+                }
+            }
+            i = start + 7;
+        }
+        false
+    }
+
     /// Attempts to repair raw PDF bytes with corrupted xref tables, missing EOF, or truncated trailers.
     pub fn repair_bytes(bytes: &[u8]) -> OperationResult<Vec<u8>> {
+        if Self::has_objstm_indirect_length(bytes) {
+            return Err(PdfError::ParseError(
+                "Object stream has indirect /Length reference (potential cycle)".into(),
+            ));
+        }
         // First try standard lopdf loading
         if let Ok(doc) = lopdf::Document::load_mem(bytes) {
             let mut out = Vec::new();
@@ -160,6 +216,11 @@ impl RepairOperation {
     /// In-memory self-healing parser: attempts to load a `lopdf::Document` from bytes,
     /// transparently repairing corrupted xrefs, trailers, or prefix junk on failure.
     pub fn load_document_resilient(bytes: &[u8]) -> OperationResult<lopdf::Document> {
+        if Self::has_objstm_indirect_length(bytes) {
+            return Err(PdfError::ParseError(
+                "Object stream has indirect /Length reference (potential cycle)".into(),
+            ));
+        }
         // Fast path: standard load
         if let Ok(doc) = lopdf::Document::load_mem(bytes) {
             return Ok(doc);
