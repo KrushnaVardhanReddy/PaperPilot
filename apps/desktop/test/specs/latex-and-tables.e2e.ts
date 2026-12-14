@@ -3,6 +3,7 @@ import { expect, $ } from '@wdio/globals';
 async function selectTool(toolId: string) {
   const searchInput = await $('#tool-search-input');
   if (await searchInput.isExisting()) {
+    await searchInput.clearValue();
     await searchInput.setValue(toolId);
   } else {
     const allFilter = await $('button=All');
@@ -29,6 +30,6 @@ describe('LaTeX & Complex Tables Desktop E2E Test', () => {
     expect(await operationsPanel.isDisplayed()).toBe(true);
 
     await selectTool('pdf_to_markdown');
-    await selectTool('extract_tables');
+    await selectTool('pdf_extract_tables');
   });
 });

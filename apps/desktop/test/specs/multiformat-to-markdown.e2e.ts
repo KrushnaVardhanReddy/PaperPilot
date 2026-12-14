@@ -1,4 +1,4 @@
-import { expect, $ } from '@wdio/globals';
+import { expect, $, $$ } from '@wdio/globals';
 
 describe('Multi-format To Markdown Desktop E2E Test', () => {
   it('should select pdf_to_markdown and verify DropZone/input accepts multi-format extensions', async () => {
@@ -26,9 +26,17 @@ describe('Multi-format To Markdown Desktop E2E Test', () => {
     await runBtn.waitForDisplayed({ timeout: 10000 });
     expect(await runBtn.isDisplayed()).toBe(true);
 
-    const fileInput = await $('input[type="file"]');
-    await fileInput.waitForExist({ timeout: 10000 });
-    const acceptAttr = await fileInput.getAttribute('accept');
-    expect(acceptAttr).toBe('.pdf,.docx,.pptx,.xlsx,.html,.epub');
+    const fileInputs = await $$('input[type="file"]');
+    expect(fileInputs.length).toBeGreaterThan(0);
+    const accepts: string[] = [];
+    for (const el of fileInputs) {
+      const attr = await el.getAttribute('accept');
+      if (attr) accepts.push(attr);
+    }
+    const multiFormatAccept = accepts.find((a) => a.includes('.epub'));
+    expect(multiFormatAccept).toBeDefined();
+    for (const ext of ['.pdf', '.docx', '.pptx', '.xlsx', '.html', '.epub']) {
+      expect(multiFormatAccept).toContain(ext);
+    }
   });
 });
