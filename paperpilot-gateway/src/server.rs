@@ -37,6 +37,7 @@ use utoipa_swagger_ui::SwaggerUi;
         handlers::rag_chunks,
         handlers::handle_tool,
         handlers::list_tools,
+        handlers::to_tree,
         handlers::ocr_image,
         handlers::pdf_edit_text,
         handlers::img_redact,
@@ -384,6 +385,7 @@ pub async fn build_app(registry: WatcherRegistry) -> Router {
         .route("/api/v1/pdf/info", post(handlers::info))
         .route("/api/v1/pdf/compare", post(handlers::compare))
         .route("/api/v1/pdf/mcp-exec", post(handlers::mcp_exec))
+        .route("/api/v1/pdf/to-tree", post(handlers::to_tree) )
         .route("/api/v1/pdf/ocr-image", post(handlers::ocr_image) )
         .route("/api/v1/pdf/edit-text", post(handlers::pdf_edit_text))
         .route("/api/v1/pdf/img-redact", post(handlers::img_redact))
@@ -600,6 +602,10 @@ pub async fn build_app(registry: WatcherRegistry) -> Router {
         .route(
             "/api/v1/pdf/pdf_to_markdown",
             post(handlers::pdf_to_markdown),
+        )
+        .route(
+            "/api/v1/pdf/document_to_markdown",
+            post(handlers::document_to_markdown),
         )
         .route("/api/v1/pdf/pdf_to_json", post(handlers::pdf_to_json))
         .route("/api/v1/pdf/json_to_pdf", post(handlers::json_to_pdf))

@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +9,21 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // Absolute path to the compiled tauri desktop binary (Cargo workspace root target/debug/desktop)
 const binaryPath = path.resolve(__dirname, '../../target/debug/desktop');
+
+function resolveTauriDriverPath(): string {
+  const candidates = [
+    process.env.TAURI_DRIVER_PATH,
+    '/tmp/e2e-tools/bin/tauri-driver',
+    path.join(os.homedir(), '.cargo', 'bin', 'tauri-driver')
+  ].filter((p): p is string => Boolean(p));
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return undefined;
+}
 
 let previewProcess: ChildProcess | undefined;
 
@@ -73,11 +90,11 @@ export const config: WebdriverIO.Config = {
       {
         driverProvider: 'external',
         appBinaryPath: binaryPath,
-        tauriDriverPath: '/tmp/e2e-tools/bin/tauri-driver',
+        tauriDriverPath: resolveTauriDriverPath(),
         autoInstallTauriDriver: false,
         autoDownloadEdgeDriver: false,
         captureBackendLogs: true,
-        captureFrontendLogs: true,
+        captureFrontendLogs: false,
         logLevel: 'debug'
       }
     ]

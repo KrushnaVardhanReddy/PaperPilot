@@ -258,6 +258,22 @@ pub enum Commands {
         #[arg(long)]
         output: PathBuf,
     },
+    /// Document to Tree: Build a deterministic hierarchical bookmark and heading tree index with page ranges and token estimates for vectorless RAG.
+    #[command(name = "to-tree")]
+    ToTree {
+        #[arg(long)]
+        input: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+        #[arg(long)]
+        max_depth: Option<usize>,
+        #[arg(long, default_value_t = false)]
+        include_content: bool,
+        #[arg(long, default_value = "json")]
+        format: String,
+        #[arg(long, default_value_t = false)]
+        include_bbox: bool,
+    },
     /// Declarative multi-step document workflow execution
     Run {
         /// TOML .ppflow or JSON recipe
@@ -548,6 +564,8 @@ pub enum ExtractionCommands {
         format: String,
         #[arg(long, default_value = "all")]
         pages: String,
+        #[arg(long, default_value_t = false)]
+        include_bbox: bool,
     },
     #[command(
         name = "extract-images",
@@ -878,7 +896,11 @@ pub enum ExtendedPdfCommands {
         #[arg(long)]
         output: PathBuf,
     },
-    #[command(name = "pdf-to-markdown")]
+    #[command(
+        name = "pdf-to-markdown",
+        alias = "document-to-markdown",
+        alias = "document_to_markdown"
+    )]
     PdfToMarkdown {
         #[arg(long)]
         input: PathBuf,

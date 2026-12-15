@@ -12,6 +12,7 @@ pub mod crop;
 pub mod decrypt;
 pub mod delete;
 pub mod docast;
+pub mod multiformat;
 pub mod document_inspection;
 pub mod encrypt;
 pub mod extract;
@@ -98,6 +99,7 @@ pub mod showcase_gif;
 pub mod watch;
 #[cfg(feature = "ocr")]
 pub mod ocr_image;
+pub mod to_tree;
 pub use pdf_chunk::{
     ChunkOptions, ChunkResult, DocumentChunk, PdfChunkOperation, chunk_pdf_bytes, chunk_pdf_path,
     chunk_pdf_source, pdf_chunk_bytes,

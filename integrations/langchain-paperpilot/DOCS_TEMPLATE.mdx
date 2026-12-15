@@ -1,0 +1,49 @@
+---
+title: PaperPilot
+---
+
+# PaperPilot
+
+[PaperPilot](https://usepaperpilot.com) is a pure-Rust, local-first document loader supporting PDF, Office (`DOCX`, `PPTX`, `XLSX`), Web (`HTML`, `Markdown`), Data (`CSV`, `JSON`), and Image files with zero external system dependencies.
+
+## Installation
+
+```bash
+pip install -U langchain-paperpilot
+```
+
+## Usage
+
+### Single file
+
+```python
+from langchain_paperpilot import PaperPilotLoader
+
+loader = PaperPilotLoader("example.pdf")
+docs = loader.load()
+```
+
+### Lazy loading (page by page)
+
+```python
+from langchain_paperpilot import PaperPilotLoader
+
+loader = PaperPilotLoader("example.pdf", mode="chunks")
+for doc in loader.lazy_load():
+    print(doc.metadata)
+```
+
+### Directory loading
+
+```python
+from langchain_paperpilot import PaperPilotDirectoryLoader
+
+loader = PaperPilotDirectoryLoader("./documents", glob="**/*")
+docs = loader.load()
+```
+
+## API reference
+
+- `PaperPilotLoader`: Universal loader for any supported file format.
+- `PaperPilotPDFLoader`: Specialized PDF loader.
+- `PaperPilotDirectoryLoader`: Recursive directory loader.

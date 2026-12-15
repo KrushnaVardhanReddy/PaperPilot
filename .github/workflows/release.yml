@@ -716,8 +716,13 @@ jobs:
         shell: bash
         env:
           INPUT_VERSION: ${{ env.RELEASE_VERSION }}
-          HOMEBREW_TAP_PAT: ${{ secrets.HOMEBREW_TAP_PAT || secrets.GITHUB_TOKEN }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: |
+          if [ -z "$HOMEBREW_TAP_TOKEN" ]; then
+            echo "Notice: HOMEBREW_TAP_TOKEN secret is not set. Skipping Homebrew Cask update."
+            exit 0
+          fi
+
           CLEAN_VER="${INPUT_VERSION#v}"
           echo "Updating Homebrew Cask for PaperPilot v${CLEAN_VER}..."
 
@@ -734,7 +739,7 @@ jobs:
             # Clone homebrew-tap repo
             git config --global user.name "github-actions[bot]"
             git config --global user.email "github-actions[bot]@users.noreply.github.com"
-            git clone "https://x-access-token:${HOMEBREW_TAP_PAT}@github.com/KrushnaVardhanReddy/homebrew-tap.git" homebrew-tap-repo
+            git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/KrushnaVardhanReddy/homebrew-tap.git" homebrew-tap-repo
 
             cd homebrew-tap-repo
             mkdir -p Casks

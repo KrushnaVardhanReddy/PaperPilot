@@ -27,6 +27,7 @@ Performance is strictly optimized for low latency.
         overlap_tokens: 20,
         strip_boilerplate: true,
         break_on_headings: true,
+        include_bbox: false,
     };
 
     let result = chunk_markdown(md, options);
@@ -76,6 +77,7 @@ fn test_token_bounds_and_overlap_validation() {
         overlap_tokens,
         strip_boilerplate: false,
         break_on_headings: false,
+        include_bbox: false,
     };
 
     let result = chunk_markdown(&text, options);
@@ -141,6 +143,7 @@ fn test_boilerplate_suppression_across_multiple_pages() {
         overlap_tokens: 50,
         strip_boilerplate: true,
         break_on_headings: true,
+        include_bbox: false,
     };
 
     let result = chunk_pages(pages, options);
@@ -180,6 +183,7 @@ All figures are verified under GAAP standards.
         overlap_tokens: 50,
         strip_boilerplate: true,
         break_on_headings: true,
+        include_bbox: false,
     };
 
     let result = chunk_markdown(table_md, options);
@@ -223,6 +227,7 @@ fn test_edge_cases_empty_single_page_and_long_sentence() {
         overlap_tokens: 10,
         strip_boilerplate: false,
         break_on_headings: false,
+        include_bbox: false,
     };
 
     let long_sentence_res = chunk_markdown(&huge_sentence, small_token_options);
@@ -257,6 +262,7 @@ fn test_integration_with_document_source_open() {
         overlap_tokens: 30,
         strip_boilerplate: true,
         break_on_headings: true,
+        include_bbox: false,
     };
 
     let result = PdfChunkOperation::chunk_source(&doc_source, options)

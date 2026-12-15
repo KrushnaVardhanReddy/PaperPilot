@@ -200,6 +200,11 @@
         Desktop
       </button>
 
+      <!-- Blog Link -->
+      <a href="/blog" class="nav-text-link">
+        Blog
+      </a>
+
       <!-- Documentation Link -->
       <a
         href={docsUrl}

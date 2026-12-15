@@ -13,8 +13,171 @@ impl RepairOperation {
         Self
     }
 
+    fn skip_ws_and_comments(bytes: &[u8], mut i: usize) -> usize {
+        while i < bytes.len() {
+            if bytes[i].is_ascii_whitespace() {
+                i += 1;
+            } else if bytes[i] == b'%' {
+                while i < bytes.len() && bytes[i] != b'\n' && bytes[i] != b'\r' {
+                    i += 1;
+                }
+            } else {
+                break;
+            }
+        }
+        i
+    }
+
+    fn skip_literal_string(bytes: &[u8], mut i: usize) -> usize {
+        // bytes[i] == b'('
+        i += 1;
+        let mut depth = 1usize;
+        while i < bytes.len() && depth > 0 {
+            match bytes[i] {
+                b'\\' => i += 2,
+                b'(' => {
+                    depth += 1;
+                    i += 1;
+                }
+                b')' => {
+                    depth -= 1;
+                    i += 1;
+                }
+                _ => i += 1,
+            }
+        }
+        i
+    }
+
+    fn read_pdf_name(bytes: &[u8], mut i: usize) -> (Vec<u8>, usize) {
+        // bytes[i] == b'/'
+        i += 1;
+        let mut name = Vec::new();
+        while i < bytes.len() {
+            let b = bytes[i];
+            if b.is_ascii_whitespace()
+                || matches!(
+                    b,
+                    b'(' | b')' | b'<' | b'>' | b'[' | b']' | b'{' | b'}' | b'/' | b'%'
+                )
+            {
+                break;
+            }
+            if b == b'#' && i + 2 < bytes.len() {
+                if let (Some(h), Some(l)) = (
+                    (bytes[i + 1] as char).to_digit(16),
+                    (bytes[i + 2] as char).to_digit(16),
+                ) {
+                    name.push(((h << 4) | l) as u8);
+                    i += 3;
+                    continue;
+                }
+            }
+            name.push(b);
+            i += 1;
+        }
+        (name, i)
+    }
+
+    /// Detects `/ObjStm` dictionaries whose `/Length` is an indirect reference (`N G R`),
+    /// which can trigger infinite recursion / stack overflow in `lopdf` if the length object
+    /// is itself stored in an object stream.
+    pub(crate) fn has_objstm_indirect_length(bytes: &[u8]) -> bool {
+        let mut i = 0;
+        while i < bytes.len() {
+            match bytes[i] {
+                b'%' => {
+                    i = Self::skip_ws_and_comments(bytes, i);
+                }
+                b'(' => {
+                    i = Self::skip_literal_string(bytes, i);
+                }
+                b's' if bytes[i..].starts_with(b"stream")
+                    && (i == 0
+                        || bytes[i - 1].is_ascii_whitespace()
+                        || bytes[i - 1] == b'>')
+                    && bytes
+                        .get(i + 6)
+                        .is_some_and(|&c| c == b'\r' || c == b'\n') =>
+                {
+                    if let Some(end_pos) = bytes[i + 6..]
+                        .windows(9)
+                        .position(|w| w == b"endstream")
+                    {
+                        i = i + 6 + end_pos + 9;
+                    } else {
+                        i += 6;
+                    }
+                }
+                b'<' if bytes.get(i + 1) == Some(&b'<') => {
+                    i += 2;
+                    let limit = (i + 512).min(bytes.len());
+                    let mut depth = 1usize;
+                    let mut has_objstm = false;
+                    let mut has_indirect_length = false;
+
+                    while i < limit && depth > 0 {
+                        match bytes[i] {
+                            b'%' => {
+                                i = Self::skip_ws_and_comments(bytes, i);
+                            }
+                            b'(' => {
+                                i = Self::skip_literal_string(bytes, i);
+                            }
+                            b'<' if bytes.get(i + 1) == Some(&b'<') => {
+                                depth += 1;
+                                i += 2;
+                            }
+                            b'>' if bytes.get(i + 1) == Some(&b'>') => {
+                                depth -= 1;
+                                i += 2;
+                            }
+                            b'/' => {
+                                let (name, next_i) = Self::read_pdf_name(bytes, i);
+                                i = next_i;
+                                if name == b"ObjStm" {
+                                    has_objstm = true;
+                                } else if name == b"Length" {
+                                    let mut k = Self::skip_ws_and_comments(bytes, i);
+                                    let d1 = k;
+                                    while k < bytes.len() && bytes[k].is_ascii_digit() {
+                                        k += 1;
+                                    }
+                                    if k > d1 {
+                                        k = Self::skip_ws_and_comments(bytes, k);
+                                        let d2 = k;
+                                        while k < bytes.len() && bytes[k].is_ascii_digit() {
+                                            k += 1;
+                                        }
+                                        if k > d2 {
+                                            k = Self::skip_ws_and_comments(bytes, k);
+                                            if k < bytes.len() && bytes[k] == b'R' {
+                                                has_indirect_length = true;
+                                            }
+                                        }
+                                    }
+                                }
+                                if has_objstm && has_indirect_length {
+                                    return true;
+                                }
+                            }
+                            _ => i += 1,
+                        }
+                    }
+                }
+                _ => i += 1,
+            }
+        }
+        false
+    }
+
     /// Attempts to repair raw PDF bytes with corrupted xref tables, missing EOF, or truncated trailers.
     pub fn repair_bytes(bytes: &[u8]) -> OperationResult<Vec<u8>> {
+        if Self::has_objstm_indirect_length(bytes) {
+            return Err(PdfError::ParseError(
+                "Object stream has indirect /Length reference (potential cycle)".into(),
+            ));
+        }
         // First try standard lopdf loading
         if let Ok(doc) = lopdf::Document::load_mem(bytes) {
             let mut out = Vec::new();
@@ -160,6 +323,11 @@ impl RepairOperation {
     /// In-memory self-healing parser: attempts to load a `lopdf::Document` from bytes,
     /// transparently repairing corrupted xrefs, trailers, or prefix junk on failure.
     pub fn load_document_resilient(bytes: &[u8]) -> OperationResult<lopdf::Document> {
+        if Self::has_objstm_indirect_length(bytes) {
+            return Err(PdfError::ParseError(
+                "Object stream has indirect /Length reference (potential cycle)".into(),
+            ));
+        }
         // Fast path: standard load
         if let Ok(doc) = lopdf::Document::load_mem(bytes) {
             return Ok(doc);

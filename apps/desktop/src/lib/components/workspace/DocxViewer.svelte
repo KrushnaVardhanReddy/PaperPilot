@@ -106,7 +106,7 @@
         if (isLegacyDoc) {
           // For legacy .doc, extract readable strings if document.xml is not present
           const textDecoder = new TextDecoder('utf-8', { fatal: false });
-          const raw = textDecoder.decode(buffer);
+          const raw = textDecoder.decode(uint8Array);
           const readable = raw.replace(/[^\x20-\x7E\t\n\r]/g, ' ').replace(/\s{3,}/g, '\n\n').trim();
           if (readable.length > 50) {
             plainText = readable;

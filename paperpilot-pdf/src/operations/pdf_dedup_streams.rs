@@ -14,6 +14,11 @@ pub fn pdf_dedup_streams_bytes(
     input_bytes: &[u8],
     options: &PdfDedupStreamsOptions,
 ) -> Result<Vec<u8>, PdfError> {
+    if crate::operations::repair::RepairOperation::has_objstm_indirect_length(input_bytes) {
+        return Err(PdfError::ParseError(
+            "Object stream has indirect /Length reference (potential cycle)".into(),
+        ));
+    }
     let mut doc = LopdfDocument::from_inner(
         lopdf::Document::load_mem(input_bytes).map_err(|e| PdfError::ParseError(e.to_string()))?,
     );

@@ -2,6 +2,7 @@ use crate::error::{OperationResult, PdfError};
 use reqwest::blocking::Client;
 use std::fs::File;
 use std::io::Write;
+#[allow(unused_imports)]
 use std::net::{IpAddr, ToSocketAddrs};
 use std::path::PathBuf;
 use std::time::Duration;
