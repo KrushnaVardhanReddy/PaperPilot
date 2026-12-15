@@ -1264,11 +1264,11 @@ fn execute_extended_pdf(command: &ExtendedPdfCommands) -> OperationResult<()> {
             Ok(())
         }
         ExtendedPdfCommands::PdfToMarkdown { input, output } => {
-            let bytes = std::fs::read(input).map_err(PdfError::IoError)?;
+            let bytes = std::fs::read(input).map_err(paperpilot_core::error::PdfError::IoError)?;
             let hint = input.extension().and_then(|e| e.to_str());
             let md = paperpilot_pdf::operations::multiformat::to_markdown_bytes(&bytes, hint)
-                .map_err(|e| PdfError::Other(e.to_string()))?;
-            std::fs::write(output, md).map_err(PdfError::IoError)?;
+                .map_err(|e| paperpilot_core::error::PdfError::Other(e.to_string()))?;
+            std::fs::write(output, md).map_err(paperpilot_core::error::PdfError::IoError)?;
             Ok(())
         }
         ExtendedPdfCommands::PdfToJson {
