@@ -55,7 +55,7 @@ cargo test -p paperpilot-cli -j 4
 # Setup: create a virtualenv, install dependencies, and build the `_paperpilot` extension:
 #   python -m venv .venv && source .venv/bin/activate
 #   pip install pytest maturin
-#   maturin develop -m paperpilot-py/Cargo.toml
+#   CARGO_BUILD_JOBS=4 maturin develop -m paperpilot-py/Cargo.toml
 python -m pytest paperpilot-py/tests/ -v
 
 # 4. Desktop Vitest & WebdriverIO E2E

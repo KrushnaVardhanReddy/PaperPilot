@@ -215,9 +215,64 @@ pub(crate) fn reconstruct_latex_in_paragraph(text: &str) -> String {
         return format!("$${}$$", latex.trim());
     }
 
-    // Inline math: wrap tokens containing math symbols in $...$
+    // Inline math: wrap tokens containing math symbols in $...$, keeping √(...) spans intact
     let mut out = Vec::new();
-    for token in text.split_whitespace() {
+    let bytes = text.as_bytes();
+    let mut idx = 0usize;
+    let mut unmatched_sqrt_paren = false;
+    while idx < text.len() {
+        while idx < text.len() && text[idx..].chars().next().is_some_and(char::is_whitespace) {
+            idx += text[idx..].chars().next().map_or(1, char::len_utf8);
+        }
+        if idx >= text.len() {
+            break;
+        }
+        let start = idx;
+        let ch = text[idx..].chars().next().unwrap();
+        if ch == '√' && !unmatched_sqrt_paren {
+            let mut j = idx + ch.len_utf8();
+            while j < text.len() && bytes[j] == b' ' {
+                j += 1;
+            }
+            if j < text.len() && bytes[j] == b'(' {
+                let mut depth = 0usize;
+                let mut k = j;
+                let mut matched_end = None;
+                while k < text.len() {
+                    let c = text[k..].chars().next().unwrap();
+                    if c == '(' {
+                        depth += 1;
+                    } else if c == ')' {
+                        depth -= 1;
+                        if depth == 0 {
+                            matched_end = Some(k + c.len_utf8());
+                            break;
+                        }
+                    }
+                    k += c.len_utf8();
+                }
+                if let Some(mut end) = matched_end {
+                    while end < text.len() && !text[end..].chars().next().is_some_and(char::is_whitespace) {
+                        end += text[end..].chars().next().map_or(1, char::len_utf8);
+                    }
+                    idx = end;
+                } else {
+                    unmatched_sqrt_paren = true;
+                    while idx < text.len() && !text[idx..].chars().next().is_some_and(char::is_whitespace) {
+                        idx += text[idx..].chars().next().map_or(1, char::len_utf8);
+                    }
+                }
+            } else {
+                while idx < text.len() && !text[idx..].chars().next().is_some_and(char::is_whitespace) {
+                    idx += text[idx..].chars().next().map_or(1, char::len_utf8);
+                }
+            }
+        } else {
+            while idx < text.len() && !text[idx..].chars().next().is_some_and(char::is_whitespace) {
+                idx += text[idx..].chars().next().map_or(1, char::len_utf8);
+            }
+        }
+        let token = &text[start..idx];
         if token.chars().any(is_math_symbol) {
             let trimmed = token.trim_end_matches(|c: char| c == '.' || c == ',' || c == ';' || c == ':');
             let suffix = &token[trimmed.len()..];

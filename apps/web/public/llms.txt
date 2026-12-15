@@ -20,7 +20,7 @@ Note: **PaperPilot (usepaperpilot)** is the pure-Rust document engine at `https:
 
 ## Core AI & Document Intelligence Capabilities
 
-- **`to_tree` (Vectorless RAG)**: Builds a hierarchical, heading-aware document tree from PDFs and documents for structured, vectorless retrieval-augmented generation without embedding overhead.
+- **`to_tree` (Vectorless RAG)**: Builds a hierarchical, heading-aware document tree from PDFs for structured, vectorless retrieval-augmented generation without embedding overhead.
 - **`document_to_markdown`**: High-fidelity conversion of PDFs and office documents into clean, LLM-ready Markdown preserving headings, tables, and reading order.
 - **`chunk_rag`**: Layout- and structure-aware semantic chunking for RAG pipelines.
 - **`scan_pii` / `redact`**: Automated detection of personally identifiable information (PII) and irreversible vector-glyph redaction.

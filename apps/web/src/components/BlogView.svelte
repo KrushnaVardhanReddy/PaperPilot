@@ -42,7 +42,7 @@
       supported: true,
       toolName: 'sanitize',
       label: 'Sanitize PDF (WASM)',
-      defaultOptions: { remove_metadata: true, remove_javascript: true, remove_attachments: true },
+      defaultOptions: { remove_metadata: true, remove_scripts: true, remove_attachments: true },
     },
     'local-ocr-dark-mode-screenshots-and-pdfs': {
       supported: false,
@@ -140,7 +140,7 @@
     return BLOG_POSTS.filter((item) => {
       const matchesTopic =
         selectedTopic === 'All' ||
-        item.tags.some((t) => t.toLowerCase() === selectedTopic.toLowerCase());
+        item.tags.some((t) => t.trim().toLowerCase() === selectedTopic.trim().toLowerCase());
       if (!matchesTopic) return false;
       if (!q) return true;
       return (
@@ -211,14 +211,17 @@
   });
 
   async function loadSamplePdf() {
+    const activeSlug = slug;
     runError = null;
     try {
       const res = await fetch('/samples/sample.pdf');
+      if (slug !== activeSlug) return;
       if (!res.ok) {
         runError = 'Failed to load sample PDF.';
         return;
       }
       const blob = await res.blob();
+      if (slug !== activeSlug) return;
       selectedFile = new File([blob], 'sample.pdf', { type: 'application/pdf' });
       outputText = null;
       outputPdfBytes = null;
@@ -241,6 +244,7 @@
 
   async function runWasmTool() {
     if (!selectedFile || !wasmConfig || !wasmConfig.supported) return;
+    const activeSlug = slug;
     isRunning = true;
     runError = null;
     outputText = null;
@@ -250,6 +254,7 @@
     try {
       const parsedOptions = optionsJson.trim() ? JSON.parse(optionsJson) : {};
       const buffer = await selectedFile.arrayBuffer();
+      if (slug !== activeSlug) return;
       const fileBytes = new Uint8Array(buffer);
       inputBytes = fileBytes.byteLength;
       const baseName = selectedFile.name.replace(/\.pdf$/i, '') || 'document';
@@ -348,6 +353,9 @@
   }
 
   function handleLinkClick(e: MouseEvent, path: string) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+      return;
+    }
     e.preventDefault();
     onNavigate(path);
   }
@@ -533,15 +541,15 @@
         <h2>3. Post-Run Output</h2>
         <div class="output-grid">
           <div>
-            <h3>Before (<code>scan_pii</code>)</h3>
+            <h3>Before</h3>
             <pre class="code-block"><code>{post.postRunOutput.beforeScan}</code></pre>
           </div>
           <div>
-            <h3>After (<code>scan_pii</code>)</h3>
+            <h3>After</h3>
             <pre class="code-block"><code>{post.postRunOutput.afterScan}</code></pre>
           </div>
         </div>
-        <h3>Redacted Markdown Sent to LLM</h3>
+        <h3>Output Preview</h3>
         <pre class="code-block"><code>{post.postRunOutput.redactedMarkdown}</code></pre>
       </section>
 

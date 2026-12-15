@@ -19,8 +19,10 @@
    - Reconstruct complex tables (merged cells / `colspan` / `rowspan`, multi-line headers, borderless aligned columns) into clean GFM / HTML fallback tables.
 3. [x] **Task 3 (P1): Streaming / Per-Page Generator API (`page_chunks=True`) in `paperpilot-py`**
    - Add `page_chunks=True` (and streaming iterator/generator support) to `paperpilot-py` so large documents can be processed page-by-page with bounded memory.
-4. [x] **Task 4 (P1): Cryptographic Digital Signatures (PAdES / X.509) & AcroForm Read/Write**
-   - Support PAdES / X.509 cryptographic PDF signing and signature verification, plus AcroForm field reading and filling in `paperpilot-py` and `paperpilot-cli`.
+4. [x] **Task 4a (P1): AcroForm Read/Write**
+   - Support AcroForm field reading and filling in `paperpilot-py` and `paperpilot-cli`.
+5. [ ] **Task 4b (P1): Cryptographic Digital Signatures (PAdES / X.509)**
+   - Support PAdES / X.509 cryptographic PDF signing and signature verification.
 
 ---
 

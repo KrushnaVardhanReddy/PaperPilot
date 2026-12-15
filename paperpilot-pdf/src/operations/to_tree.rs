@@ -91,9 +91,14 @@ pub fn to_tree_bytes(
     let tree = build_document_tree(&doc, options)?;
     if options.format.eq_ignore_ascii_case("md") || options.format.eq_ignore_ascii_case("markdown") {
         Ok(render_markdown(&tree).into_bytes())
-    } else {
+    } else if options.format.eq_ignore_ascii_case("json") {
         serde_json::to_vec_pretty(&tree)
             .map_err(|e| PdfError::InvalidFormat(format!("Failed to serialize tree: {e}")))
+    } else {
+        Err(PdfError::InvalidFormat(format!(
+            "Unsupported to_tree format '{}'; expected 'json', 'md', or 'markdown'",
+            options.format
+        )))
     }
 }
 
@@ -143,7 +148,15 @@ fn extract_doc_title(doc: &Document) -> Option<String> {
     let info_dict = doc.get_object(info_ref).ok()?.as_dict().ok()?;
     let title_obj = info_dict.get(b"Title").ok()?;
     if let Object::String(bytes, _) = title_obj {
-        let s = String::from_utf8_lossy(bytes).trim().to_string();
+        let s = if bytes.starts_with(&[0xFE, 0xFF]) {
+            let u16s: Vec<u16> = bytes[2..]
+                .chunks_exact(2)
+                .map(|c| u16::from_be_bytes([c[0], c[1]]))
+                .collect();
+            String::from_utf16_lossy(&u16s).trim().to_string()
+        } else {
+            String::from_utf8_lossy(bytes).trim().to_string()
+        };
         if !s.is_empty() {
             return Some(s);
         }
@@ -364,9 +377,6 @@ fn resolve_end_pages(nodes: &mut [TreeNode], parent_end_page: u32) {
         if !nodes[i].children.is_empty() {
             let child_bound = nodes[i].end_page;
             resolve_end_pages(&mut nodes[i].children, child_bound);
-            if let Some(max_child_end) = nodes[i].children.iter().map(|c| c.end_page).max() {
-                nodes[i].end_page = nodes[i].end_page.max(max_child_end);
-            }
         }
     }
 }
@@ -411,7 +421,10 @@ fn render_markdown(tree: &DocumentTree) -> String {
                 "{} {} (pp. {}-{}, ~{} tokens)\n",
                 hashes, node.title, node.start_page, node.end_page, node.token_estimate
             ));
-            if let Some(preview) = &node.preview {
+            if let Some(content) = &node.content {
+                out.push_str(content);
+                out.push('\n');
+            } else if let Some(preview) = &node.preview {
                 out.push_str(&format!("> {}\n", preview.replace('\n', " ")));
             }
             out.push('\n');

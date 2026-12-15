@@ -32,14 +32,21 @@ export const TOOL_ROUTES: ToolRoute[] = [
     toolId: 'sanitize',
     title: 'Sanitize PDF & Remove Metadata (100% Private, No Upload) — PaperPilot',
     description:
-      'Strip hidden metadata, scripts, and annotations from PDF files locally in your browser with WebAssembly.',
+      'Strip hidden metadata and scripts from PDF files locally in your browser with WebAssembly.',
   },
   {
     slug: 'pdf-to-markdown',
-    toolId: 'to_markdown',
+    toolId: 'pdf_to_markdown',
     title: 'Convert PDF to Markdown Online Free (100% Private) — PaperPilot',
     description:
       'Extract clean Markdown from PDFs in your browser using WebAssembly. No uploads, 100% client-side.',
+  },
+  {
+    slug: 'document-to-tree',
+    toolId: 'to_tree',
+    title: 'Document to Tree Index Online Free (100% Private) — PaperPilot',
+    description:
+      'Build a deterministic hierarchical bookmark and heading tree index with page ranges and token estimates in your browser.',
   },
 ];
 

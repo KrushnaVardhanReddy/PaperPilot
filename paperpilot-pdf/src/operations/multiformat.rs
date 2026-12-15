@@ -222,20 +222,29 @@ pub fn to_markdown_bytes(data: &[u8], format_hint: Option<&str>) -> OperationRes
         DocumentFormat::Png | DocumentFormat::Jpeg => image_to_markdown(data)?,
     };
 
-    let mut in_fence = false;
+    let mut fence_char: Option<char> = None;
     let reconstructed: Vec<String> = raw
         .lines()
         .map(|line| {
             let trimmed = line.trim();
-            if trimmed.starts_with("```") {
-                in_fence = !in_fence;
+            if let Some(fc) = fence_char {
+                if trimmed.chars().take_while(|&c| c == fc).count() >= 3 {
+                    fence_char = None;
+                }
                 return line.to_string();
             }
-            if in_fence || trimmed.is_empty() || trimmed.starts_with('|') || trimmed == "---" {
+            if trimmed.starts_with("```") {
+                fence_char = Some('`');
+                return line.to_string();
+            }
+            if trimmed.starts_with("~~~") {
+                fence_char = Some('~');
+                return line.to_string();
+            }
+            if trimmed.is_empty() || trimmed.starts_with('|') || trimmed == "---" {
                 line.to_string()
             } else {
-                let reconstructed_trimmed =
-                    crate::operations::docast::reconstruct_latex_in_paragraph(trimmed);
+                let reconstructed_trimmed = reconstruct_outside_inline_code(trimmed);
                 if reconstructed_trimmed == trimmed {
                     line.to_string()
                 } else {
@@ -247,6 +256,37 @@ pub fn to_markdown_bytes(data: &[u8], format_hint: Option<&str>) -> OperationRes
         })
         .collect();
     Ok(reconstructed.join("\n"))
+}
+
+fn reconstruct_outside_inline_code(text: &str) -> String {
+    if !text.contains('`') {
+        return crate::operations::docast::reconstruct_latex_in_paragraph(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find('`') {
+        let before = &rest[..start];
+        if !before.is_empty() {
+            out.push_str(&crate::operations::docast::reconstruct_latex_in_paragraph(before));
+        }
+        let after_start = &rest[start..];
+        let tick_count = after_start.bytes().take_while(|&b| b == b'`').count();
+        let fence = &after_start[..tick_count];
+        let body = &after_start[tick_count..];
+        if let Some(end_rel) = body.find(fence) {
+            let code_end = tick_count + end_rel + tick_count;
+            out.push_str(&after_start[..code_end]);
+            rest = &after_start[code_end..];
+        } else {
+            out.push_str(after_start);
+            rest = "";
+            break;
+        }
+    }
+    if !rest.is_empty() {
+        out.push_str(&crate::operations::docast::reconstruct_latex_in_paragraph(rest));
+    }
+    out
 }
 
 /// Chunk any supported document (PDF, DOCX, PPTX, XLSX, HTML, EPUB) into RAG chunks.
@@ -265,7 +305,9 @@ pub fn chunk_rag_bytes(
                 .map(|p| crate::operations::docast::reconstruct_latex_in_paragraph(p))
                 .collect();
             chunk.text = paras.join("\n\n");
+            chunk.estimated_tokens = crate::operations::pdf_chunk::estimate_tokens(&chunk.text);
         }
+        result.total_tokens = result.chunks.iter().map(|c| c.estimated_tokens).sum();
         return Ok(result);
     }
 
@@ -290,7 +332,7 @@ fn chunk_markdown_text(markdown: &str, options: ChunkOptions) -> ChunkResult {
             return;
         }
         let text = words.join(" ");
-        let estimated_tokens = words.len();
+        let estimated_tokens = crate::operations::pdf_chunk::estimate_tokens(&text);
         out.push(DocumentChunk {
             chunk_index: out.len(),
             text,
@@ -332,7 +374,7 @@ fn chunk_markdown_text(markdown: &str, options: ChunkOptions) -> ChunkResult {
 
         for word in line.split_whitespace() {
             buffer_words.push(word.to_string());
-            if buffer_words.len() >= target {
+            if crate::operations::pdf_chunk::estimate_tokens(&buffer_words.join(" ")) >= target {
                 flush_chunk(&buffer_words, &current_headings, page_num, &mut chunks);
                 if overlap > 0 && buffer_words.len() > overlap {
                     let tail = buffer_words[buffer_words.len() - overlap..].to_vec();
@@ -605,7 +647,7 @@ fn xlsx_to_markdown(data: &[u8]) -> OperationResult<String> {
 
     let mut out_sections = Vec::new();
     for (title, ws_path) in &sheets_to_read {
-        let xml = read_zip_entry_string(&mut archive, ws_path)?;
+        let xml = expand_self_closing_c_tags(&read_zip_entry_string(&mut archive, ws_path)?);
         let doc = Html::parse_fragment(&xml);
         let mut rows: Vec<Vec<String>> = Vec::new();
 
@@ -637,9 +679,10 @@ fn xlsx_to_markdown(data: &[u8]) -> OperationResult<String> {
                     } else {
                         let mut idx = 0usize;
                         for ch in letters.bytes() {
-                            idx = idx * 26 + ((ch.to_ascii_uppercase() - b'A') as usize + 1);
+                            let val = (ch.to_ascii_uppercase() - b'A') as usize + 1;
+                            idx = idx.checked_mul(26)?.checked_add(val)?;
                         }
-                        idx.checked_sub(1)
+                        idx.checked_sub(1).filter(|&i| i < 16_384)
                     }
                 });
                 if let Some(idx) = col_idx {
@@ -772,10 +815,41 @@ fn html_str_to_markdown(html_str: &str) -> String {
     blocks.join("\n\n")
 }
 
+fn expand_self_closing_c_tags(xml: &str) -> String {
+    let mut out = String::with_capacity(xml.len());
+    let mut rest = xml;
+    while let Some(pos) = rest.find("<c") {
+        let after = &rest[pos + 2..];
+        let is_c_tag = after.is_empty()
+            || after.starts_with(|c: char| c.is_ascii_whitespace() || c == '/' || c == '>');
+        if !is_c_tag {
+            out.push_str(&rest[..pos + 2]);
+            rest = after;
+            continue;
+        }
+        if let Some(gt) = rest[pos..].find('>') {
+            let tag = &rest[pos..pos + gt + 1];
+            if tag.ends_with("/>") {
+                out.push_str(&rest[..pos]);
+                out.push_str(&tag[..tag.len() - 2]);
+                out.push_str("></c>");
+            } else {
+                out.push_str(&rest[..pos + gt + 1]);
+            }
+            rest = &rest[pos + gt + 1..];
+        } else {
+            out.push_str(rest);
+            rest = "";
+            break;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 fn collect_clean_text(el: &ElementRef<'_>) -> String {
     el.text()
-        .collect::<Vec<_>>()
-        .join(" ")
+        .collect::<String>()
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
@@ -785,11 +859,55 @@ fn html_table_to_markdown(table: &ElementRef<'_>) -> String {
     let tr_sel = Selector::parse("tr").unwrap();
     let cell_sel = Selector::parse("th, td").unwrap();
     let mut rows: Vec<Vec<String>> = Vec::new();
+    let mut pending_rowspans: Vec<(usize, String)> = Vec::new();
+
     for tr in table.select(&tr_sel) {
-        let cells: Vec<String> = tr
-            .select(&cell_sel)
-            .map(|c| collect_clean_text(&c).replace('|', "\\|"))
-            .collect();
+        let mut cells: Vec<String> = Vec::new();
+        let mut col_idx = 0usize;
+
+        let fill_pending = |col: &mut usize,
+                            row_cells: &mut Vec<String>,
+                            pending: &mut Vec<(usize, String)>| {
+            while *col < pending.len() && pending[*col].0 > 0 {
+                row_cells.push(pending[*col].1.clone());
+                pending[*col].0 -= 1;
+                *col += 1;
+            }
+        };
+
+        for c in tr.select(&cell_sel) {
+            fill_pending(&mut col_idx, &mut cells, &mut pending_rowspans);
+            let text = collect_clean_text(&c).replace('|', "\\|");
+            let colspan = c
+                .value()
+                .attr("colspan")
+                .and_then(|s| s.trim().parse::<usize>().ok())
+                .unwrap_or(1)
+                .clamp(1, 64);
+            let rowspan = c
+                .value()
+                .attr("rowspan")
+                .and_then(|s| s.trim().parse::<usize>().ok())
+                .unwrap_or(1)
+                .clamp(1, 64);
+
+            for span_i in 0..colspan {
+                let val = if span_i == 0 {
+                    text.clone()
+                } else {
+                    String::new()
+                };
+                cells.push(val.clone());
+                if rowspan > 1 {
+                    if col_idx >= pending_rowspans.len() {
+                        pending_rowspans.resize(col_idx + 1, (0, String::new()));
+                    }
+                    pending_rowspans[col_idx] = (rowspan - 1, val);
+                }
+                col_idx += 1;
+            }
+        }
+        fill_pending(&mut col_idx, &mut cells, &mut pending_rowspans);
         if !cells.is_empty() {
             rows.push(cells);
         }

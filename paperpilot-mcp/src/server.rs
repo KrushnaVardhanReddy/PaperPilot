@@ -2895,6 +2895,7 @@ impl PaperPilotMcpServer {
                 }
 
                 let mut structured_matches: Vec<serde_json::Value> = Vec::new();
+                let mut diagnostics: Vec<serde_json::Value> = Vec::new();
                 let mut page_numbers_legacy: Vec<u32> = Vec::new();
 
                 for file_path in &files_to_scan {
@@ -3031,7 +3032,7 @@ impl PaperPilotMcpServer {
                                                 }
                                             }
                                             Err(e) => {
-                                                structured_matches.push(serde_json::json!({
+                                                diagnostics.push(serde_json::json!({
                                                     "file": file_name,
                                                     "type": "xlsx_error",
                                                     "location": sheet_name,
@@ -3042,7 +3043,7 @@ impl PaperPilotMcpServer {
                                     }
                                 }
                                 Err(e) => {
-                                    structured_matches.push(serde_json::json!({
+                                    diagnostics.push(serde_json::json!({
                                         "file": file_name,
                                         "type": "xlsx_error",
                                         "location": "workbook",
@@ -3067,6 +3068,7 @@ impl PaperPilotMcpServer {
                     "total_matches": total_matches,
                     "formats_searched": active_formats,
                     "matches": structured_matches,
+                    "diagnostics": diagnostics,
                     "pages": page_numbers_legacy,
                     "message": &message,
                 });
@@ -4047,9 +4049,14 @@ impl PaperPilotMcpServer {
                     ErrorData::invalid_params(format!("Failed to read input file: {}", e), None)
                 })?;
 
+                let ext_hint = std::path::Path::new(&input)
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(String::from);
+                let effective_hint = format_hint.as_deref().or(ext_hint.as_deref());
                 let detected = match paperpilot_pdf::operations::multiformat::detect_format(
                     &raw_bytes,
-                    format_hint.as_deref(),
+                    effective_hint,
                 ) {
                     Ok(fmt) => fmt,
                     Err(_) if format_hint.is_none() && raw_bytes.windows(5).any(|w| w == b"%PDF-") => {
@@ -5731,37 +5738,53 @@ impl PaperPilotMcpServer {
             }
             "to_tree" => {
                 let input = get_string("input")?;
-                let output = get_string("output")?;
-                ensure_parent_dir(&output)?;
+                let output = args
+                    .get("output")
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
 
                 let input_bytes = std::fs::read(&input)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
                 let mut options = paperpilot_pdf::operations::to_tree::ToTreeOptions::default();
                 if let Some(max_depth) = args.get("max_depth").and_then(|v| v.as_u64()) {
-                    options.max_depth = Some(max_depth as u32);
+                    options.max_depth = Some(max_depth as usize);
                 }
-                if let Some(include_content) = get_bool("include_content") {
+                if let Ok(include_content) = get_bool("include_content") {
                     options.include_content = include_content;
                 }
                 if let Some(format) = args.get("format").and_then(|v| v.as_str()) {
                     options.format = format.to_string();
                 }
-                if let Some(include_bbox) = get_bool("include_bbox") {
+                if let Ok(include_bbox) = get_bool("include_bbox") {
                     options.include_bbox = include_bbox;
                 }
                 let result = paperpilot_pdf::operations::to_tree::to_tree_bytes(&input_bytes, &options)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
 
-                std::fs::write(&output, result)
-                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
-
-                Ok(OperationResult {
-                    data: Some(serde_json::json!({ "output_path": output })),
-                    success: true,
-                    message: "Document to Tree executed successfully".to_string(),
-                    output_path: Some(output),
-                    diff_detected: None,
-                })
+                if let Some(ref out) = output {
+                    ensure_parent_dir(out)?;
+                    std::fs::write(out, &result)
+                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                    Ok(OperationResult {
+                        data: Some(serde_json::json!({ "output_path": out })),
+                        success: true,
+                        message: "Document to Tree executed successfully".to_string(),
+                        output_path: Some(out.clone()),
+                        diff_detected: None,
+                    })
+                } else {
+                    let tree_val: serde_json::Value = serde_json::from_slice(&result)
+                        .unwrap_or_else(|_| {
+                            serde_json::Value::String(String::from_utf8_lossy(&result).into_owned())
+                        });
+                    Ok(OperationResult {
+                        data: Some(serde_json::json!({ "tree": tree_val })),
+                        success: true,
+                        message: "Document to Tree executed successfully".to_string(),
+                        output_path: None,
+                        diff_detected: None,
+                    })
+                }
             }
             "pdf_sanitize" => {
                 let input = get_string("input")?;

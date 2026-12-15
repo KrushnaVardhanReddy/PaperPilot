@@ -8,6 +8,10 @@ describe('Document to Tree Desktop E2E Test', () => {
     expect(await operationsPanel.isDisplayed()).toBe(true);
 
     // 2. Select tool in operations panel
+    const allBtn = await $('#context-btn-all');
+    if (await allBtn.isExisting()) {
+      await allBtn.click();
+    }
     const toolBtn = await $(`#tool-btn-to_tree`);
     await toolBtn.waitForExist({ timeout: 10000 });
     await toolBtn.scrollIntoView();

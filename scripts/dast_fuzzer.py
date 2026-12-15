@@ -18,8 +18,11 @@ DEFAULT_BASE_URL = "http://127.0.0.1:7823"
 
 def _request(base_url, path, method="GET", data=None, headers=None, timeout=5):
     parsed = urllib.parse.urlparse(base_url)
-    conn = http.client.HTTPConnection(parsed.hostname, parsed.port or 80, timeout=timeout)
-    req_headers = {"Host": f"localhost:{parsed.port or 80}"}
+    is_https = parsed.scheme == "https"
+    port = parsed.port or (443 if is_https else 80)
+    conn_cls = http.client.HTTPSConnection if is_https else http.client.HTTPConnection
+    conn = conn_cls(parsed.hostname, port, timeout=timeout)
+    req_headers = {"Host": f"{parsed.hostname or 'localhost'}:{port}"}
     if headers:
         req_headers.update(headers)
     try:

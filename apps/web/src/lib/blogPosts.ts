@@ -59,10 +59,14 @@ Notes: Requesting Q4 portfolio review.`
         id: 'python',
         label: 'Python',
         language: 'python',
-        code: `import paperpilot
+        code: `import json
+import paperpilot
+
+with open("client_intake.pdf", "rb") as f:
+    pdf_bytes = f.read()
 
 # 1. Scan for built-in PII before touching any external LLM
-scan = paperpilot.scan_pii("client_intake.pdf")
+scan = json.loads(paperpilot.scan_pii(pdf_bytes))
 print("Detected:", scan["findings"])
 
 # 2. Permanently redact built-in PII + custom terms locally

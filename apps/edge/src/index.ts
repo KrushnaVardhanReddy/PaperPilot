@@ -403,7 +403,8 @@ export default {
            let contentType = 'application/json';
            try {
              const parsedOpts = JSON.parse(options);
-             if (parsedOpts?.format === 'md' || parsedOpts?.format === 'markdown') {
+             const fmt = typeof parsedOpts?.format === 'string' ? parsedOpts.format.toLowerCase() : '';
+             if (fmt === 'md' || fmt === 'markdown') {
                contentType = 'text/markdown; charset=utf-8';
              }
            } catch {}

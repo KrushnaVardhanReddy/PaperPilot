@@ -66,10 +66,10 @@ export class AiConfigState {
                 api_key: this.pendingApiKey ? this.pendingApiKey : null
             };
 
-            const saved = await safeInvoke('save_ai_config', { config });
-            if (saved === null) {
+            if (!isNativeDesktop()) {
                 throw new Error('Native Tauri runtime unavailable');
             }
+            await safeInvoke('save_ai_config', { config });
             this.pendingApiKey = ''; // Clear after saving
             await this.loadConfig(); // Reload to get placeholder
         } catch (e) {

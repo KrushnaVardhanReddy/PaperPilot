@@ -24,6 +24,6 @@ pub fn handle_to_tree_command(
 
     std::fs::write(output, output_bytes).map_err(PdfError::IoError)?;
 
-    println!("ToTree complete.");
+    eprintln!("ToTree complete.");
     Ok(())
 }

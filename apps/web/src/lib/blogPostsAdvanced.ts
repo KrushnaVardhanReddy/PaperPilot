@@ -110,9 +110,9 @@ paperpilot chunk-rag q4.md --max-tokens 512 --overlap 64 -o chunks.json`
   },
   {
     slug: 'advanced-enterprise-compliance-pipeline',
-    title: 'Enterprise Compliance Pipeline: Scan, Redact, Sanitize, Sign & PDF/A',
+    title: 'Enterprise Compliance Pipeline: Scan, Redact & Sanitize',
     description:
-      'Chain scan_pii, redact, sanitize, sign_pdf, and to_pdfa into a single deterministic local compliance pipeline for regulated archives.',
+      'Chain scan_pii, redact, and sanitize into a single deterministic local compliance pipeline for regulated archives.',
     date: '2026-12-12',
     readTime: '6 min read',
     tags: ['Advanced', 'Enterprise', 'Security & PII', 'Compliance'],
@@ -131,30 +131,22 @@ Wire Routing: 021000021
         id: 'python',
         label: 'Python',
         language: 'python',
-        code: `import paperpilot
+        code: `import json
+import paperpilot
 
 src = "vendor_msa_signed.pdf"
+with open(src, "rb") as f:
+    pdf_bytes = f.read()
 
 # Step 1: Scan for PII
-findings = paperpilot.scan_pii(src)
-print(f"Found {len(findings)} PII items")
+findings = json.loads(paperpilot.scan_pii(pdf_bytes))
+print(f"Found {len(findings.get('findings', []))} PII items")
 
 # Step 2: Permanently redact PII boxes
-paperpilot.redact(src, "step2_redacted.pdf", findings=findings)
+paperpilot.redact(src, "step2_redacted.pdf", patterns=["ssn", "email"])
 
-# Step 3: Scrub metadata, annotations, and hidden layers
-paperpilot.sanitize("step2_redacted.pdf", "step3_sanitized.pdf", strip_all=True)
-
-# Step 4: Cryptographically sign the sanitized document
-paperpilot.sign_pdf(
-    "step3_sanitized.pdf",
-    "step4_signed.pdf",
-    cert_path="corp_signing.p12",
-    reason="Compliance Archive Approval",
-)
-
-# Step 5: Convert to ISO 19005 PDF/A-2b for long-term retention
-paperpilot.to_pdfa("step4_signed.pdf", "vendor_msa_compliant_pdfa.pdf", level="2b")`
+# Step 3: Scrub metadata, scripts, and attachments
+paperpilot.sanitize("step2_redacted.pdf", "step3_sanitized.pdf", remove_metadata=True, remove_scripts=True)`
       },
       {
         id: 'cli',

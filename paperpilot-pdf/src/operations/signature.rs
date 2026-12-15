@@ -23,15 +23,7 @@ impl PdfOperation for SignatureOperation {
             .downcast_mut::<LopdfDocument>()
             .ok_or_else(|| PdfError::UnsupportedOperation("Only LopdfDocument supported".into()))?;
 
-        // Add a /SigFlags entry to the AcroForm to indicate signature fields exist.
-        // This is a "placeholder sign" that reserves space without actual PKI signing.
-        let mut acroform = lopdf::Dictionary::new();
-        acroform.set("SigFlags", lopdf::Object::Integer(3));
-        let acroform_id = lopdf_doc
-            .inner
-            .add_object(lopdf::Object::Dictionary(acroform));
-
-        // Attach to catalog
+        // Attach or update /AcroForm with /SigFlags 3 while preserving existing /Fields.
         let catalog_ref = lopdf_doc
             .inner
             .trailer
@@ -39,10 +31,49 @@ impl PdfOperation for SignatureOperation {
             .and_then(|r| r.as_reference())
             .map_err(|e| PdfError::Other(format!("Missing Root reference: {:?}", e)))?;
 
-        if let Ok(catalog) = lopdf_doc.inner.get_object_mut(catalog_ref)
-            && let Ok(dict) = catalog.as_dict_mut()
-        {
-            dict.set("AcroForm", lopdf::Object::Reference(acroform_id));
+        let existing_acroform_ref = lopdf_doc
+            .inner
+            .get_object(catalog_ref)
+            .ok()
+            .and_then(|obj| obj.as_dict().ok())
+            .and_then(|dict| dict.get(b"AcroForm").ok())
+            .and_then(|af| af.as_reference().ok());
+
+        if let Some(acroform_id) = existing_acroform_ref {
+            if let Ok(acroform_obj) = lopdf_doc.inner.get_object_mut(acroform_id)
+                && let Ok(acroform_dict) = acroform_obj.as_dict_mut()
+            {
+                acroform_dict.set("SigFlags", lopdf::Object::Integer(3));
+                if !acroform_dict.has(b"Fields") {
+                    acroform_dict.set("Fields", lopdf::Object::Array(vec![]));
+                }
+            }
+        } else {
+            let updated_inline = if let Ok(catalog) = lopdf_doc.inner.get_object_mut(catalog_ref)
+                && let Ok(dict) = catalog.as_dict_mut()
+                && let Ok(inline_af) = dict.get_mut(b"AcroForm").and_then(|af| af.as_dict_mut())
+            {
+                inline_af.set("SigFlags", lopdf::Object::Integer(3));
+                if !inline_af.has(b"Fields") {
+                    inline_af.set("Fields", lopdf::Object::Array(vec![]));
+                }
+                true
+            } else {
+                false
+            };
+            if !updated_inline {
+                let mut acroform = lopdf::Dictionary::new();
+                acroform.set("SigFlags", lopdf::Object::Integer(3));
+                acroform.set("Fields", lopdf::Object::Array(vec![]));
+                let acroform_id = lopdf_doc
+                    .inner
+                    .add_object(lopdf::Object::Dictionary(acroform));
+                if let Ok(catalog) = lopdf_doc.inner.get_object_mut(catalog_ref)
+                    && let Ok(dict) = catalog.as_dict_mut()
+                {
+                    dict.set("AcroForm", lopdf::Object::Reference(acroform_id));
+                }
+            }
         }
 
         Ok(())

@@ -26,3 +26,4 @@ llamaindex = ["llama-index-core>=0.10"]
 features = ["pyo3/extension-module"]
 module-name = "paperpilot._paperpilot"
 python-source = "python"
+include = ["python/paperpilot_pipe.py"]

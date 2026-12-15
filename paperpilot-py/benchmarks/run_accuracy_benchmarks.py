@@ -150,9 +150,9 @@ def _collect_tree_nodes(node: Any, out: list[dict[str, Any]]) -> None:
 
 def benchmark_heading_hierarchy(tmp_dir: Path) -> dict[str, Any]:
     headings = [
-        ("Introduction Overview", 24, 730),
-        ("Methods Section", 18, 660),
-        ("Data Collection", 14, 600),
+        ("1. Introduction Overview", 24, 730),
+        ("1.1 Methods Section", 18, 660),
+        ("1.1.1 Data Collection", 14, 600),
     ]
     ops = [f"BT /F1 {sz} Tf 72 {y} Td ({_pdf_escape(txt)}) Tj ET" for txt, sz, y in headings]
     ops.append("BT /F1 11 Tf 72 560 Td (Body text describing the experiment.) Tj ET")
@@ -169,7 +169,9 @@ def benchmark_heading_hierarchy(tmp_dir: Path) -> dict[str, Any]:
 
     matched = 0
     for txt, _, _ in headings:
-        expected_min_level = 2 if txt.startswith("1.1") else 1
+        expected_min_level = (
+            3 if txt.startswith("1.1.1") else (2 if txt.startswith("1.1") else 1)
+        )
         if any(
             txt.lower() in str(n.get("title", "")).lower()
             and int(n.get("level", 1)) >= expected_min_level
@@ -248,8 +250,17 @@ def benchmark_table_extraction(tmp_dir: Path) -> dict[str, Any]:
                         pred_rows.append([val])
                         pred_cells.append(val)
 
-    structure_valid = len(pred_rows) == 3 and all(len(r) == 3 for r in pred_rows)
-    exact_matches = sum(1 for g in gold_cells if g in pred_cells) if structure_valid else 0
+    structure_valid = bool(tables) and len(pred_rows) == 3 and all(len(r) == 3 for r in pred_rows)
+    exact_matches = (
+        sum(
+            1
+            for r_idx in range(3)
+            for c_idx in range(3)
+            if pred_rows[r_idx][c_idx] == gold_cells[r_idx * 3 + c_idx]
+        )
+        if structure_valid
+        else 0
+    )
     cell_exact_match = exact_matches / len(gold_cells)
     cell_f1_score = token_f1(" ".join(pred_cells), " ".join(gold_cells))
     bbox_validity = (sum(1 for b in bboxes if is_valid_bbox(b)) / len(bboxes)) if bboxes else 0.0

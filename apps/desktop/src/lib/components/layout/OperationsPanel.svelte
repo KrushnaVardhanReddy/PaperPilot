@@ -963,6 +963,10 @@
         customOutputPath = getOutputPath(`${base}_ocr.txt`);
         break;
       }
+      case "to_tree": {
+        customOutputPath = getOutputPath(`${base}_tree.json`);
+        break;
+      }
       default:
         customOutputPath = getOutputPath(`${base}_output.pdf`);
         break;
@@ -1794,9 +1798,10 @@
       docDir ? `${docDir}/${filename}` : filename;
 
     const rawToolId = activeTool.id;
-    const toolId = rawToolId.startsWith("pdf_")
-      ? rawToolId
-      : `pdf_${rawToolId}`;
+    const toolId =
+      rawToolId.startsWith("pdf_") || rawToolId === "to_tree"
+        ? rawToolId
+        : `pdf_${rawToolId}`;
     let ext = ".pdf";
     if (
       [

@@ -138,7 +138,7 @@
   <div class="navbar-container">
     <!-- Left: Brand Logo & Web Badge -->
     <div class="navbar-brand-section">
-      <a href="/" class="brand-logo" onclick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
+      <a href="/" class="brand-logo" onclick={(e) => { if (window.location.pathname === '/' || window.location.pathname === '') { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); } }}>
         <img src="/logo.png" alt="PaperPilot" class="brand-img" />
         <span class="brand-text">PaperPilot <span class="web-badge">Web</span></span>
       </a>

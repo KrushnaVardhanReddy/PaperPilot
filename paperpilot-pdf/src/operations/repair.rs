@@ -106,7 +106,7 @@ impl RepairOperation {
                     {
                         i = i + 6 + end_pos + 9;
                     } else {
-                        i += 6;
+                        break;
                     }
                 }
                 b'<' if bytes.get(i + 1) == Some(&b'<') => {
@@ -135,8 +135,15 @@ impl RepairOperation {
                             b'/' => {
                                 let (name, next_i) = Self::read_pdf_name(bytes, i);
                                 i = next_i;
-                                if name == b"ObjStm" {
-                                    has_objstm = true;
+                                if name == b"Type" {
+                                    let k = Self::skip_ws_and_comments(bytes, i);
+                                    if bytes.get(k) == Some(&b'/') {
+                                        let (type_name, next_k) = Self::read_pdf_name(bytes, k);
+                                        if type_name == b"ObjStm" {
+                                            has_objstm = true;
+                                        }
+                                        i = next_k;
+                                    }
                                 } else if name == b"Length" {
                                     let mut k = Self::skip_ws_and_comments(bytes, i);
                                     let d1 = k;

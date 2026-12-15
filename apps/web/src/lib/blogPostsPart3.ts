@@ -25,35 +25,36 @@ Subtotal: $7,250.00`
         id: 'python',
         label: 'Python',
         language: 'python',
-        code: `import paperpilot
+        code: `import json
+import paperpilot
+
+with open("q4_invoice_ledger.pdf", "rb") as f:
+    pdf_bytes = f.read()
 
 # Extract all tables locally using deterministic layout geometry
-tables = paperpilot.extract_tables("q4_invoice_ledger.pdf", pages=[1])
+tables = json.loads(paperpilot.extract_tables(pdf_bytes, pages=[1]))
 
 for row in tables[0]["rows"]:
-    print(row)
-
-# Export directly to CSV with zero LLM calls
-paperpilot.extract_tables("q4_invoice_ledger.pdf", format="csv", output="ledger.csv")`
+    print(row)`
       },
       {
         id: 'cli',
         label: 'CLI',
         language: 'bash',
         code: `# Extract tables to structured JSON locally
-paperpilot-cli extract-tables q4_invoice_ledger.pdf \\
+paperpilot-cli extract-tables --input q4_invoice_ledger.pdf \\
   --pages 1 \\
   --format json \\
   --output ledger.json
 
 # Or export directly to CSV
-paperpilot-cli extract-tables q4_invoice_ledger.pdf --format csv --output ledger.csv`
+paperpilot-cli extract-tables --input q4_invoice_ledger.pdf --format csv --output ledger.csv`
       },
       {
         id: 'rest',
         label: 'REST API',
         language: 'bash',
-        code: `curl -X POST http://localhost:8787/api/v1/extract-tables \\
+        code: `curl -X POST http://localhost:8787/api/v1/pdf/extract-tables \\
   -F "file=@q4_invoice_ledger.pdf" \\
   -F "pages=1" \\
   -F "format=json"`
@@ -63,7 +64,7 @@ paperpilot-cli extract-tables q4_invoice_ledger.pdf --format csv --output ledger
         label: 'MCP',
         language: 'json',
         code: `{
-  "tool": "extract_tables",
+  "tool": "pdf_extract_tables",
   "arguments": {
     "input_path": "q4_invoice_ledger.pdf",
     "pages": [1],
@@ -206,14 +207,14 @@ directly in browser memory—no server upload required.`,
     slug: 'encrypt-and-decrypt-pdfs-locally',
     title: 'Encrypt, Decrypt & Password-Protect PDFs Locally',
     description:
-      'Apply AES-256 encryption, set owner/user permissions, or unlock password-protected PDFs locally—using Python, CLI, REST API, MCP, or Browser WASM.',
+      'Apply password encryption, set owner/user permissions, or unlock password-protected PDFs locally—using Python, CLI, REST API, MCP, or Browser WASM.',
     date: '2026-12-12',
     readTime: '3 min read',
-    tags: ['PDF Encryption', 'AES-256', 'Security'],
+    tags: ['PDF Encryption', 'Password Protection', 'Security'],
     realInput: {
       filename: 'board_minutes_q4.pdf',
       summary:
-        '6-page confidential board packet requiring AES-256 password protection and print/copy restrictions.',
+        '6-page confidential board packet requiring password protection and print/copy restrictions.',
       preview: `CONFIDENTIAL — Q4 BOARD MINUTES
 Date: December 12, 2026
 Distribution: Executive Committee Only
@@ -226,7 +227,7 @@ Status: Unencrypted`
         language: 'python',
         code: `import paperpilot
 
-# Encrypt with AES-256 and restrict printing/copying
+# Encrypt with password protection and restrict printing/copying
 paperpilot.encrypt(
     "board_minutes_q4.pdf",
     output="board_minutes_q4.locked.pdf",
@@ -246,7 +247,7 @@ paperpilot.decrypt(
         id: 'cli',
         label: 'CLI',
         language: 'bash',
-        code: `# Encrypt PDF with AES-256
+        code: `# Encrypt PDF with password protection
 paperpilot-cli encrypt board_minutes_q4.pdf \\
   --user-password "review-2026" \\
   --owner-password "admin-vault-key" \\
@@ -281,7 +282,7 @@ paperpilot-cli encrypt board_minutes_q4.pdf \\
         id: 'wasm',
         label: 'Browser WASM / Desktop',
         language: 'text',
-        code: `Lock or unlock PDFs with AES-256 encryption 100% client-side.
+        code: `Lock or unlock PDFs with password encryption 100% client-side.
 Your passwords and document bytes never leave your device.`,
         note: 'Supports both user and owner permission flags.',
         ctaLabel: 'Open Encrypt PDF Tool',
@@ -297,11 +298,11 @@ Your passwords and document bytes never leave your device.`,
       afterScan: `{
   "file": "board_minutes_q4.locked.pdf",
   "encrypted": true,
-  "algorithm": "AES-256",
+  "encrypted": true,
   "permissions": { "print": false, "copy": false }
 }`,
       redactedMarkdown: `Encryption Applied:
-- Algorithm: AES-256
+- Encryption: enabled
 - User Password: Required to open
 - Permissions: Printing disabled, Copying disabled`
     }

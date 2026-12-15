@@ -997,8 +997,19 @@ impl PdfChunkOperation {
                 execution_time_ms: 0.0,
             });
         }
+        let include_bbox = options.include_bbox;
         let pages = extract_pages_markdown(bytes)?;
-        Ok(chunk_pages(pages, options))
+        let mut res = chunk_pages(pages, options);
+        if include_bbox
+            && !crate::operations::repair::RepairOperation::has_objstm_indirect_length(bytes)
+        {
+            if let Ok(doc) = lopdf::Document::load_mem(bytes) {
+                for c in &mut res.chunks {
+                    c.bbox = Some(crate::operations::to_tree::page_media_box(&doc, c.page_start));
+                }
+            }
+        }
+        Ok(res)
     }
 
     /// Open a document and execute semantic chunking.
@@ -1036,16 +1047,7 @@ pub fn pdf_chunk_bytes(bytes: &[u8], options: &ChunkOptions) -> Result<Vec<u8>, 
 }
 
 pub fn chunk_pdf_bytes(bytes: &[u8], options: ChunkOptions) -> Result<ChunkResult, PdfError> {
-    let include_bbox = options.include_bbox;
-    let mut res = PdfChunkOperation::chunk_bytes(bytes, options)?;
-    if include_bbox {
-        if let Ok(doc) = lopdf::Document::load_mem(bytes) {
-            for c in &mut res.chunks {
-                c.bbox = Some(crate::operations::to_tree::page_media_box(&doc, c.page_start));
-            }
-        }
-    }
-    Ok(res)
+    PdfChunkOperation::chunk_bytes(bytes, options)
 }
 
 pub fn chunk_pdf_source(
