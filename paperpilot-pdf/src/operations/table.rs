@@ -306,6 +306,14 @@ fn parse_html_table_with_spans(
 
         for cell in tr.select(cell_sel) {
             fill_rowspans(&mut col_idx, &mut row_cells, &mut rowspans);
+        while let Some(&max_col) = rowspans.keys().max() {
+            if col_idx > max_col {
+                break;
+            }
+            row_cells.push(String::new());
+            col_idx += 1;
+            fill_rowspans(&mut col_idx, &mut row_cells, &mut rowspans);
+        }
 
             let cell_text: Vec<&str> = cell
                 .text()
@@ -319,13 +327,13 @@ fn parse_html_table_with_spans(
                 .attr("colspan")
                 .and_then(|v| v.parse::<usize>().ok())
                 .unwrap_or(1)
-                .max(1);
+                .clamp(1, 256);
             let rowspan = cell
                 .value()
                 .attr("rowspan")
                 .and_then(|v| v.parse::<usize>().ok())
                 .unwrap_or(1)
-                .max(1);
+                .clamp(1, 256);
 
             for _ in 0..colspan {
                 row_cells.push(text.clone());
@@ -337,6 +345,14 @@ fn parse_html_table_with_spans(
         }
 
         fill_rowspans(&mut col_idx, &mut row_cells, &mut rowspans);
+        while let Some(&max_col) = rowspans.keys().max() {
+            if col_idx > max_col {
+                break;
+            }
+            row_cells.push(String::new());
+            col_idx += 1;
+            fill_rowspans(&mut col_idx, &mut row_cells, &mut rowspans);
+        }
 
         while let Some(last) = row_cells.last() {
             if last.is_empty() {

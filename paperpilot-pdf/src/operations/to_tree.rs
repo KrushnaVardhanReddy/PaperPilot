@@ -364,6 +364,9 @@ fn resolve_end_pages(nodes: &mut [TreeNode], parent_end_page: u32) {
         if !nodes[i].children.is_empty() {
             let child_bound = nodes[i].end_page;
             resolve_end_pages(&mut nodes[i].children, child_bound);
+            if let Some(max_child_end) = nodes[i].children.iter().map(|c| c.end_page).max() {
+                nodes[i].end_page = nodes[i].end_page.max(max_child_end);
+            }
         }
     }
 }

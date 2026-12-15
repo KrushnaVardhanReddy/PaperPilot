@@ -206,9 +206,6 @@ fn document_to_markdown<'py>(
     to_markdown(py, data, format, page_chunks)
 }
 
-/// Iterate over a document page-by-page, returning a list of dicts with `page`, `text`, and `char_count`.
-#[pyfunction]
-#[pyo3(signature = (data, format=None))]
 #[pyclass(unsendable)]
 struct PageIterator {
     doc: Option<LopdfDocument>,

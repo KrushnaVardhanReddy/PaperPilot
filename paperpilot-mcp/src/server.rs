@@ -4047,21 +4047,14 @@ impl PaperPilotMcpServer {
                     ErrorData::invalid_params(format!("Failed to read input file: {}", e), None)
                 })?;
 
-                let md_data = match paperpilot_pdf::operations::multiformat::detect_format(
+                let detected = paperpilot_pdf::operations::multiformat::detect_format(
                     &raw_bytes,
                     format_hint.as_deref(),
-                ) {
-                    Ok(fmt)
-                        if fmt
-                            != paperpilot_pdf::operations::multiformat::DocumentFormat::Pdf =>
-                    {
-                        paperpilot_pdf::operations::multiformat::to_markdown_bytes(
-                            &raw_bytes,
-                            format_hint.as_deref(),
-                        )
-                        .map_err(crate::error::to_mcp_error)?
-                    }
-                    _ => {
+                )
+                .map_err(crate::error::to_mcp_error)?;
+
+                let md_data = match detected {
+                    paperpilot_pdf::operations::multiformat::DocumentFormat::Pdf => {
                         let mut doc = LopdfDocument::load(&std::path::PathBuf::from(&input))
                             .map_err(crate::error::to_mcp_error)?;
 
@@ -4074,6 +4067,13 @@ impl PaperPilotMcpServer {
                             .unwrap()
                             .clone()
                             .unwrap_or_default()
+                    }
+                    _ => {
+                        paperpilot_pdf::operations::multiformat::to_markdown_bytes(
+                            &raw_bytes,
+                            format_hint.as_deref(),
+                        )
+                        .map_err(crate::error::to_mcp_error)?
                     }
                 };
 
