@@ -6156,7 +6156,7 @@ dependencies = [
 
 [[package]]
 name = "paperpilot-ai"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "paperpilot-nlp",
  "reqwest 0.11.27",
@@ -6170,7 +6170,7 @@ dependencies = [
 
 [[package]]
 name = "paperpilot-cli"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "assert_cmd",
  "base64 0.23.1",
@@ -6203,7 +6203,7 @@ dependencies = [
 
 [[package]]
 name = "paperpilot-core"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "async-trait",
  "httptest",
@@ -6219,7 +6219,7 @@ dependencies = [
 
 [[package]]
 name = "paperpilot-gateway"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "axum 0.8.9",
  "base64 0.23.1",
@@ -6251,7 +6251,7 @@ dependencies = [
 
 [[package]]
 name = "paperpilot-mcp"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "calamine 0.39.0",
@@ -6280,7 +6280,7 @@ dependencies = [
 
 [[package]]
 name = "paperpilot-nlp"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "aho-corasick",
  "criterion",
@@ -6304,7 +6304,7 @@ dependencies = [
 
 [[package]]
 name = "paperpilot-pdf"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "aho-corasick",
  "base64 0.23.1",
@@ -6358,7 +6358,7 @@ dependencies = [
 
 [[package]]
 name = "paperpilot-py"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "paperpilot-core",
  "paperpilot-pdf",
@@ -6369,7 +6369,7 @@ dependencies = [
 
 [[package]]
 name = "paperpilot-storage"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -6385,7 +6385,7 @@ dependencies = [
 
 [[package]]
 name = "paperpilot-wasm"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "base64 0.23.1",
  "bytemuck",

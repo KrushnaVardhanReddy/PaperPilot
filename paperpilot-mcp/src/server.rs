@@ -5736,11 +5736,19 @@ impl PaperPilotMcpServer {
 
                 let input_bytes = std::fs::read(&input)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
-                let include_bbox = get_bool("include_bbox").unwrap_or(false);
-                let options = paperpilot_pdf::operations::to_tree::ToTreeOptions {
-                    include_bbox,
-                    ..Default::default()
-                };
+                let mut options = paperpilot_pdf::operations::to_tree::ToTreeOptions::default();
+                if let Some(max_depth) = args.get("max_depth").and_then(|v| v.as_u64()) {
+                    options.max_depth = Some(max_depth as u32);
+                }
+                if let Some(include_content) = get_bool("include_content") {
+                    options.include_content = include_content;
+                }
+                if let Some(format) = args.get("format").and_then(|v| v.as_str()) {
+                    options.format = format.to_string();
+                }
+                if let Some(include_bbox) = get_bool("include_bbox") {
+                    options.include_bbox = include_bbox;
+                }
                 let result = paperpilot_pdf::operations::to_tree::to_tree_bytes(&input_bytes, &options)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
 
