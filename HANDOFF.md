@@ -2,11 +2,11 @@
 
 > **Single Source of Truth** for resuming work on PaperPilot.  
 > Start any new agent or human session by reading this document.  
-> **Date of Last Update:** December 14, 2026
+> **Date of Last Update:** December 15, 2026
 >
 > **Active Target (Milestone: `v0.12.0` — Planned; `v0.11.0` Completed):**
-> 1. **`v0.11.0` Completed**: Unified multi-format ingestion (PDF, DOCX, PPTX, XLSX, HTML, EPUB, CSV, JSON, MD, TXT, XML, Images), LaTeX math & complex table reconstruction, `page_chunks=True` streaming, PAdES/X.509 digital signatures & AcroForm read/write, `document_to_markdown` alias across Python/CLI/REST/MCP/Desktop UI, LangChain `BaseLoader` + `PaperPilotDirectoryLoader`, `langchain-paperpilot`, `llama-index-readers-paperpilot`, `haystack-paperpilot`, interactive WASM blog + Colab notebooks, **Vectorless Tree-Traversal RAG (`to_tree`)** across all 5 interfaces + Python SDK, Python release benchmarks (`0.68ms–3.2ms`), QPDF edge-case corpus QA (`519/519` passing + `/ObjStm` cycle fix), Desktop E2E (`16/16` passing), and SEO/`llms.txt` updates.
-> 2. **Next Up (`v0.12.0`)**: Multi-Format RAG & Enterprise Expansion. See [`ROADMAP.md`](ROADMAP.md) and [`specs/183-v012-vectorless-tree-rag/`](specs/183-v012-vectorless-tree-rag/spec.md).
+> 1. **`v0.11.0` Completed**: Unified multi-format ingestion (PDF, DOCX, PPTX, XLSX, HTML, EPUB, CSV, JSON, MD, TXT, XML, Images), LaTeX math & complex table reconstruction, `page_chunks=True` streaming, `document_to_markdown` alias across Python/CLI/REST/MCP/Desktop UI, LangChain `BaseLoader` + `PaperPilotDirectoryLoader`, `langchain-paperpilot`, `llama-index-readers-paperpilot`, `haystack-paperpilot`, interactive WASM blog + Colab notebooks, **Vectorless Tree-Traversal RAG (`to_tree`)** across all 5 interfaces + Python SDK, optional **`bbox` citations** (`specs/185-v012-bbox-citations/`), **public accuracy benchmarks** (`specs/186-v012-accuracy-benchmarks/`), Python release benchmarks (`0.68ms–3.2ms`), QPDF edge-case corpus QA (`519/519` passing + `/ObjStm` cycle fix), Desktop E2E (`16/16` passing), SEO/`llms.txt` updates, and Dependabot PRs #412–#416 synced into `feature/dev` and `feature/v0.11.0`.
+> 2. **Next Up (`v0.12.0`)**: Cryptographic digital signatures (PAdES / X.509) & AcroForm read/write, Pluggable `OcrBackend` trait in `paperpilot-pdf`, and Enterprise expansion. See [`ROADMAP.md`](ROADMAP.md) and [`PHASES.md`](PHASES.md).
 > 3. **Active Branch**: `feature/v0.11.0`.
 
 ---
