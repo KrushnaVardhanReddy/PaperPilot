@@ -759,7 +759,7 @@ impl PaperPilotMcpServer {
         add_tool(
             &mut tools,
             "to_tree",
-            "Build a deterministic hierarchical bookmark and heading tree index with page ranges, token estimates, and optional bounding-box citations for vectorless RAG. [Input: PDF (.pdf) | Output: JSON or Markdown]",
+            "Build a deterministic hierarchical bookmark and heading tree index with page ranges, token estimates, and optional bounding-box citations for vectorless RAG. When to use: navigating long PDFs by section hierarchy without embedding models. Difference from related tools: unlike pdf_chunk (splits into flat token-budgeted chunks) or pdf_to_markdown (outputs flat Markdown), to_tree returns a nested section tree with page ranges. Key parameters: input; optional output, max_depth, include_content, format, include_bbox. [Input: PDF (.pdf) | Output: JSON or Markdown]",
             serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -6494,7 +6494,7 @@ mod tests {
     #[test]
     fn test_execute_list_tools() {
         let res = PaperPilotMcpServer::new(None).execute_list_tools().unwrap();
-        assert_eq!(res.tools.len(), 95);
+        assert_eq!(res.tools.len(), 96);
 
         let names: std::collections::HashSet<&str> =
             res.tools.iter().map(|t| t.name.as_ref()).collect();
