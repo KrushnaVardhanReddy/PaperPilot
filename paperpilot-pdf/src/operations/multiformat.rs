@@ -222,18 +222,27 @@ pub fn to_markdown_bytes(data: &[u8], format_hint: Option<&str>) -> OperationRes
         DocumentFormat::Png | DocumentFormat::Jpeg => image_to_markdown(data)?,
     };
 
+    let mut in_fence = false;
     let reconstructed: Vec<String> = raw
         .lines()
         .map(|line| {
             let trimmed = line.trim();
-            if trimmed.is_empty()
-                || trimmed.starts_with('|')
-                || trimmed.starts_with("```")
-                || trimmed == "---"
-            {
+            if trimmed.starts_with("```") {
+                in_fence = !in_fence;
+                return line.to_string();
+            }
+            if in_fence || trimmed.is_empty() || trimmed.starts_with('|') || trimmed == "---" {
                 line.to_string()
             } else {
-                crate::operations::docast::reconstruct_latex_in_paragraph(trimmed)
+                let reconstructed_trimmed =
+                    crate::operations::docast::reconstruct_latex_in_paragraph(trimmed);
+                if reconstructed_trimmed == trimmed {
+                    line.to_string()
+                } else {
+                    let leading_ws: String =
+                        line.chars().take_while(|c| c.is_whitespace()).collect();
+                    format!("{leading_ws}{reconstructed_trimmed}")
+                }
             }
         })
         .collect();
@@ -248,7 +257,16 @@ pub fn chunk_rag_bytes(
 ) -> OperationResult<ChunkResult> {
     let fmt = detect_format(data, format_hint)?;
     if fmt == DocumentFormat::Pdf {
-        return chunk_pdf_bytes(data, options);
+        let mut result = chunk_pdf_bytes(data, options)?;
+        for chunk in &mut result.chunks {
+            let paras: Vec<String> = chunk
+                .text
+                .split("\n\n")
+                .map(|p| crate::operations::docast::reconstruct_latex_in_paragraph(p))
+                .collect();
+            chunk.text = paras.join("\n\n");
+        }
+        return Ok(result);
     }
 
     let md = to_markdown_bytes(data, Some(fmt.as_str()))?;
@@ -284,9 +302,13 @@ fn chunk_markdown_text(markdown: &str, options: ChunkOptions) -> ChunkResult {
         });
     };
 
+    let mut in_fence = false;
     for raw_line in markdown.lines() {
         let line = raw_line.trim();
-        if line == "---" {
+        if line.starts_with("```") {
+            in_fence = !in_fence;
+        }
+        if !in_fence && line == "---" {
             if !buffer_words.is_empty() {
                 flush_chunk(&buffer_words, &current_headings, page_num, &mut chunks);
                 buffer_words.clear();
@@ -297,8 +319,8 @@ fn chunk_markdown_text(markdown: &str, options: ChunkOptions) -> ChunkResult {
         if line.is_empty() {
             continue;
         }
-        if line.starts_with('#') {
-            if !buffer_words.is_empty() {
+        if !in_fence && line.starts_with('#') {
+            if options.break_on_headings && !buffer_words.is_empty() {
                 flush_chunk(&buffer_words, &current_headings, page_num, &mut chunks);
                 buffer_words.clear();
             }
@@ -306,7 +328,6 @@ fn chunk_markdown_text(markdown: &str, options: ChunkOptions) -> ChunkResult {
             if !heading_text.is_empty() {
                 current_headings = vec![heading_text];
             }
-            continue;
         }
 
         for word in line.split_whitespace() {
@@ -352,9 +373,31 @@ fn docx_to_markdown(data: &[u8]) -> OperationResult<String> {
     let mut archive = ZipArchive::new(Cursor::new(data))
         .map_err(|e| PdfError::InvalidInput(format!("Invalid DOCX archive: {}", e)))?;
     let xml = read_zip_entry_string(&mut archive, "word/document.xml")?;
-    let doc = Html::parse_fragment(&xml);
+    // Expand self-closing <w:p/> and <w:p .../> so HTML5 parsing doesn't nest subsequent paragraphs inside them.
+    let mut expanded_xml = String::with_capacity(xml.len());
+    let mut rest = xml.as_str();
+    while let Some(pos) = rest.find("<w:p") {
+        expanded_xml.push_str(&rest[..pos]);
+        let after = &rest[pos..];
+        let next_char = after.as_bytes().get(4).copied();
+        if matches!(next_char, Some(b'>' | b'/' | b' ' | b'\t' | b'\r' | b'\n')) {
+            if let Some(gt) = after.find('>') {
+                if gt > 0 && after.as_bytes()[gt - 1] == b'/' {
+                    expanded_xml.push_str(&after[..gt - 1]);
+                    expanded_xml.push_str("></w:p>");
+                    rest = &after[gt + 1..];
+                    continue;
+                }
+            }
+        }
+        expanded_xml.push_str("<w:p");
+        rest = &rest[pos + 4..];
+    }
+    expanded_xml.push_str(rest);
+
+    let doc = Html::parse_fragment(&expanded_xml);
     let p_sel = Selector::parse("w\\:p, p").unwrap();
-    let t_sel = Selector::parse("w\\:t, t").unwrap();
+    let t_sel = Selector::parse("w\\:t, m\\:t, t").unwrap();
     let pstyle_sel = Selector::parse("w\\:pstyle, pstyle").unwrap();
 
     let mut lines = Vec::new();
@@ -396,23 +439,60 @@ fn pptx_to_markdown(data: &[u8]) -> OperationResult<String> {
     let mut archive = ZipArchive::new(Cursor::new(data))
         .map_err(|e| PdfError::InvalidInput(format!("Invalid PPTX archive: {}", e)))?;
 
-    let mut slide_names: Vec<(usize, String)> = Vec::new();
-    for i in 0..archive.len() {
-        if let Ok(file) = archive.by_index(i) {
-            if let Ok(name_cow) = file.name() {
-                let name = name_cow.to_string();
-                if name.starts_with("ppt/slides/slide") && name.ends_with(".xml") {
-                let num = name
-                    .trim_start_matches("ppt/slides/slide")
-                    .trim_end_matches(".xml")
-                    .parse::<usize>()
-                    .unwrap_or(usize::MAX);
-                slide_names.push((num, name));
+    let mut ordered_slides: Vec<String> = Vec::new();
+    if let (Ok(pres_xml), Ok(rels_xml)) = (
+        read_zip_entry_string(&mut archive, "ppt/presentation.xml"),
+        read_zip_entry_string(&mut archive, "ppt/_rels/presentation.xml.rels"),
+    ) {
+        let mut rid_to_target = std::collections::HashMap::new();
+        let rels_doc = Html::parse_fragment(&rels_xml);
+        let rel_sel = Selector::parse("relationship").unwrap();
+        for rel in rels_doc.select(&rel_sel) {
+            if let (Some(id), Some(target)) = (rel.value().attr("id"), rel.value().attr("target")) {
+                let normalized = target.trim_start_matches('/');
+                let full_path = if normalized.starts_with("ppt/") {
+                    normalized.to_string()
+                } else {
+                    format!("ppt/{}", normalized.trim_start_matches("./"))
+                };
+                rid_to_target.insert(id.to_string(), full_path);
+            }
+        }
+        let pres_doc = Html::parse_fragment(&pres_xml);
+        let sld_sel = Selector::parse("p\\:sldid, sldid").unwrap();
+        for sld in pres_doc.select(&sld_sel) {
+            if let Some(rid) = sld.value().attr("r:id").or_else(|| sld.value().attr("id")) {
+                if let Some(target) = rid_to_target.get(rid) {
+                    if !ordered_slides.contains(target) {
+                        ordered_slides.push(target.clone());
+                    }
                 }
             }
         }
     }
-    slide_names.sort_by_key(|(num, _)| *num);
+
+    let slide_names: Vec<(usize, String)> = if !ordered_slides.is_empty() {
+        ordered_slides.into_iter().enumerate().collect()
+    } else {
+        let mut fallback: Vec<(usize, String)> = Vec::new();
+        for i in 0..archive.len() {
+            if let Ok(file) = archive.by_index(i) {
+                if let Ok(name_cow) = file.name() {
+                    let name = name_cow.to_string();
+                    if name.starts_with("ppt/slides/slide") && name.ends_with(".xml") {
+                        let num = name
+                            .trim_start_matches("ppt/slides/slide")
+                            .trim_end_matches(".xml")
+                            .parse::<usize>()
+                            .unwrap_or(usize::MAX);
+                        fallback.push((num, name));
+                    }
+                }
+            }
+        }
+        fallback.sort_by_key(|(num, _)| *num);
+        fallback
+    };
 
     let t_sel = Selector::parse("a\\:t, t").unwrap();
     let mut sections = Vec::new();
@@ -453,33 +533,70 @@ fn xlsx_to_markdown(data: &[u8]) -> OperationResult<String> {
 
     // Parse sheet names from workbook.xml
     let mut sheet_names = Vec::new();
+    let mut ordered_sheets: Vec<(String, String)> = Vec::new();
     if let Ok(wb_xml) = read_zip_entry_string(&mut archive, "xl/workbook.xml") {
+        let mut rid_to_target = std::collections::HashMap::new();
+        if let Ok(rels_xml) = read_zip_entry_string(&mut archive, "xl/_rels/workbook.xml.rels") {
+            let rels_doc = Html::parse_fragment(&rels_xml);
+            let rel_sel = Selector::parse("relationship").unwrap();
+            for rel in rels_doc.select(&rel_sel) {
+                if let (Some(id), Some(target)) = (rel.value().attr("id"), rel.value().attr("target")) {
+                    let normalized = target.trim_start_matches('/');
+                    let full_path = if normalized.starts_with("xl/") {
+                        normalized.to_string()
+                    } else {
+                        format!("xl/{}", normalized.trim_start_matches("./"))
+                    };
+                    rid_to_target.insert(id.to_string(), full_path);
+                }
+            }
+        }
         let doc = Html::parse_fragment(&wb_xml);
         let sheet_sel = Selector::parse("sheet").unwrap();
         for s in doc.select(&sheet_sel) {
             if let Some(name) = s.value().attr("name") {
                 sheet_names.push(name.to_string());
-            }
-        }
-    }
-
-    let mut worksheet_files: Vec<(usize, String)> = Vec::new();
-    for i in 0..archive.len() {
-        if let Ok(file) = archive.by_index(i) {
-            if let Ok(name_cow) = file.name() {
-                let name = name_cow.to_string();
-                if name.starts_with("xl/worksheets/sheet") && name.ends_with(".xml") {
-                let num = name
-                    .trim_start_matches("xl/worksheets/sheet")
-                    .trim_end_matches(".xml")
-                    .parse::<usize>()
-                    .unwrap_or(usize::MAX);
-                worksheet_files.push((num, name));
+                if let Some(rid) = s.value().attr("r:id").or_else(|| s.value().attr("id")) {
+                    if let Some(target) = rid_to_target.get(rid) {
+                        ordered_sheets.push((name.to_string(), target.clone()));
+                    }
                 }
             }
         }
     }
-    worksheet_files.sort_by_key(|(num, _)| *num);
+
+    let sheets_to_read: Vec<(String, String)> = if !ordered_sheets.is_empty() {
+        ordered_sheets
+    } else {
+        let mut worksheet_files: Vec<(usize, String)> = Vec::new();
+        for i in 0..archive.len() {
+            if let Ok(file) = archive.by_index(i) {
+                if let Ok(name_cow) = file.name() {
+                    let name = name_cow.to_string();
+                    if name.starts_with("xl/worksheets/sheet") && name.ends_with(".xml") {
+                        let num = name
+                            .trim_start_matches("xl/worksheets/sheet")
+                            .trim_end_matches(".xml")
+                            .parse::<usize>()
+                            .unwrap_or(usize::MAX);
+                        worksheet_files.push((num, name));
+                    }
+                }
+            }
+        }
+        worksheet_files.sort_by_key(|(num, _)| *num);
+        worksheet_files
+            .into_iter()
+            .enumerate()
+            .map(|(idx, (_, ws_path))| {
+                let title = sheet_names
+                    .get(idx)
+                    .cloned()
+                    .unwrap_or_else(|| format!("Sheet {}", idx + 1));
+                (title, ws_path)
+            })
+            .collect()
+    };
 
     let row_sel = Selector::parse("row").unwrap();
     let c_sel = Selector::parse("c").unwrap();
@@ -487,13 +604,13 @@ fn xlsx_to_markdown(data: &[u8]) -> OperationResult<String> {
     let is_sel = Selector::parse("is t").unwrap();
 
     let mut out_sections = Vec::new();
-    for (idx, (_, ws_path)) in worksheet_files.iter().enumerate() {
+    for (title, ws_path) in &sheets_to_read {
         let xml = read_zip_entry_string(&mut archive, ws_path)?;
         let doc = Html::parse_fragment(&xml);
         let mut rows: Vec<Vec<String>> = Vec::new();
 
         for row in doc.select(&row_sel) {
-            let mut cells = Vec::new();
+            let mut cells: Vec<String> = Vec::new();
             for c in row.select(&c_sel) {
                 let cell_type = c.value().attr("t").unwrap_or("");
                 let val = if cell_type == "inlineStr" {
@@ -512,7 +629,27 @@ fn xlsx_to_markdown(data: &[u8]) -> OperationResult<String> {
                 } else {
                     String::new()
                 };
-                cells.push(val.replace('|', "\\|").trim().to_string());
+                let formatted = val.replace('|', "\\|").trim().to_string();
+                let col_idx = c.value().attr("r").and_then(|r| {
+                    let letters: String = r.chars().take_while(|ch| ch.is_ascii_alphabetic()).collect();
+                    if letters.is_empty() {
+                        None
+                    } else {
+                        let mut idx = 0usize;
+                        for ch in letters.bytes() {
+                            idx = idx * 26 + ((ch.to_ascii_uppercase() - b'A') as usize + 1);
+                        }
+                        idx.checked_sub(1)
+                    }
+                });
+                if let Some(idx) = col_idx {
+                    if idx >= cells.len() {
+                        cells.resize(idx + 1, String::new());
+                    }
+                    cells[idx] = formatted;
+                } else {
+                    cells.push(formatted);
+                }
             }
             if cells.iter().any(|c| !c.is_empty()) {
                 rows.push(cells);
@@ -522,10 +659,6 @@ fn xlsx_to_markdown(data: &[u8]) -> OperationResult<String> {
         if rows.is_empty() {
             continue;
         }
-        let title = sheet_names
-            .get(idx)
-            .cloned()
-            .unwrap_or_else(|| format!("Sheet {}", idx + 1));
 
         let col_count = rows.iter().map(|r| r.len()).max().unwrap_or(1);
         let mut table = String::new();
@@ -552,64 +685,91 @@ fn html_bytes_to_markdown(data: &[u8]) -> OperationResult<String> {
 }
 
 fn html_str_to_markdown(html_str: &str) -> String {
+    use scraper::Node;
+
     let doc = Html::parse_document(html_str);
-    let block_sel = Selector::parse("h1, h2, h3, h4, h5, h6, p, li, pre, table").unwrap();
-    let mut blocks = Vec::new();
+    let mut blocks: Vec<String> = Vec::new();
+    let mut inline_buf = String::new();
 
-    for el in doc.select(&block_sel) {
-        let tag = el.value().name();
-        // Skip nested <p> or <li> inside <table> to avoid duplicate output
-        if tag != "table" && el.ancestors().any(|a| a.value().as_element().is_some_and(|e| e.name() == "table")) {
-            continue;
+    let flush_inline = |buf: &mut String, out: &mut Vec<String>| {
+        let trimmed = buf.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !trimmed.is_empty() {
+            out.push(trimmed);
         }
-        match tag {
-            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
-                let lvl = tag[1..].parse::<usize>().unwrap_or(1);
-                let text = collect_clean_text(&el);
-                if !text.is_empty() {
-                    blocks.push(format!("{} {}", "#".repeat(lvl), text));
+        buf.clear();
+    };
+
+    fn walk<'a>(
+        node: scraper::ElementRef<'a>,
+        blocks: &mut Vec<String>,
+        inline_buf: &mut String,
+        flush_inline: &dyn Fn(&mut String, &mut Vec<String>),
+    ) {
+        for child in node.children() {
+            match child.value() {
+                Node::Text(t) => {
+                    inline_buf.push_str(&t.text);
+                    inline_buf.push(' ');
                 }
-            }
-            "p" => {
-                let text = collect_clean_text(&el);
-                if !text.is_empty() {
-                    blocks.push(text);
+                Node::Element(el_data) => {
+                    let tag = el_data.name();
+                    if matches!(tag, "script" | "style" | "head") {
+                        continue;
+                    }
+                    if let Some(el_ref) = scraper::ElementRef::wrap(child) {
+                        match tag {
+                            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+                                flush_inline(inline_buf, blocks);
+                                let lvl = tag[1..].parse::<usize>().unwrap_or(1);
+                                let text = collect_clean_text(&el_ref);
+                                if !text.is_empty() {
+                                    blocks.push(format!("{} {}", "#".repeat(lvl), text));
+                                }
+                            }
+                            "p" => {
+                                flush_inline(inline_buf, blocks);
+                                let text = collect_clean_text(&el_ref);
+                                if !text.is_empty() {
+                                    blocks.push(text);
+                                }
+                            }
+                            "li" => {
+                                flush_inline(inline_buf, blocks);
+                                let text = collect_clean_text(&el_ref);
+                                if !text.is_empty() {
+                                    blocks.push(format!("- {}", text));
+                                }
+                            }
+                            "pre" => {
+                                flush_inline(inline_buf, blocks);
+                                let text = el_ref.text().collect::<String>();
+                                let trimmed = text.trim_end();
+                                if !trimmed.is_empty() {
+                                    blocks.push(format!("```\n{}\n```", trimmed));
+                                }
+                            }
+                            "table" => {
+                                flush_inline(inline_buf, blocks);
+                                let md_table = html_table_to_markdown(&el_ref);
+                                if !md_table.is_empty() {
+                                    blocks.push(md_table);
+                                }
+                            }
+                            _ => {
+                                walk(el_ref, blocks, inline_buf, flush_inline);
+                            }
+                        }
+                    }
                 }
+                _ => {}
             }
-            "li" => {
-                let text = collect_clean_text(&el);
-                if !text.is_empty() {
-                    blocks.push(format!("- {}", text));
-                }
-            }
-            "pre" => {
-                let text = el.text().collect::<String>();
-                let trimmed = text.trim_end();
-                if !trimmed.is_empty() {
-                    blocks.push(format!("```\n{}\n```", trimmed));
-                }
-            }
-            "table" => {
-                let md_table = html_table_to_markdown(&el);
-                if !md_table.is_empty() {
-                    blocks.push(md_table);
-                }
-            }
-            _ => {}
         }
     }
 
-    if blocks.is_empty() {
-        // Fallback: plain text
-        doc.root_element()
-            .text()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .collect::<Vec<_>>()
-            .join(" ")
-    } else {
-        blocks.join("\n\n")
-    }
+    walk(doc.root_element(), &mut blocks, &mut inline_buf, &flush_inline);
+    flush_inline(&mut inline_buf, &mut blocks);
+
+    blocks.join("\n\n")
 }
 
 fn collect_clean_text(el: &ElementRef<'_>) -> String {
@@ -677,7 +837,18 @@ fn epub_to_markdown(data: &[u8]) -> OperationResult<String> {
     let mut id_to_href: HashMap<String, String> = HashMap::new();
     for item in opf_doc.select(&item_sel) {
         if let (Some(id), Some(href)) = (item.value().attr("id"), item.value().attr("href")) {
-            id_to_href.insert(id.to_string(), format!("{}{}", opf_dir, href));
+            let combined = format!("{}{}", opf_dir, href);
+            let mut parts: Vec<&str> = Vec::new();
+            for seg in combined.split('/') {
+                match seg {
+                    "" | "." => {}
+                    ".." => {
+                        parts.pop();
+                    }
+                    s => parts.push(s),
+                }
+            }
+            id_to_href.insert(id.to_string(), parts.join("/"));
         }
     }
 
@@ -714,10 +885,11 @@ fn fenced_utf8_to_markdown(data: &[u8], lang: &str) -> OperationResult<String> {
     Ok(format!("```{lang}\n{text}\n```"))
 }
 
-fn parse_csv_row(line: &str) -> Vec<String> {
+fn parse_csv_records(text: &str) -> Vec<Vec<String>> {
+    let mut rows = Vec::new();
     let mut fields = Vec::new();
     let mut current = String::new();
-    let mut chars = line.chars().peekable();
+    let mut chars = text.chars().peekable();
     let mut in_quotes = false;
 
     while let Some(c) = chars.next() {
@@ -737,20 +909,31 @@ fn parse_csv_row(line: &str) -> Vec<String> {
                 fields.push(current.trim().to_string());
                 current.clear();
             }
+            '\n' if !in_quotes => {
+                fields.push(current.trim().to_string());
+                current.clear();
+                if fields.iter().any(|f| !f.is_empty()) {
+                    rows.push(fields);
+                }
+                fields = Vec::new();
+            }
+            '\n' if in_quotes => {
+                current.push(' ');
+            }
+            '\r' => {}
             _ => current.push(c),
         }
     }
     fields.push(current.trim().to_string());
-    fields
+    if fields.iter().any(|f| !f.is_empty()) {
+        rows.push(fields);
+    }
+    rows
 }
 
 fn csv_to_markdown(data: &[u8]) -> OperationResult<String> {
     let text = clean_utf8_text(data)?;
-    let rows: Vec<Vec<String>> = text
-        .lines()
-        .filter(|l| !l.trim().is_empty())
-        .map(parse_csv_row)
-        .collect();
+    let rows = parse_csv_records(&text);
     if rows.is_empty() {
         return Ok(String::new());
     }

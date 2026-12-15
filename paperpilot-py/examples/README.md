@@ -35,6 +35,6 @@ PYTHONPATH=paperpilot-py:paperpilot-py/python python3 paperpilot-py/examples/pdf
 PYTHONPATH=paperpilot-py:paperpilot-py/python python3 paperpilot-py/examples/zero_leak_pii_redaction_before_llm.py
 PYTHONPATH=paperpilot-py:paperpilot-py/python python3 paperpilot-py/examples/structured_extraction_zero_tokens.py
 python3 paperpilot-py/examples/llm_rag_pipeline.py
-PYTHONPATH=paperpilot-py/python python3 paperpilot-py/examples/realtime_prod_ingestion.py
-PYTHONPATH=paperpilot-py/python python3 paperpilot-py/examples/vectorless_tree_rag_langchain.py
+python3 paperpilot-py/examples/realtime_prod_ingestion.py
+python3 paperpilot-py/examples/vectorless_tree_rag_langchain.py
 ```

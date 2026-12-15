@@ -163,6 +163,11 @@ class PaperPilotDirectoryLoader(_BaseLoader):
 
         if self.recursive and "**" not in self.glob:
             candidates = self.path.rglob(self.glob)
+        elif not self.recursive:
+            pattern = self.glob.replace("**/", "").lstrip("/") or "*"
+            if pattern == "**":
+                pattern = "*"
+            candidates = (p for p in self.path.glob(pattern) if p.parent == self.path)
         else:
             candidates = self.path.glob(self.glob)
 

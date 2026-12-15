@@ -1,6 +1,6 @@
 # langchain-paperpilot
 
-LangChain document loader integration for [PaperPilot](https://usepaperpilot.com) — a pure-Rust, local-first document parser for PDF, Office (DOCX, PPTX, XLSX), Web (HTML, Markdown), Data (CSV, JSON, Parquet), and Images.
+LangChain document loader integration for [PaperPilot](https://usepaperpilot.com) — a pure-Rust, local-first document parser for PDF, Office (DOCX, PPTX, XLSX), Web (HTML, Markdown), Data (CSV, JSON), and Images.
 
 ## Installation
 
@@ -26,9 +26,9 @@ print(docs[0].metadata)
 ```python
 from langchain_paperpilot import PaperPilotLoader
 
-loader = PaperPilotLoader("path/to/document.pdf", mode="page")
+loader = PaperPilotLoader("path/to/document.pdf", mode="chunks")
 for doc in loader.lazy_load():
-    print(doc.metadata["page"], len(doc.page_content))
+    print(doc.metadata.get("page_start"), doc.metadata.get("page_end"), len(doc.page_content))
 ```
 
 ### Load a directory of documents

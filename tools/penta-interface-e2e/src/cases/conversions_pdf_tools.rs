@@ -384,7 +384,7 @@ pub async fn run_pdf_to_markdown_tests(
 
     // LaTeX math HTML test case for MCP and API
     let latex_html_path = out_dir.join("latex_math_input.html");
-    let _ = std::fs::write(&latex_html_path, "<p>Given α + β ≤ γ</p><p>∑ x_i = ∞</p>");
+    let _ = std::fs::write(&latex_html_path, "<html><body><p>Given α + β ≤ γ</p><p>∑ x_i = ∞</p></body></html>");
     let latex_input = latex_html_path.to_str().unwrap();
 
     // MCP LaTeX math HTML
@@ -470,7 +470,7 @@ pub async fn run_pdf_to_markdown_tests(
 
     // Multi-format HTML -> Markdown routing via pdf_to_markdown
     let html_in = out_dir.join("multiformat_input.html");
-    let _ = std::fs::write(&html_in, "<h1>Hello</h1><p>World</p>");
+    let _ = std::fs::write(&html_in, "<html><body><h1>Hello</h1><p>World</p></body></html>");
     let html_out_mcp = out_dir.join("pdf_to_markdown_multiformat_html_mcp.md");
     let (success, _, latency) = McpRunner::call_tool(
         "pdf_to_markdown",

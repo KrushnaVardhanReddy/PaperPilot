@@ -150,7 +150,45 @@ fn is_math_symbol(c: char) -> bool {
 
 fn replace_math_symbols(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
+    let chars: Vec<char> = text.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '√' {
+            if !out.is_empty() && !out.ends_with(' ') && !out.ends_with('$') {
+                out.push(' ');
+            }
+            let mut j = i + 1;
+            while j < chars.len() && chars[j] == ' ' {
+                j += 1;
+            }
+            if j < chars.len() && chars[j] == '(' {
+                let mut depth = 0usize;
+                let mut k = j;
+                while k < chars.len() {
+                    if chars[k] == '(' {
+                        depth += 1;
+                    } else if chars[k] == ')' {
+                        depth -= 1;
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                    k += 1;
+                }
+                if depth == 0 && k < chars.len() {
+                    let inner: String = chars[j..=k].iter().collect();
+                    out.push_str(r"\sqrt{");
+                    out.push_str(&inner);
+                    out.push('}');
+                    i = k + 1;
+                    continue;
+                }
+            }
+            out.push_str(r"\sqrt ");
+            i += 1;
+            continue;
+        }
         if let Some((_, latex)) = MATH_SYMBOL_MAP.iter().find(|(sym, _)| *sym == c) {
             if !out.is_empty() && !out.ends_with(' ') && !out.ends_with('$') {
                 out.push(' ');
@@ -160,6 +198,7 @@ fn replace_math_symbols(text: &str) -> String {
         } else {
             out.push(c);
         }
+        i += 1;
     }
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }

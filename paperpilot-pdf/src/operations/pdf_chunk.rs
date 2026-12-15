@@ -1113,6 +1113,7 @@ mod tests {
             overlap_tokens: 50,
             strip_boilerplate: true,
             break_on_headings: true,
+            include_bbox: false,
         };
         let res = chunk_markdown(md, options);
         assert_eq!(res.total_chunks, 2);
@@ -1128,6 +1129,7 @@ mod tests {
             overlap_tokens: 50,
             strip_boilerplate: true,
             break_on_headings: true,
+            include_bbox: false,
         };
         let res = chunk_markdown(md, options);
         assert_eq!(res.total_chunks, 1);
@@ -1156,6 +1158,7 @@ mod tests {
             overlap_tokens: 50,
             strip_boilerplate: true,
             break_on_headings: true,
+            include_bbox: false,
         };
         let res = chunk_pages(pages, options);
         for chunk in &res.chunks {

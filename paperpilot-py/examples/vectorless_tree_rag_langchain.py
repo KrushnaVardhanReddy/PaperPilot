@@ -41,12 +41,12 @@ def flatten_tree_index(node: dict[str, Any], depth: int = 0) -> list[dict[str, A
                 "id": node.get("id"),
                 "depth": depth,
                 "title": title,
-                "page_start": node.get("page_start"),
-                "page_end": node.get("page_end"),
-                "summary": node.get("summary", ""),
+                "start_page": node.get("start_page"),
+                "end_page": node.get("end_page"),
+                "preview": node.get("preview") or "",
             }
         )
-    for child in node.get("children", []):
+    for child in node.get("nodes", node.get("children", [])):
         entries.extend(flatten_tree_index(child, depth + 1))
     return entries
 
@@ -55,7 +55,7 @@ def find_node_by_id(node: dict[str, Any], target_id: str) -> dict[str, Any] | No
     """Retrieve a specific node from the document tree by its ID."""
     if node.get("id") == target_id:
         return node
-    for child in node.get("children", []):
+    for child in node.get("nodes", node.get("children", [])):
         found = find_node_by_id(child, target_id)
         if found is not None:
             return found
@@ -68,7 +68,7 @@ def retrieve_relevant_sections(tree: dict[str, Any], query: str, top_k: int = 2)
     scored: list[tuple[int, dict[str, Any]]] = []
 
     for entry in flatten_tree_index(tree):
-        haystack = f"{entry['title']} {entry['summary']}".lower()
+        haystack = f"{entry['title']} {entry['preview']}".lower()
         score = sum(1 for term in query_terms if term in haystack)
         if score > 0:
             scored.append((score, entry))
@@ -84,9 +84,9 @@ def retrieve_relevant_sections(tree: dict[str, Any], query: str, top_k: int = 2)
 
 def run_langchain_demo(pdf_path: Path, query: str) -> None:
     """Run vectorless tree RAG, converting selected nodes into LangChain Documents."""
-    tree = json.loads(paperpilot.to_tree(str(pdf_path)))
+    tree = json.loads(paperpilot.to_tree(str(pdf_path), include_content=True))
     print(f"Document title : {tree.get('title')}")
-    print(f"Total pages    : {tree.get('page_end')}")
+    print(f"Total pages    : {tree.get('total_pages')}")
 
     index = flatten_tree_index(tree)
     print(f"Tree sections  : {len(index)}")
@@ -101,12 +101,12 @@ def run_langchain_demo(pdf_path: Path, query: str) -> None:
         Document = None  # type: ignore
 
     for node in matched_nodes:
-        text = node.get("text") or node.get("summary") or ""
+        text = node.get("content") or node.get("preview") or ""
         metadata = {
             "node_id": node.get("id"),
             "title": node.get("title"),
-            "page_start": node.get("page_start"),
-            "page_end": node.get("page_end"),
+            "start_page": node.get("start_page"),
+            "end_page": node.get("end_page"),
         }
         if Document is not None:
             doc = Document(page_content=text, metadata=metadata)

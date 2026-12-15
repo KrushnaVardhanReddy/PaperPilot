@@ -99,6 +99,8 @@ def is_valid_bbox(bbox: Any) -> bool:
         x, y = bbox.get("x"), bbox.get("y")
         return (
             all(isinstance(v, (int, float)) for v in (x, y, w, h))
+            and x >= 0
+            and y >= 0
             and w > 0
             and h > 0
         )
@@ -107,7 +109,7 @@ def is_valid_bbox(bbox: Any) -> bool:
     if not all(isinstance(v, (int, float)) for v in bbox):
         return False
     x0, y0, x1, y1 = bbox
-    return x0 < x1 and y0 < y1
+    return x0 >= 0 and y0 >= 0 and x0 < x1 and y0 < y1
 
 
 def benchmark_reading_order(tmp_dir: Path) -> dict[str, Any]:
@@ -165,11 +167,15 @@ def benchmark_heading_hierarchy(tmp_dir: Path) -> dict[str, Any]:
     nodes: list[dict[str, Any]] = []
     _collect_tree_nodes(tree, nodes)
 
-    all_text = " ".join(
-        f"{n.get('title', '')} {n.get('preview', '')} {n.get('text', '')}"
-        for n in nodes
-    ).lower()
-    matched = sum(1 for txt, _, _ in headings if txt.lower() in all_text)
+    matched = 0
+    for txt, _, _ in headings:
+        expected_min_level = 2 if txt.startswith("1.1") else 1
+        if any(
+            txt.lower() in str(n.get("title", "")).lower()
+            and int(n.get("level", 1)) >= expected_min_level
+            for n in nodes
+        ):
+            matched += 1
     heading_recall = matched / len(headings)
 
     bboxes = [n["bbox"] for n in nodes if "bbox" in n and n["bbox"] is not None]
@@ -221,20 +227,29 @@ def benchmark_table_extraction(tmp_dir: Path) -> dict[str, Any]:
             if isinstance(tbl, dict):
                 if "bbox" in tbl and tbl["bbox"] is not None:
                     bboxes.append(tbl["bbox"])
-                raw_rows = tbl.get("data") or tbl.get("cells") or (
+                headers = tbl.get("headers")
+                body_rows = tbl.get("data") or tbl.get("cells") or (
                     tbl.get("rows") if isinstance(tbl.get("rows"), list) else []
                 )
+                raw_rows = ([headers] if isinstance(headers, list) and headers else []) + list(body_rows)
+                pred_rows: list[list[str]] = []
                 for row in raw_rows:
                     if isinstance(row, list):
+                        row_cells = []
                         for cell in row:
                             if isinstance(cell, dict):
-                                pred_cells.append(str(cell.get("text", "")).strip())
+                                row_cells.append(str(cell.get("text", "")).strip())
                             else:
-                                pred_cells.append(str(cell).strip())
+                                row_cells.append(str(cell).strip())
+                        pred_rows.append(row_cells)
+                        pred_cells.extend(row_cells)
                     elif isinstance(row, dict):
-                        pred_cells.append(str(row.get("text", "")).strip())
+                        val = str(row.get("text", "")).strip()
+                        pred_rows.append([val])
+                        pred_cells.append(val)
 
-    exact_matches = sum(1 for g in gold_cells if g in pred_cells)
+    structure_valid = len(pred_rows) == 3 and all(len(r) == 3 for r in pred_rows)
+    exact_matches = sum(1 for g in gold_cells if g in pred_cells) if structure_valid else 0
     cell_exact_match = exact_matches / len(gold_cells)
     cell_f1_score = token_f1(" ".join(pred_cells), " ".join(gold_cells))
     bbox_validity = (sum(1 for b in bboxes if is_valid_bbox(b)) / len(bboxes)) if bboxes else 0.0

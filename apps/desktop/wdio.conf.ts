@@ -22,7 +22,7 @@ function resolveTauriDriverPath(): string {
       return candidate;
     }
   }
-  return 'tauri-driver';
+  return undefined;
 }
 
 let previewProcess: ChildProcess | undefined;

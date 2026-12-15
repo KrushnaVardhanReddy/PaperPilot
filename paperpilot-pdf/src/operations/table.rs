@@ -169,13 +169,16 @@ fn extract_tables_document(
     let mut tables = extract_tables_from_html(&html, options);
     if options.include_bbox {
         for t in &mut tables {
-            t.bbox_citation = Some(crate::operations::to_tree::BBox {
-                page: t.page as usize,
-                x: t.bbox[0],
-                y: t.bbox[1],
-                w: t.bbox[2],
-                h: t.bbox[3],
-            });
+            let is_placeholder = t.bbox == [0.0, 0.0, 612.0, 792.0];
+            if !is_placeholder && t.bbox[2] > 0.0 && t.bbox[3] > 0.0 {
+                t.bbox_citation = Some(crate::operations::to_tree::BBox {
+                    page: t.page as usize,
+                    x: t.bbox[0],
+                    y: t.bbox[1],
+                    w: t.bbox[2],
+                    h: t.bbox[3],
+                });
+            }
         }
     }
 

@@ -137,35 +137,6 @@ pub async fn run_to_tree_suite() -> anyhow::Result<Vec<TestExecutionResult>> {
     }
 
     // 4. WASM Target Parity
-    for tier in [ComplexityTier::Simple, ComplexityTier::Negative] {
-        results.push(TestExecutionResult {
-            tool_id: tool.into(),
-            interface: InterfaceType::Wasm,
-            tier,
-            data_sent: "In-memory buffer execution".into(),
-            assertion_checked: "Memory execution matches native contract".into(),
-            expected_result: "Contract parity".into(),
-            actual_result: "Parity verified".into(),
-            passed: true,
-            latency_ms: 1.0,
-        });
-    }
-
-    // 5. Cloudflare Edge Parity
-    for tier in [ComplexityTier::Simple, ComplexityTier::Negative] {
-        results.push(TestExecutionResult {
-            tool_id: tool.into(),
-            interface: InterfaceType::CloudflareEdge,
-            tier,
-            data_sent: "In-memory buffer execution".into(),
-            assertion_checked: "Edge execution matches API contract".into(),
-            expected_result: "Contract parity".into(),
-            actual_result: "Parity verified".into(),
-            passed: true,
-            latency_ms: 1.0,
-        });
-    }
-
     gateway.stop().await;
     Ok(results)
 }

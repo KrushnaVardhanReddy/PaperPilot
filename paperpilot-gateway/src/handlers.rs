@@ -947,6 +947,7 @@ pub async fn handle_tool(
         || tool_name == "showcase_gif"
         || tool_name == "images_to_gif"
         || tool_name == "ocr-image"
+        || tool_name == "to_tree"
         || tool_name.starts_with("img_")
     {
         tool_name.clone()

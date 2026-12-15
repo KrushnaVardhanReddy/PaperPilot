@@ -166,6 +166,7 @@ def to_tree(
     include_content: bool = False,
     preview_chars: int = 200,
     format: str = "json",
+    include_bbox: bool = False,
 ) -> bytes: ...
 def to_tree_bytes(
     pdf: bytes,
@@ -173,4 +174,13 @@ def to_tree_bytes(
     include_content: bool = False,
     preview_chars: int = 200,
     format: str = "json",
+    include_bbox: bool = False,
 ) -> bytes: ...
+def document_to_markdown(
+    input_path: str,
+    format: str | None = None,
+) -> str: ...
+def document_to_markdown_bytes(
+    data: bytes,
+    format: str | None = None,
+) -> str: ...

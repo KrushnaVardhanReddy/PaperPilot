@@ -52,7 +52,11 @@ cargo test -p paperpilot-gateway -j 4
 cargo test -p paperpilot-cli -j 4
 
 # 3. Python & QPDF Corpus Tests
-PYTHONPATH=paperpilot-py/python /tmp/pp-lc-venv/bin/pytest paperpilot-py/tests/ -v
+# Setup: create a virtualenv, install dependencies, and build the `_paperpilot` extension:
+#   python -m venv .venv && source .venv/bin/activate
+#   pip install pytest maturin
+#   maturin develop -m paperpilot-py/Cargo.toml
+python -m pytest paperpilot-py/tests/ -v
 
 # 4. Desktop Vitest & WebdriverIO E2E
 pnpm --dir apps/desktop test
@@ -75,7 +79,7 @@ graphify-rs build
 
 ## 🚀 What You Should Do Next
 
-1. **Release `usepaperpilot` v0.11.0 (and integrations) via GitHub Actions**: Merge `feature/v0.11.0` and tag/release `v0.11.0`. `.github/workflows/pypi.yml` automatically publishes `usepaperpilot` and then builds and publishes `integrations/langchain-paperpilot`, `integrations/llama-index-readers-paperpilot`, and `integrations/haystack-paperpilot` to PyPI.
+1. **Release `usepaperpilot` v0.11.0 (and integrations) via GitHub Actions**: Bump the package version to `0.11.0` in `paperpilot-py/pyproject.toml` and `paperpilot-py/Cargo.toml`, merge `feature/v0.11.0`, and tag/release `v0.11.0`. `.github/workflows/pypi.yml` automatically publishes `usepaperpilot` and then builds and publishes `integrations/langchain-paperpilot`, `integrations/llama-index-readers-paperpilot`, and `integrations/haystack-paperpilot` to PyPI.
 2. **Open a PR to `github.com/langchain-ai/docs`**:
    - From `KrushnaVardhanReddy/LangChaindDocs:feat/paperpilot-document-loader` → `langchain-ai/docs:main`.
 3. **Publish Showcase Posts**:

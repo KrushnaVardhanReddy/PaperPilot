@@ -8,7 +8,7 @@
   - **Unified Multi-Format Ingestion**: Full pure-Rust ingestion for **PDF, DOCX, PPTX, XLSX, HTML, EPUB, CSV, JSON, MD, TXT, XML, and Images**.
   - **LaTeX Math & Complex Table Reconstruction**: High-accuracy math formula extraction and complex multi-span table reconstruction in Markdown output.
   - **Streaming (`page_chunks=True`)**: Memory-efficient per-page chunked streaming for large documents.
-  - **PAdES / X.509 Digital Signatures & AcroForm Read/Write**: Cryptographic signing, verification, and interactive form field reading/writing.
+  - **AcroForm Read/Write & Structural Signature Inspection**: Interactive form field reading/writing and structural ByteRange signature inspection (full PAdES / X.509 cryptographic signing and certificate verification remain planned).
   - **`document_to_markdown` Alias & Penta-Interface Parity**: Unified `document_to_markdown` alias across **Python SDK, CLI, REST Gateway, MCP Server, and Desktop UI**.
   - **AI Framework Integrations & Packages**: LangChain `BaseLoader` + `PaperPilotDirectoryLoader`, standalone `langchain-paperpilot`, `llama-index-readers-paperpilot`, and `haystack-paperpilot` packages.
   - **Interactive WASM Blog & Colab Notebooks**: Live browser-based WASM demo and interactive Google Colab notebooks.

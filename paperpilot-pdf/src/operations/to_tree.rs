@@ -209,9 +209,30 @@ fn headings_to_nodes(page_texts: &[String], doc_title: &str, total_pages: u32) -
         }];
     }
 
-    flat.into_iter()
-        .enumerate()
-        .map(|(idx, (level, title, start_page))| TreeNode {
+    let mut roots: Vec<TreeNode> = Vec::new();
+    let mut stack: Vec<(usize, TreeNode)> = Vec::new();
+
+    fn flush_stack_to_level(
+        stack: &mut Vec<(usize, TreeNode)>,
+        roots: &mut Vec<TreeNode>,
+        target_level: usize,
+    ) {
+        while let Some(&(top_lvl, _)) = stack.last() {
+            if top_lvl < target_level {
+                break;
+            }
+            let (_, node) = stack.pop().unwrap();
+            if let Some((_, parent)) = stack.last_mut() {
+                parent.children.push(node);
+            } else {
+                roots.push(node);
+            }
+        }
+    }
+
+    for (idx, (level, title, start_page)) in flat.into_iter().enumerate() {
+        flush_stack_to_level(&mut stack, &mut roots, level);
+        let node = TreeNode {
             id: format!("{}", idx + 1),
             title,
             level,
@@ -222,34 +243,54 @@ fn headings_to_nodes(page_texts: &[String], doc_title: &str, total_pages: u32) -
             content: None,
             bbox: None,
             children: Vec::new(),
-        })
-        .collect()
+        };
+        stack.push((level, node));
+    }
+    flush_stack_to_level(&mut stack, &mut roots, 0);
+    roots
 }
 
 pub fn page_media_box(doc: &Document, page_num: u32) -> BBox {
     let pages = doc.get_pages();
     if let Some(&page_id) = pages.get(&page_num) {
-        if let Ok(page_dict) = doc.get_dictionary(page_id) {
-            if let Ok(Object::Array(arr)) = page_dict.get(b"MediaBox") {
-                if arr.len() == 4 {
-                    let nums: Vec<f32> = arr
-                        .iter()
-                        .filter_map(|o| match o {
-                            Object::Integer(i) => Some(*i as f32),
-                            Object::Real(r) => Some(*r),
-                            _ => None,
-                        })
-                        .collect();
-                    if nums.len() == 4 {
-                        return BBox {
-                            page: page_num as usize,
-                            x: nums[0],
-                            y: nums[1],
-                            w: (nums[2] - nums[0]).abs().max(1.0),
-                            h: (nums[3] - nums[1]).abs().max(1.0),
-                        };
+        let mut curr_id = Some(page_id);
+        let mut depth = 0;
+        while let Some(id) = curr_id {
+            if depth > 32 {
+                break;
+            }
+            depth += 1;
+            if let Ok(dict) = doc.get_dictionary(id) {
+                if let Ok(mb_obj) = dict.get(b"MediaBox") {
+                    let resolved = match mb_obj {
+                        Object::Reference(r) => doc.get_object(*r).ok(),
+                        other => Some(other),
+                    };
+                    if let Some(Object::Array(arr)) = resolved {
+                        if arr.len() == 4 {
+                            let nums: Vec<f32> = arr
+                                .iter()
+                                .filter_map(|o| match o {
+                                    Object::Integer(i) => Some(*i as f32),
+                                    Object::Real(r) => Some(*r),
+                                    _ => None,
+                                })
+                                .collect();
+                            if nums.len() == 4 {
+                                return BBox {
+                                    page: page_num as usize,
+                                    x: nums[0],
+                                    y: nums[1],
+                                    w: (nums[2] - nums[0]).abs().max(1.0),
+                                    h: (nums[3] - nums[1]).abs().max(1.0),
+                                };
+                            }
+                        }
                     }
                 }
+                curr_id = dict.get(b"Parent").ok().and_then(|o| o.as_reference().ok());
+            } else {
+                break;
             }
         }
     }

@@ -5,6 +5,9 @@ from __future__ import annotations
 from collections.abc import Iterator
 from pathlib import Path
 
+import pytest
+
+pytest.importorskip("langchain_core")
 from langchain_core.document_loaders import BaseLoader
 from langchain_core.documents import Document
 

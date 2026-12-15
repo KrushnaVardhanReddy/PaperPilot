@@ -400,7 +400,14 @@ export default {
            const body = await request.arrayBuffer();
            const options = url.searchParams.get('options') || '{}';
            const result = WasmPdfEngine.to_tree(new Uint8Array(body), options);
-           return new Response(result, { headers: { 'Content-Type': 'application/json' } });
+           let contentType = 'application/json';
+           try {
+             const parsedOpts = JSON.parse(options);
+             if (parsedOpts?.format === 'md' || parsedOpts?.format === 'markdown') {
+               contentType = 'text/markdown; charset=utf-8';
+             }
+           } catch {}
+           return new Response(result, { headers: { 'Content-Type': contentType } });
         }
       } catch (err: any) {
         return new Response(JSON.stringify({ error: err.message || String(err) }), {

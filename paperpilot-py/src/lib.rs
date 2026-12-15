@@ -209,13 +209,60 @@ fn document_to_markdown<'py>(
 /// Iterate over a document page-by-page, returning a list of dicts with `page`, `text`, and `char_count`.
 #[pyfunction]
 #[pyo3(signature = (data, format=None))]
+#[pyclass(unsendable)]
+struct PageIterator {
+    doc: Option<LopdfDocument>,
+    current_page: u32,
+    total_pages: u32,
+    single_text: Option<String>,
+}
+
+#[pymethods]
+impl PageIterator {
+    fn __iter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
+        slf
+    }
+
+    fn __next__<'py>(&mut self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyDict>>> {
+        if let Some(text) = self.single_text.take() {
+            let d = PyDict::new(py);
+            d.set_item("page", 1usize)?;
+            d.set_item("char_count", text.chars().count())?;
+            d.set_item("text", text)?;
+            return Ok(Some(d));
+        }
+
+        let Some(doc) = self.doc.as_ref() else {
+            return Ok(None);
+        };
+
+        if self.current_page > self.total_pages {
+            return Ok(None);
+        }
+
+        let page_num = self.current_page;
+        self.current_page += 1;
+
+        use paperpilot_core::traits::PdfDocument as _;
+        let text = doc.extract_text(page_num).map_err(map_pdf_err)?;
+        let d = PyDict::new(py);
+        d.set_item("page", page_num as usize)?;
+        d.set_item("char_count", text.chars().count())?;
+        d.set_item("text", text)?;
+        Ok(Some(d))
+    }
+}
+
+/// Lazily iterate over pages of a PDF or document, yielding `{page, char_count, text}` dicts.
+#[pyfunction]
+#[pyo3(signature = (data, format=None))]
 fn iter_pages<'py>(
     py: Python<'py>,
     data: Vec<u8>,
     format: Option<String>,
-) -> PyResult<Bound<'py, PyList>> {
-    let pages: Vec<(usize, String)> = py
-        .allow_threads(|| -> paperpilot_core::error::OperationResult<Vec<(usize, String)>> {
+) -> PyResult<PageIterator> {
+    let iter = py
+        .allow_threads(|| -> paperpilot_core::error::OperationResult<PageIterator> {
             let detected = paperpilot_pdf::operations::multiformat::detect_format(
                 &data,
                 format.as_deref(),
@@ -226,33 +273,29 @@ fn iter_pages<'py>(
             ) {
                 use paperpilot_core::traits::PdfDocument as _;
                 let doc = LopdfDocument::from_bytes(&data)?;
-                let count = doc.page_count()?;
-                let mut out = Vec::with_capacity(count as usize);
-                for page_num in 1..=count {
-                    let text_vec = run_extract_text_bytes(&data, Some(&[page_num]))?;
-                    let text = text_vec.join("\n\n");
-                    out.push((page_num as usize, text));
-                }
-                Ok(out)
+                let total_pages = doc.page_count()?;
+                Ok(PageIterator {
+                    doc: Some(doc),
+                    current_page: 1,
+                    total_pages,
+                    single_text: None,
+                })
             } else {
                 let md = paperpilot_pdf::operations::multiformat::to_markdown_bytes(
                     &data,
                     format.as_deref(),
                 )?;
-                Ok(vec![(1, md)])
+                Ok(PageIterator {
+                    doc: None,
+                    current_page: 1,
+                    total_pages: 1,
+                    single_text: Some(md),
+                })
             }
         })
         .map_err(map_pdf_err)?;
 
-    let list = PyList::empty(py);
-    for (page, text) in pages {
-        let d = PyDict::new(py);
-        d.set_item("page", page)?;
-        d.set_item("char_count", text.chars().count())?;
-        d.set_item("text", text)?;
-        list.append(d)?;
-    }
-    Ok(list)
+    Ok(iter)
 }
 
 /// Read AcroForm fields from a PDF as a dict mapping field name to value.
@@ -324,6 +367,8 @@ fn verify_signatures<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, 
         .map_err(|e| PyValueError::new_err(format!("Invalid signature report JSON: {e}")))?;
 
     let dict = PyDict::new(py);
+    dict.set_item("verification_scope", "structural_only")?;
+    dict.set_item("cryptographically_verified", false)?;
     let total = parsed
         .get("total_signatures")
         .and_then(|v| v.as_u64())

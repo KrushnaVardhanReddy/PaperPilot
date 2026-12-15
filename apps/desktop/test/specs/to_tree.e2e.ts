@@ -9,15 +9,12 @@ describe('Document to Tree Desktop E2E Test', () => {
 
     // 2. Select tool in operations panel
     const toolBtn = await $(`#tool-btn-to_tree`);
-    if (await toolBtn.isExisting()) {
-      await toolBtn.scrollIntoView();
-      await toolBtn.click();
-    } else {
-      // Fallback: search or select from tool items
-      const toolItems = await $$('[data-testid="tool-item"]');
-      expect(toolItems.length).toBeGreaterThan(0);
-      await toolItems[0].click();
-    }
+    await toolBtn.waitForExist({ timeout: 10000 });
+    await toolBtn.scrollIntoView();
+    await toolBtn.click();
+
+    const paramEl = await $('#inspector-param-to_tree');
+    await paramEl.waitForDisplayed({ timeout: 10000 });
 
     // 3. Verify tool active state & inspector appearance
     const runBtn = await $('[data-testid="run-operation-btn"]');

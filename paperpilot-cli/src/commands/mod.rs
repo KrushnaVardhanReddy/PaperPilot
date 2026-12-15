@@ -283,7 +283,21 @@ pub fn execute_command(command: &Commands) -> OperationResult<()> {
             }
         }
         Commands::OcrImage { input, output } => ocr_image::handle_ocr_image_command(input, output),
-        Commands::ToTree { input, output } => to_tree::handle_to_tree_command(input, output),
+        Commands::ToTree {
+            input,
+            output,
+            max_depth,
+            include_content,
+            format,
+            include_bbox,
+        } => to_tree::handle_to_tree_command(
+            input,
+            output,
+            *max_depth,
+            *include_content,
+            format,
+            *include_bbox,
+        ),
         Commands::ListTools => {
             println!("PaperPilot Available Tools (52 Core & Conversion Engines):\n");
             println!("{:<4} {:<24} {:<12} DESCRIPTION", "#", "TOOL ID", "STATUS");
@@ -911,11 +925,13 @@ fn execute_extraction(command: &ExtractionCommands) -> OperationResult<()> {
             output,
             format,
             pages,
+            include_bbox,
         } => table::execute(
             resolve_input_path(input)?,
             output.clone(),
             format.clone(),
             pages.clone(),
+            *include_bbox,
         ),
         ExtractionCommands::Search {
             input,
@@ -1247,11 +1263,12 @@ fn execute_extended_pdf(command: &ExtendedPdfCommands) -> OperationResult<()> {
             println!("Executing pdf-to-html...");
             Ok(())
         }
-        ExtendedPdfCommands::PdfToMarkdown {
-            input: _,
-            output: _,
-        } => {
-            println!("Executing pdf-to-markdown...");
+        ExtendedPdfCommands::PdfToMarkdown { input, output } => {
+            let bytes = std::fs::read(input).map_err(PdfError::IoError)?;
+            let hint = input.extension().and_then(|e| e.to_str());
+            let md = paperpilot_pdf::operations::multiformat::to_markdown_bytes(&bytes, hint)
+                .map_err(|e| PdfError::Other(e.to_string()))?;
+            std::fs::write(output, md).map_err(PdfError::IoError)?;
             Ok(())
         }
         ExtendedPdfCommands::PdfToJson {

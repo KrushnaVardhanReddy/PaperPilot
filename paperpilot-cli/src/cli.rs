@@ -265,6 +265,14 @@ pub enum Commands {
         input: PathBuf,
         #[arg(long)]
         output: PathBuf,
+        #[arg(long)]
+        max_depth: Option<usize>,
+        #[arg(long, default_value_t = false)]
+        include_content: bool,
+        #[arg(long, default_value = "json")]
+        format: String,
+        #[arg(long, default_value_t = false)]
+        include_bbox: bool,
     },
     /// Declarative multi-step document workflow execution
     Run {
@@ -556,6 +564,8 @@ pub enum ExtractionCommands {
         format: String,
         #[arg(long, default_value = "all")]
         pages: String,
+        #[arg(long, default_value_t = false)]
+        include_bbox: bool,
     },
     #[command(
         name = "extract-images",

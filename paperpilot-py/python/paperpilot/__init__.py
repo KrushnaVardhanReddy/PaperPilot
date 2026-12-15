@@ -1,5 +1,6 @@
 """High-performance pure-Rust PDF & RAG engine for Python."""
 
+from . import _paperpilot
 from ._paperpilot import *  # noqa: F401, F403
 from ._paperpilot import __version__  # noqa: F401
 from .loaders import (
@@ -18,4 +19,5 @@ __all__ = [
     "PaperPilotDirectoryLoader",
     "PaperPilotPDFLoader",
     "PaperPilotPDFReader",
+    *[name for name in dir(_paperpilot) if not name.startswith("_")],
 ]

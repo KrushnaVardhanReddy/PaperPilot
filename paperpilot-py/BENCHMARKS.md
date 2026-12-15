@@ -94,8 +94,8 @@ Deterministic layout, heading hierarchy, and table extraction accuracy benchmark
 Reproduce accuracy benchmarks and regression tests:
 
 ```bash
-PYTHONPATH=paperpilot-py/python /tmp/pp-lc-venv/bin/python paperpilot-py/benchmarks/run_accuracy_benchmarks.py
-PYTHONPATH=paperpilot-py/python /tmp/pp-lc-venv/bin/pytest paperpilot-py/tests/test_accuracy_benchmarks.py
+python paperpilot-py/benchmarks/run_accuracy_benchmarks.py
+python -m pytest paperpilot-py/tests/test_accuracy_benchmarks.py
 ```
 
 ## How to Reproduce
