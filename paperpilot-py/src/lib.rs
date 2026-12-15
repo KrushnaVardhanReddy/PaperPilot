@@ -190,8 +190,8 @@ fn to_markdown<'py>(
             .map_err(map_pdf_err)?;
         return Ok(md.into_pyobject(py)?.into_any().unbind());
     }
-    let list = iter_pages(py, data, format)?;
-    Ok(list.into_any().unbind())
+    let iter = iter_pages(py, data, format)?;
+    Ok(Py::new(py, iter)?.into_any())
 }
 
 /// Alias for `to_markdown`: convert a document (PDF, Office, Web, Data, Image) to Markdown.
@@ -240,8 +240,10 @@ impl PageIterator {
         let page_num = self.current_page;
         self.current_page += 1;
 
-        use paperpilot_core::traits::PdfDocument as _;
-        let text = doc.extract_text(page_num).map_err(map_pdf_err)?;
+        let text = doc
+            .inner
+            .extract_text(&[page_num])
+            .map_err(|e| map_pdf_err(paperpilot_core::error::PdfError::ParseError(e.to_string())))?;
         let d = PyDict::new(py);
         d.set_item("page", page_num as usize)?;
         d.set_item("char_count", text.chars().count())?;
