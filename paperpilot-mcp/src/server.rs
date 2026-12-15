@@ -756,6 +756,24 @@ impl PaperPilotMcpServer {
             }),
         );
 
+        add_tool(
+            &mut tools,
+            "to_tree",
+            "Build a deterministic hierarchical bookmark and heading tree index with page ranges, token estimates, and optional bounding-box citations for vectorless RAG. When to use: navigating long PDFs by section hierarchy without embedding models. Difference from related tools: unlike pdf_chunk (splits into flat token-budgeted chunks) or pdf_to_markdown (outputs flat Markdown), to_tree returns a nested section tree with page ranges. Key parameters: input; optional output, max_depth, include_content, format, include_bbox. [Input: PDF (.pdf) | Output: JSON or Markdown]",
+            serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "input": { "type": "string", "description": "Path to the input PDF file." },
+                    "output": { "type": "string", "description": "Optional destination path for the tree output." },
+                    "max_depth": { "type": "integer", "description": "Optional maximum tree depth." },
+                    "include_content": { "type": "boolean", "default": false, "description": "Include full node text content." },
+                    "format": { "type": "string", "enum": ["json", "md", "markdown"], "default": "json", "description": "Output format: 'json' (default) or 'md'/'markdown'." },
+                    "include_bbox": { "type": "boolean", "default": false, "description": "Include bounding-box citation coordinates." }
+                },
+                "required": ["input"]
+            }),
+        );
+
         add_io_tool(
             &mut tools,
             "pdf_to_html",
@@ -6476,11 +6494,11 @@ mod tests {
     #[test]
     fn test_execute_list_tools() {
         let res = PaperPilotMcpServer::new(None).execute_list_tools().unwrap();
-        assert_eq!(res.tools.len(), 95);
+        assert_eq!(res.tools.len(), 96);
 
         let names: std::collections::HashSet<&str> =
             res.tools.iter().map(|t| t.name.as_ref()).collect();
-        assert_eq!(names.len(), 95, "All exposed tool names must be unique");
+        assert_eq!(names.len(), 96, "All exposed tool names must be unique");
 
         for suppressed_alias in ["cli_fill_batch", "html_to_pdf", "md_to_pdf", "img_to_pdf"] {
             assert!(
