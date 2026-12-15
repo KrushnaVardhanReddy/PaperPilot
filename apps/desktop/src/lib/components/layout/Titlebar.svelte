@@ -98,6 +98,12 @@
         class:active={appState.uiMode === mode.id}
         onclick={() => {
           appState.uiMode = mode.id as any;
+          if (appState.activeTab !== 'documents' && appState.activeTab !== 'home') {
+            appState.activeTab = 'documents';
+          }
+          if (!appState.isOperationsDrawerOpen) {
+            appState.isOperationsDrawerOpen = true;
+          }
         }}
       >
         {mode.label}

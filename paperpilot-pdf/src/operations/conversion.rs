@@ -1152,8 +1152,13 @@ impl PdfOperation for PdfToHtmlOperation {
                     page_id, page_id
                 );
                 for line in text.lines() {
-                    if !line.trim().is_empty() {
-                        block.push_str(&format!("<p>{}</p>\n", line.trim()));
+                    let trimmed = line.trim();
+                    if !trimmed.is_empty() {
+                        let escaped = trimmed
+                            .replace('&', "&amp;")
+                            .replace('<', "&lt;")
+                            .replace('>', "&gt;");
+                        block.push_str(&format!("<p>{}</p>\n", escaped));
                     }
                 }
                 block.push_str("</div>\n");

@@ -3046,3 +3046,9 @@ pub fn ocr_image(_input_bytes: &[u8], _options_json: &str) -> OperationResult<Ve
         "ocr_image is not supported in WASM".to_string(),
     ))
 }
+
+pub fn to_tree(input_bytes: &[u8], options_json: &str) -> OperationResult<Vec<u8>> {
+    let options: paperpilot_pdf::operations::to_tree::ToTreeOptions = serde_json::from_str(options_json)
+        .map_err(|e| PdfError::InvalidInput(format!("Invalid options: {}", e)))?;
+    paperpilot_pdf::operations::to_tree::to_tree_bytes(input_bytes, &options)
+}

@@ -9,12 +9,14 @@ pub fn execute(
     output: Option<PathBuf>,
     format: String,
     pages: String,
+    include_bbox: bool,
 ) -> Result<(), PdfError> {
     let doc_source = Arc::new(super::open_document_source(&input)?);
 
     let options = TableExtractOptions {
         format: format.clone(),
         pages,
+        include_bbox,
         ..Default::default()
     };
 

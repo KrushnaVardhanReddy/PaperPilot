@@ -32,7 +32,7 @@ impl DocElement {
                 let hashes = "#".repeat(lvl);
                 format!("{} {}", hashes, text.trim())
             }
-            DocElement::Paragraph(p) => p.trim().to_string(),
+            DocElement::Paragraph(p) => reconstruct_latex_in_paragraph(p.trim()),
             DocElement::ListItem { ordered, text } => {
                 if *ordered {
                     format!("1. {}", text.trim())
@@ -110,6 +110,179 @@ impl DocElement {
             DocElement::Divider => "---".to_string(),
         }
     }
+}
+
+const MATH_SYMBOL_MAP: &[(char, &str)] = &[
+    ('∑', r"\sum"),
+    ('∫', r"\int"),
+    ('α', r"\alpha"),
+    ('β', r"\beta"),
+    ('γ', r"\gamma"),
+    ('δ', r"\delta"),
+    ('θ', r"\theta"),
+    ('λ', r"\lambda"),
+    ('μ', r"\mu"),
+    ('π', r"\pi"),
+    ('σ', r"\sigma"),
+    ('≤', r"\leq"),
+    ('≥', r"\geq"),
+    ('≠', r"\neq"),
+    ('≈', r"\approx"),
+    ('→', r"\to"),
+    ('×', r"\times"),
+    ('÷', r"\div"),
+    ('√', r"\sqrt"),
+    ('∞', r"\infty"),
+    ('±', r"\pm"),
+    ('∂', r"\partial"),
+    ('∇', r"\nabla"),
+    ('∈', r"\in"),
+    ('∉', r"\notin"),
+    ('⊂', r"\subset"),
+    ('⊆', r"\subseteq"),
+    ('∪', r"\cup"),
+    ('∩', r"\cap"),
+];
+
+fn is_math_symbol(c: char) -> bool {
+    MATH_SYMBOL_MAP.iter().any(|(sym, _)| *sym == c)
+}
+
+fn replace_math_symbols(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let chars: Vec<char> = text.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '√' {
+            if !out.is_empty() && !out.ends_with(' ') && !out.ends_with('$') {
+                out.push(' ');
+            }
+            let mut j = i + 1;
+            while j < chars.len() && chars[j] == ' ' {
+                j += 1;
+            }
+            if j < chars.len() && chars[j] == '(' {
+                let mut depth = 0usize;
+                let mut k = j;
+                while k < chars.len() {
+                    if chars[k] == '(' {
+                        depth += 1;
+                    } else if chars[k] == ')' {
+                        depth -= 1;
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                    k += 1;
+                }
+                if depth == 0 && k < chars.len() {
+                    let inner: String = chars[j..=k].iter().collect();
+                    out.push_str(r"\sqrt{");
+                    out.push_str(&inner);
+                    out.push('}');
+                    i = k + 1;
+                    continue;
+                }
+            }
+            out.push_str(r"\sqrt ");
+            i += 1;
+            continue;
+        }
+        if let Some((_, latex)) = MATH_SYMBOL_MAP.iter().find(|(sym, _)| *sym == c) {
+            if !out.is_empty() && !out.ends_with(' ') && !out.ends_with('$') {
+                out.push(' ');
+            }
+            out.push_str(latex);
+            out.push(' ');
+        } else {
+            out.push(c);
+        }
+        i += 1;
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub(crate) fn reconstruct_latex_in_paragraph(text: &str) -> String {
+    if text.is_empty() || text.contains('$') || !text.chars().any(is_math_symbol) {
+        return text.to_string();
+    }
+
+    let word_count = text.split_whitespace().count();
+    let has_sentence_break = text.contains(". ") || text.contains(", ");
+    if text.contains('=') && word_count <= 12 && !has_sentence_break {
+        let latex = replace_math_symbols(text);
+        return format!("$${}$$", latex.trim());
+    }
+
+    // Inline math: wrap tokens containing math symbols in $...$, keeping √(...) spans intact
+    let mut out = Vec::new();
+    let bytes = text.as_bytes();
+    let mut idx = 0usize;
+    let mut unmatched_sqrt_paren = false;
+    while idx < text.len() {
+        while idx < text.len() && text[idx..].chars().next().is_some_and(char::is_whitespace) {
+            idx += text[idx..].chars().next().map_or(1, char::len_utf8);
+        }
+        if idx >= text.len() {
+            break;
+        }
+        let start = idx;
+        let ch = text[idx..].chars().next().unwrap();
+        if ch == '√' && !unmatched_sqrt_paren {
+            let mut j = idx + ch.len_utf8();
+            while j < text.len() && bytes[j] == b' ' {
+                j += 1;
+            }
+            if j < text.len() && bytes[j] == b'(' {
+                let mut depth = 0usize;
+                let mut k = j;
+                let mut matched_end = None;
+                while k < text.len() {
+                    let c = text[k..].chars().next().unwrap();
+                    if c == '(' {
+                        depth += 1;
+                    } else if c == ')' {
+                        depth -= 1;
+                        if depth == 0 {
+                            matched_end = Some(k + c.len_utf8());
+                            break;
+                        }
+                    }
+                    k += c.len_utf8();
+                }
+                if let Some(mut end) = matched_end {
+                    while end < text.len() && !text[end..].chars().next().is_some_and(char::is_whitespace) {
+                        end += text[end..].chars().next().map_or(1, char::len_utf8);
+                    }
+                    idx = end;
+                } else {
+                    unmatched_sqrt_paren = true;
+                    while idx < text.len() && !text[idx..].chars().next().is_some_and(char::is_whitespace) {
+                        idx += text[idx..].chars().next().map_or(1, char::len_utf8);
+                    }
+                }
+            } else {
+                while idx < text.len() && !text[idx..].chars().next().is_some_and(char::is_whitespace) {
+                    idx += text[idx..].chars().next().map_or(1, char::len_utf8);
+                }
+            }
+        } else {
+            while idx < text.len() && !text[idx..].chars().next().is_some_and(char::is_whitespace) {
+                idx += text[idx..].chars().next().map_or(1, char::len_utf8);
+            }
+        }
+        let token = &text[start..idx];
+        if token.chars().any(is_math_symbol) {
+            let trimmed = token.trim_end_matches(|c: char| c == '.' || c == ',' || c == ';' || c == ':');
+            let suffix = &token[trimmed.len()..];
+            let latex = replace_math_symbols(trimmed);
+            out.push(format!("${}${}", latex.trim(), suffix));
+        } else {
+            out.push(token.to_string());
+        }
+    }
+    out.join(" ")
 }
 
 /// A parsed document or page represented as a sequence of DocAST elements.
@@ -798,5 +971,38 @@ Details of executive summary.
         let md = ast.to_markdown();
         assert!(md.contains("# TABLE OF CONTENTS"));
         assert!(md.contains("# EXECUTIVE SUMMARY"));
+    }
+
+    #[test]
+    fn test_latex_inline_math_reconstruction() {
+        let mut ast = DocAst::new();
+        ast.push(DocElement::Paragraph(
+            "Given α + β ≤ γ and x ≠ y → z, we have √x × ∞ ÷ 2 ≥ 0.".to_string(),
+        ));
+        let md = ast.to_markdown();
+        assert!(md.contains(r"\alpha"), "Expected \\alpha in: {md}");
+        assert!(md.contains(r"\beta"), "Expected \\beta in: {md}");
+        assert!(md.contains(r"\leq"), "Expected \\leq in: {md}");
+        assert!(md.contains(r"\geq"), "Expected \\geq in: {md}");
+        assert!(md.contains(r"\neq"), "Expected \\neq in: {md}");
+        assert!(md.contains(r"\to"), "Expected \\to in: {md}");
+        assert!(md.contains(r"\sqrt"), "Expected \\sqrt in: {md}");
+        assert!(md.contains(r"\times"), "Expected \\times in: {md}");
+        assert!(md.contains(r"\infty"), "Expected \\infty in: {md}");
+        assert!(md.contains(r"\div"), "Expected \\div in: {md}");
+        assert!(md.contains('$'), "Expected $...$ delimiters in: {md}");
+    }
+
+    #[test]
+    fn test_latex_display_equation_reconstruction() {
+        let mut ast = DocAst::new();
+        ast.push(DocElement::Paragraph(
+            "∑ x_i = ∫ f(x) dx".to_string(),
+        ));
+        let md = ast.to_markdown();
+        assert!(
+            md.contains("$$") && md.contains(r"\sum") && md.contains(r"\int"),
+            "Expected display math $$...$$ with \\sum and \\int in: {md}"
+        );
     }
 }

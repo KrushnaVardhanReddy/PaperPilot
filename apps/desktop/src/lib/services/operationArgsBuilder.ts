@@ -169,6 +169,7 @@ export interface OperationContext {
     hasHeaders?: boolean;
     workspaceQuery?: string;
     workspaceDir?: string;
+    workspaceFormats?: string;
     semanticQuery?: string;
     semanticLimit?: number;
     classifyDetail?: boolean;
@@ -1426,7 +1427,13 @@ export async function buildOperationArgs(toolId: string, context: OperationConte
         case 'ocr-image':
             args = {
                 input: docPath,
-                output: customOutputPath || getOutputPath(`${docName}_output.text`)
+                output: customOutputPath || getOutputPath(`${docName.replace(/\.[^.]+$/i, '')}_ocr.txt`)
+            };
+            break;
+        case 'to_tree':
+            args = {
+                input: docPath,
+                output: customOutputPath || getOutputPath(`${docName.replace(/\.[^.]+$/i, '')}_tree.json`)
             };
             break;
         default:

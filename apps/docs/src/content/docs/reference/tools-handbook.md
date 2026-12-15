@@ -4422,3 +4422,45 @@ curl -s -X POST http://127.0.0.1:7823/api/v1/pdf/ocr-image \
     "output": "tests/e2e_fixtures/out/penta_e2e/ocr-image_out.text"
   }'
 ```
+
+## 103. `to_tree` *(Added in v0.8.0+)*
+
+**Status**: ✅ Verified  |  **Format**: PDF $\to$ .json
+
+**Build a deterministic hierarchical bookmark and heading tree index with page ranges and token estimates for vectorless RAG.**
+
+---
+
+### CLI
+```bash
+paperpilot to-tree \
+  --input tests/e2e_fixtures/real/single_page.pdf \
+  --output tests/e2e_fixtures/out/penta_e2e/to_tree_out.json \
+  --json
+```
+
+### MCP JSON-RPC
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "tools/call",
+  "params": {
+    "name": "to_tree",
+    "arguments": {
+      "input": "tests/e2e_fixtures/real/single_page.pdf",
+      "output": "tests/e2e_fixtures/out/penta_e2e/to_tree_out.json"
+    }
+  },
+  "id": 1
+}
+```
+
+### REST API
+```bash
+curl -s -X POST http://127.0.0.1:7823/api/v1/pdf/to-tree \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "input": "tests/e2e_fixtures/real/single_page.pdf",
+    "output": "tests/e2e_fixtures/out/penta_e2e/to_tree_out.json"
+  }'
+```

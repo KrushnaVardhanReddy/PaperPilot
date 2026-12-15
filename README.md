@@ -70,6 +70,10 @@ brew install KrushnaVardhanReddy/tap/paperpilot
 
 ```bash
 pip install usepaperpilot
+# or with uv:
+uv pip install usepaperpilot
+# or add to a uv project:
+uv add usepaperpilot
 ```
 
 #### Quick Installer (curl / irm)

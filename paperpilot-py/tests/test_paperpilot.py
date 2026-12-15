@@ -80,6 +80,19 @@ def test_extract_text_and_to_markdown():
     assert "PaperPilot" in md
 
 
+def test_document_to_markdown_alias():
+    pdf = _make_minimal_pdf("PaperPilot Document Alias")
+    md_pdf = paperpilot.document_to_markdown(pdf)
+    assert "PaperPilot Document Alias" in md_pdf
+    md_pdf_bytes = paperpilot.document_to_markdown_bytes(pdf)
+    assert md_pdf_bytes == md_pdf
+
+    html = b"<html><body><h1>Hello World</h1><p>Non-PDF format</p></body></html>"
+    md_html = paperpilot.document_to_markdown(html, format="html")
+    assert "Hello World" in md_html
+    assert "Non-PDF format" in md_html
+
+
 def test_chunk_rag():
     pdf = _make_minimal_pdf("Chunking test sentence for PaperPilot.")
     chunks = paperpilot.chunk_rag(pdf, max_tokens=128, overlap=16)

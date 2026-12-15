@@ -503,7 +503,8 @@ impl PaperPilotMcpServer {
                     "target_tokens": { "type": "number", "default": 500, "description": "Target tokens per chunk (default: 500, range: 50-4000)." },
                     "overlap_tokens": { "type": "number", "default": 50, "description": "Overlap tokens between consecutive chunks (default: 50, range: 0-500)." },
                     "strip_boilerplate": { "type": "boolean", "default": true, "description": "Strip repetitive headers/footers across consecutive pages (default: true)." },
-                    "break_on_headings": { "type": "boolean", "default": true, "description": "Trigger hard boundary splits on # / ## headings (default: true)." }
+                    "break_on_headings": { "type": "boolean", "default": true, "description": "Trigger hard boundary splits on # / ## headings (default: true)." },
+                    "include_bbox": { "type": "boolean", "default": false, "description": "Include bounding-box citation coordinates on each chunk (default: false)." }
                 },
                 "required": ["input"]
             }),
@@ -557,7 +558,8 @@ impl PaperPilotMcpServer {
                     "input": { "type": "string", "description": "Path to the input PDF file." },
                     "output": { "type": "string", "description": "Optional destination path to save extracted table JSON or CSV." },
                     "format": { "type": "string", "enum": ["json", "csv"], "default": "json", "description": "Output serialization format: 'json' (default) or 'csv'." },
-                    "pages": { "type": "string", "default": "all", "description": "Page range to scan for tables, e.g., '1,3-5' or 'all' (default 'all')." }
+                    "pages": { "type": "string", "default": "all", "description": "Page range to scan for tables, e.g., '1,3-5' or 'all' (default 'all')." },
+                    "include_bbox": { "type": "boolean", "default": false, "description": "Include bounding-box citation coordinates on each table (default: false)." }
                 },
                 "required": ["input"]
             }),
@@ -724,12 +726,52 @@ impl PaperPilotMcpServer {
             "Destination path for the output .json file.",
         );
 
-        add_io_tool(
+        add_tool(
             &mut tools,
             "pdf_to_markdown",
-            "Convert a PDF document into structured Markdown (.md) text preserving headings and prose structure. When to use: turning a readable PDF into Markdown documentation or LLM-ready prose. Difference from related tools: unlike pdf_extract_text (unformatted flat .txt), pdf_to_json (per-page JSON), or pdf_rag_chunks (splits Markdown on '#' headings into JSON chunks), pdf_to_markdown outputs a single .md file; unlike pdf_convert_markdown (Markdown -> PDF) or office_to_markdown (Office -> Markdown), it reads PDF and writes Markdown. Key parameters: input, output. [Input: PDF (.pdf) | Output: Markdown (.md)]",
-            "Path to the input PDF file.",
-            "Destination path for the output .md file.",
+            "Convert a PDF document into structured Markdown (.md) text preserving headings and prose structure. When to use: turning a readable PDF into Markdown documentation or LLM-ready prose. Difference from related tools: unlike pdf_extract_text (unformatted flat .txt), pdf_to_json (per-page JSON), or pdf_rag_chunks (splits Markdown on '#' headings into JSON chunks), pdf_to_markdown outputs a single .md file; unlike pdf_convert_markdown (Markdown -> PDF) or office_to_markdown (Office -> Markdown), it reads PDF and writes Markdown. Key parameters: input, output; optional format. [Input: PDF (.pdf) | Output: Markdown (.md)]",
+            serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "input": { "type": "string", "description": "Path to the input PDF file." },
+                    "output": { "type": "string", "description": "Destination path for the output .md file." },
+                    "format": { "type": "string", "description": "Optional input format hint (e.g. pdf, docx, html, txt, md, csv, json)." }
+                },
+                "required": ["input", "output"]
+            }),
+        );
+
+        add_tool(
+            &mut tools,
+            "document_to_markdown",
+            "Convert a document (PDF, Office, Web, Data, or Image) into structured Markdown (.md) text. When to use: turning any supported document into Markdown documentation or LLM-ready prose. Difference from related tools: alias for pdf_to_markdown that emphasizes multi-format support (PDF, DOCX, PPTX, XLSX, HTML, EPUB, CSV, JSON, MD, TXT, XML, PNG, JPG, JPEG). Key parameters: input, output; optional format. [Input: PDF, DOCX, PPTX, XLSX, HTML, EPUB, CSV, JSON, MD, TXT, XML, PNG, JPG, JPEG | Output: Markdown (.md)]",
+            serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "input": { "type": "string", "description": "Path to the input document file." },
+                    "output": { "type": "string", "description": "Destination path for the output .md file." },
+                    "format": { "type": "string", "description": "Optional input format hint (e.g. pdf, docx, html, txt, md, csv, json)." }
+                },
+                "required": ["input", "output"]
+            }),
+        );
+
+        add_tool(
+            &mut tools,
+            "to_tree",
+            "Build a deterministic hierarchical bookmark and heading tree index with page ranges, token estimates, and optional bounding-box citations for vectorless RAG. When to use: navigating long PDFs by section hierarchy without embedding models. Difference from related tools: unlike pdf_chunk (splits into flat token-budgeted chunks) or pdf_to_markdown (outputs flat Markdown), to_tree returns a nested section tree with page ranges. Key parameters: input; optional output, max_depth, include_content, format, include_bbox. [Input: PDF (.pdf) | Output: JSON or Markdown]",
+            serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "input": { "type": "string", "description": "Path to the input PDF file." },
+                    "output": { "type": "string", "description": "Optional destination path for the tree output." },
+                    "max_depth": { "type": "integer", "description": "Optional maximum tree depth." },
+                    "include_content": { "type": "boolean", "default": false, "description": "Include full node text content." },
+                    "format": { "type": "string", "enum": ["json", "md", "markdown"], "default": "json", "description": "Output format: 'json' (default) or 'md'/'markdown'." },
+                    "include_bbox": { "type": "boolean", "default": false, "description": "Include bounding-box citation coordinates." }
+                },
+                "required": ["input"]
+            }),
         );
 
         add_io_tool(
@@ -2490,6 +2532,7 @@ impl PaperPilotMcpServer {
                 let output = get_string("output").ok();
                 let format = get_string("format").unwrap_or_else(|_| "json".to_string());
                 let pages = get_string("pages").unwrap_or_else(|_| "all".to_string());
+                let include_bbox = get_bool("include_bbox").unwrap_or(false);
 
                 let input_bytes = std::fs::read(&input).map_err(|e| {
                     ErrorData::invalid_params(format!("Failed to read input file: {}", e), None)
@@ -2498,6 +2541,7 @@ impl PaperPilotMcpServer {
                 let options = paperpilot_pdf::operations::table::TableExtractOptions {
                     format: format.clone(),
                     pages: pages.clone(),
+                    include_bbox,
                     ..Default::default()
                 };
 
@@ -2695,6 +2739,7 @@ impl PaperPilotMcpServer {
                             overlap_tokens: 40,
                             strip_boilerplate: true,
                             break_on_headings: true,
+                            include_bbox: false,
                         };
                         if let Ok(chunk_res) = PdfChunkOperation::chunk_source(&source, chunk_opts)
                         {
@@ -2850,6 +2895,7 @@ impl PaperPilotMcpServer {
                 }
 
                 let mut structured_matches: Vec<serde_json::Value> = Vec::new();
+                let mut diagnostics: Vec<serde_json::Value> = Vec::new();
                 let mut page_numbers_legacy: Vec<u32> = Vec::new();
 
                 for file_path in &files_to_scan {
@@ -2961,28 +3007,48 @@ impl PaperPilotMcpServer {
                         }
                         "xlsx" => {
                             use calamine::{Reader, open_workbook_auto};
-                            if let Ok(mut workbook) = open_workbook_auto(file_path) {
-                                for sheet_name in workbook.sheet_names().to_vec() {
-                                    if let Ok(range) = workbook.worksheet_range(&sheet_name) {
-                                        for (r_idx, row) in range.rows().enumerate() {
-                                            let row_str = row
-                                                .iter()
-                                                .map(|c| c.to_string())
-                                                .collect::<Vec<_>>()
-                                                .join(" | ");
-                                            if row_str
-                                                .to_ascii_lowercase()
-                                                .contains(&query.to_ascii_lowercase())
-                                            {
-                                                structured_matches.push(serde_json::json!({
+                            match open_workbook_auto(file_path) {
+                                Ok(mut workbook) => {
+                                    for sheet_name in workbook.sheet_names().to_vec() {
+                                        match workbook.worksheet_range(&sheet_name) {
+                                            Ok(range) => {
+                                                for (r_idx, row) in range.rows().enumerate() {
+                                                    let row_str = row
+                                                        .iter()
+                                                        .map(|c| c.to_string())
+                                                        .collect::<Vec<_>>()
+                                                        .join(" | ");
+                                                    if row_str
+                                                        .to_ascii_lowercase()
+                                                        .contains(&query.to_ascii_lowercase())
+                                                    {
+                                                        structured_matches.push(serde_json::json!({
+                                                            "file": file_name,
+                                                            "type": "xlsx",
+                                                            "location": format!("{} row {}", sheet_name, r_idx + 1),
+                                                            "snippet": row_str.trim(),
+                                                        }));
+                                                    }
+                                                }
+                                            }
+                                            Err(e) => {
+                                                diagnostics.push(serde_json::json!({
                                                     "file": file_name,
-                                                    "type": "xlsx",
-                                                    "location": format!("{} row {}", sheet_name, r_idx + 1),
-                                                    "snippet": row_str.trim(),
+                                                    "type": "xlsx_error",
+                                                    "location": sheet_name,
+                                                    "error": e.to_string(),
                                                 }));
                                             }
                                         }
                                     }
+                                }
+                                Err(e) => {
+                                    diagnostics.push(serde_json::json!({
+                                        "file": file_name,
+                                        "type": "xlsx_error",
+                                        "location": "workbook",
+                                        "error": e.to_string(),
+                                    }));
                                 }
                             }
                         }
@@ -3002,6 +3068,7 @@ impl PaperPilotMcpServer {
                     "total_matches": total_matches,
                     "formats_searched": active_formats,
                     "matches": structured_matches,
+                    "diagnostics": diagnostics,
                     "pages": page_numbers_legacy,
                     "message": &message,
                 });
@@ -3655,6 +3722,7 @@ impl PaperPilotMcpServer {
                     overlap_tokens,
                     strip_boilerplate,
                     break_on_headings,
+                    include_bbox: get_bool("include_bbox").unwrap_or(false),
                 };
 
                 let result =
@@ -3967,24 +4035,59 @@ impl PaperPilotMcpServer {
                     diff_detected: None,
                 })
             }
-            "pdf_to_markdown" => {
+            "pdf_to_markdown" | "document_to_markdown" => {
                 let input = get_string("input")?;
                 let output = get_string("output")?;
+                let format_hint = args
+                    .get("format")
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
 
                 ensure_parent_dir(&output)?;
 
-                let mut doc = LopdfDocument::load(&std::path::PathBuf::from(&input))
-                    .map_err(crate::error::to_mcp_error)?;
+                let raw_bytes = std::fs::read(&input).map_err(|e| {
+                    ErrorData::invalid_params(format!("Failed to read input file: {}", e), None)
+                })?;
 
-                let op = paperpilot_pdf::operations::conversion::PdfToMarkdownOperation::new();
-                op.execute(&mut doc).map_err(crate::error::to_mcp_error)?;
+                let ext_hint = std::path::Path::new(&input)
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(String::from);
+                let effective_hint = format_hint.as_deref().or(ext_hint.as_deref());
+                let detected = match paperpilot_pdf::operations::multiformat::detect_format(
+                    &raw_bytes,
+                    effective_hint,
+                ) {
+                    Ok(fmt) => fmt,
+                    Err(_) if format_hint.is_none() && raw_bytes.windows(5).any(|w| w == b"%PDF-") => {
+                        paperpilot_pdf::operations::multiformat::DocumentFormat::Pdf
+                    }
+                    Err(e) => return Err(crate::error::to_mcp_error(e)),
+                };
 
-                let md_data = op
-                    .extracted_markdown
-                    .lock()
-                    .unwrap()
-                    .clone()
-                    .unwrap_or_default();
+                let md_data = match detected {
+                    paperpilot_pdf::operations::multiformat::DocumentFormat::Pdf => {
+                        let mut doc = LopdfDocument::load(&std::path::PathBuf::from(&input))
+                            .map_err(crate::error::to_mcp_error)?;
+
+                        let op =
+                            paperpilot_pdf::operations::conversion::PdfToMarkdownOperation::new();
+                        op.execute(&mut doc).map_err(crate::error::to_mcp_error)?;
+
+                        op.extracted_markdown
+                            .lock()
+                            .unwrap()
+                            .clone()
+                            .unwrap_or_default()
+                    }
+                    _ => {
+                        paperpilot_pdf::operations::multiformat::to_markdown_bytes(
+                            &raw_bytes,
+                            format_hint.as_deref(),
+                        )
+                        .map_err(crate::error::to_mcp_error)?
+                    }
+                };
 
                 std::fs::write(&output, &md_data).map_err(|e| {
                     ErrorData::invalid_params(
@@ -5633,6 +5736,56 @@ impl PaperPilotMcpServer {
                     diff_detected: None,
                 })
             }
+            "to_tree" => {
+                let input = get_string("input")?;
+                let output = args
+                    .get("output")
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
+
+                let input_bytes = std::fs::read(&input)
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                let mut options = paperpilot_pdf::operations::to_tree::ToTreeOptions::default();
+                if let Some(max_depth) = args.get("max_depth").and_then(|v| v.as_u64()) {
+                    options.max_depth = Some(max_depth as usize);
+                }
+                if let Ok(include_content) = get_bool("include_content") {
+                    options.include_content = include_content;
+                }
+                if let Some(format) = args.get("format").and_then(|v| v.as_str()) {
+                    options.format = format.to_string();
+                }
+                if let Ok(include_bbox) = get_bool("include_bbox") {
+                    options.include_bbox = include_bbox;
+                }
+                let result = paperpilot_pdf::operations::to_tree::to_tree_bytes(&input_bytes, &options)
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+
+                if let Some(ref out) = output {
+                    ensure_parent_dir(out)?;
+                    std::fs::write(out, &result)
+                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                    Ok(OperationResult {
+                        data: Some(serde_json::json!({ "output_path": out })),
+                        success: true,
+                        message: "Document to Tree executed successfully".to_string(),
+                        output_path: Some(out.clone()),
+                        diff_detected: None,
+                    })
+                } else {
+                    let tree_val: serde_json::Value = serde_json::from_slice(&result)
+                        .unwrap_or_else(|_| {
+                            serde_json::Value::String(String::from_utf8_lossy(&result).into_owned())
+                        });
+                    Ok(OperationResult {
+                        data: Some(serde_json::json!({ "tree": tree_val })),
+                        success: true,
+                        message: "Document to Tree executed successfully".to_string(),
+                        output_path: None,
+                        diff_detected: None,
+                    })
+                }
+            }
             "pdf_sanitize" => {
                 let input = get_string("input")?;
                 let output = get_string("output")?;
@@ -6377,11 +6530,11 @@ mod tests {
     #[test]
     fn test_execute_list_tools() {
         let res = PaperPilotMcpServer::new(None).execute_list_tools().unwrap();
-        assert_eq!(res.tools.len(), 94);
+        assert_eq!(res.tools.len(), 96);
 
         let names: std::collections::HashSet<&str> =
             res.tools.iter().map(|t| t.name.as_ref()).collect();
-        assert_eq!(names.len(), 94, "All exposed tool names must be unique");
+        assert_eq!(names.len(), 96, "All exposed tool names must be unique");
 
         for suppressed_alias in ["cli_fill_batch", "html_to_pdf", "md_to_pdf", "img_to_pdf"] {
             assert!(
@@ -6401,12 +6554,14 @@ mod tests {
             "execution_receipt_get",
             "pdf_extract_text",
             "pdf_to_markdown",
+            "document_to_markdown",
             "pdf_to_json",
             "pdf_chunk",
             "pdf_rag_chunks",
             "pdf_search",
             "semantic_search",
             "workspace_search",
+            "to_tree",
         ] {
             assert!(
                 names.contains(expected),

@@ -269,6 +269,11 @@ pub fn extract_patterns(
         return Err(PdfError::ParseError("Input document is empty".to_string()));
     }
 
+    if crate::operations::repair::RepairOperation::has_objstm_indirect_length(input_bytes) {
+        return Err(PdfError::ParseError(
+            "Object stream has indirect /Length reference (potential cycle)".into(),
+        ));
+    }
     let doc = Document::load_mem(input_bytes).map_err(|e| PdfError::ParseError(e.to_string()))?;
 
     // Precompile regexes

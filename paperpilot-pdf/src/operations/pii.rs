@@ -97,6 +97,11 @@ fn extract_context(text: &str, start: usize, end: usize, ctx_len: usize) -> Stri
 
 pub fn scan_pii(input_bytes: &[u8], options: &PiiScanOptions) -> Result<PiiScanReport, PdfError> {
     let start = std::time::Instant::now();
+    if crate::operations::repair::RepairOperation::has_objstm_indirect_length(input_bytes) {
+        return Err(PdfError::ParseError(
+            "Object stream has indirect /Length reference (potential cycle)".into(),
+        ));
+    }
     let doc = Document::load_mem(input_bytes).map_err(|e| PdfError::ParseError(e.to_string()))?;
 
     let mut findings = Vec::new();

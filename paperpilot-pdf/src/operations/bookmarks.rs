@@ -58,7 +58,8 @@ impl BookmarksOperation {
             page_map.insert(page_id, (idx + 1) as u32);
         }
 
-        Self::traverse_items(doc, first_id, 0, &page_map)
+        let mut visited = std::collections::HashSet::new();
+        Self::traverse_items(doc, first_id, 0, &page_map, &mut visited)
     }
 
     fn traverse_items(
@@ -66,9 +67,9 @@ impl BookmarksOperation {
         mut current_id: ObjectId,
         level: usize,
         page_map: &HashMap<ObjectId, u32>,
+        visited: &mut std::collections::HashSet<ObjectId>,
     ) -> Vec<BookmarkItem> {
         let mut items = Vec::new();
-        let mut visited = std::collections::HashSet::new();
 
         while visited.insert(current_id) {
             let item_dict = match doc.get_object(current_id).and_then(|o| o.as_dict()) {
@@ -106,7 +107,7 @@ impl BookmarksOperation {
 
             // Check for children
             let children = if let Ok(Object::Reference(first_child_id)) = item_dict.get(b"First") {
-                Self::traverse_items(doc, *first_child_id, level + 1, page_map)
+                Self::traverse_items(doc, *first_child_id, level + 1, page_map, visited)
             } else {
                 Vec::new()
             };

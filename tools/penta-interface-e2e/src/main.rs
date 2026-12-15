@@ -678,6 +678,14 @@ async fn main() -> Result<()> {
                 "reports/PENTA_INTERFACE_E2E_OCR-IMAGE_REPORT.md",
             )?;
 
+            let res_to_tree = cases::to_tree::run_to_tree_suite().await?;
+            println!("Document to Tree finished: {} tests", res_to_tree.len());
+            generate_markdown_report(
+                "Phase 5.9.X — Rust-Native Penta-Interface Real Semantic Assertions Suite (Document to Tree)",
+                &res_to_tree,
+                "reports/PENTA_INTERFACE_E2E_TO_TREE_REPORT.md",
+            )?;
+
             let mut all = Vec::new();
             all.extend(a);
             all.extend(b);
@@ -685,6 +693,7 @@ async fn main() -> Result<()> {
             all.extend(d);
             all.extend(s);
             all.extend(pii);
+            all.extend(res_to_tree);
             all.extend(res_ocr_image);
             all.extend(res_pdf_edit_text);
             all.extend(res_img_redact);

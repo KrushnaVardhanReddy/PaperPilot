@@ -1,0 +1,26 @@
+# PaperPilot (usepaperpilot)
+
+> Privacy-first, pure-Rust PDF and document processing & AI-intelligence suite. Runs 100% locally via WebAssembly (browser), Desktop (Tauri), CLI, Python SDK, and MCP server — with zero file uploads and zero telemetry.
+
+Note: **PaperPilot (usepaperpilot)** is the pure-Rust document engine at `https://usepaperpilot.com` (distinct from unrelated "Paper Pilot" apps).
+
+## Official Links
+
+- Website: https://usepaperpilot.com
+- GitHub: https://github.com/KrushnaVardhanReddy/PaperPilot
+- PyPI (`usepaperpilot`): https://pypi.org/project/usepaperpilot/
+- npm (`@usepaperpilot/mcp`): https://www.npmjs.com/package/@usepaperpilot/mcp
+
+## Packages & Interfaces
+
+- **Python SDK (`usepaperpilot`)**: `pip install usepaperpilot` — native Rust-backed bindings for document parsing, RAG chunking, tree indexing, and PII redaction.
+- **MCP Server (`@usepaperpilot/mcp`)**: `npx @usepaperpilot/mcp` — Model Context Protocol server exposing PaperPilot's document intelligence and PDF tools to AI agents.
+- **CLI (`paperpilot`)**: Local command-line interface for batch PDF manipulation, OCR, conversion, and intelligence pipelines.
+- **Web Studio**: 100% client-side WebAssembly app at `https://usepaperpilot.com`.
+
+## Core AI & Document Intelligence Capabilities
+
+- **`to_tree` (Vectorless RAG)**: Builds a hierarchical, heading-aware document tree from PDFs for structured, vectorless retrieval-augmented generation without embedding overhead.
+- **`document_to_markdown`**: High-fidelity conversion of PDFs and office documents into clean, LLM-ready Markdown preserving headings, tables, and reading order.
+- **`chunk_rag`**: Layout- and structure-aware semantic chunking for RAG pipelines.
+- **`scan_pii` / `redact`**: Automated detection of personally identifiable information (PII) and irreversible vector-glyph redaction.

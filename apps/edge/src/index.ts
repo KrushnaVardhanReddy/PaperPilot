@@ -396,6 +396,20 @@ export default {
              { status: 501, headers: { 'Content-Type': 'application/json' } }
            );
         }
+        if (url.pathname === '/api/v1/to-tree') {
+           const body = await request.arrayBuffer();
+           const options = url.searchParams.get('options') || '{}';
+           const result = WasmPdfEngine.to_tree(new Uint8Array(body), options);
+           let contentType = 'application/json';
+           try {
+             const parsedOpts = JSON.parse(options);
+             const fmt = typeof parsedOpts?.format === 'string' ? parsedOpts.format.toLowerCase() : '';
+             if (fmt === 'md' || fmt === 'markdown') {
+               contentType = 'text/markdown; charset=utf-8';
+             }
+           } catch {}
+           return new Response(result, { headers: { 'Content-Type': contentType } });
+        }
       } catch (err: any) {
         return new Response(JSON.stringify({ error: err.message || String(err) }), {
           status: 500,
