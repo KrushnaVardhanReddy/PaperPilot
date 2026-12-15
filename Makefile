@@ -689,3 +689,8 @@ review-check:
 	npm --prefix packages/obsidian-paperpilot run typecheck
 	npm --prefix apps/web run build
 	@if [ -d apps/desktop/node_modules ]; then npm --prefix apps/desktop run check; fi
+
+BASE ?= main
+HEAD ?= HEAD
+ai-review:
+	python3 scripts/ai_review.py --base $(BASE) --head $(HEAD)
