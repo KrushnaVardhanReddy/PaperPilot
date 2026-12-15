@@ -4047,11 +4047,16 @@ impl PaperPilotMcpServer {
                     ErrorData::invalid_params(format!("Failed to read input file: {}", e), None)
                 })?;
 
-                let detected = paperpilot_pdf::operations::multiformat::detect_format(
+                let detected = match paperpilot_pdf::operations::multiformat::detect_format(
                     &raw_bytes,
                     format_hint.as_deref(),
-                )
-                .map_err(crate::error::to_mcp_error)?;
+                ) {
+                    Ok(fmt) => fmt,
+                    Err(_) if format_hint.is_none() && raw_bytes.windows(5).any(|w| w == b"%PDF-") => {
+                        paperpilot_pdf::operations::multiformat::DocumentFormat::Pdf
+                    }
+                    Err(e) => return Err(crate::error::to_mcp_error(e)),
+                };
 
                 let md_data = match detected {
                     paperpilot_pdf::operations::multiformat::DocumentFormat::Pdf => {
