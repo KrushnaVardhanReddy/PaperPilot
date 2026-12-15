@@ -48,7 +48,11 @@ def resolve_endpoint() -> tuple[str, str, str]:
         or os.environ.get("OPENAI_API_KEY")
         or ""
     )
-    base_url = os.environ.get("CLOUDFLARE_AI_BASE_URL") or os.environ.get("OPENAI_BASE_URL")
+    base_url = (
+        os.environ.get("CLOUDFLARE_AI_BASE_URL")
+        or os.environ.get("OPENAI_BASE_URL")
+        or os.environ.get("LLM_BASE_URL")
+    )
     if not base_url:
         account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID") or os.environ.get("CF_ACCOUNT_ID")
         if account_id:
