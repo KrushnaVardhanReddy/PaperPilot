@@ -83,13 +83,13 @@ jobs:
           path: dist
 
   publish:
-    name: Publish to PyPI
+    name: Publish usepaperpilot to PyPI
     needs: [linux, macos, windows, sdist]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     environment:
       name: pypi
-      url: https://pypi.org/p/paperpilot
+      url: https://pypi.org/p/usepaperpilot
     permissions:
       id-token: write
     steps:
@@ -101,26 +101,70 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         with:
           skip-existing: true
+
+  publish-langchain:
+    name: Publish langchain-paperpilot to PyPI
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    environment:
+      name: pypi-langchain
+      url: https://pypi.org/p/langchain-paperpilot
+    permissions:
+      id-token: write
+    steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Set up uv
         uses: astral-sh/setup-uv@v5
-      - name: Build integration packages
-        run: |
-          uv build integrations/langchain-paperpilot --out-dir integrations/langchain-paperpilot/dist
-          uv build integrations/llama-index-readers-paperpilot --out-dir integrations/llama-index-readers-paperpilot/dist
-          uv build integrations/haystack-paperpilot --out-dir integrations/haystack-paperpilot/dist
+      - name: Build langchain-paperpilot
+        run: uv build integrations/langchain-paperpilot --out-dir integrations/langchain-paperpilot/dist
       - name: Publish langchain-paperpilot to PyPI
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         with:
           packages-dir: integrations/langchain-paperpilot/dist
           skip-existing: true
+
+  publish-llamaindex:
+    name: Publish llama-index-readers-paperpilot to PyPI
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    environment:
+      name: pypi-llamaindex
+      url: https://pypi.org/p/llama-index-readers-paperpilot
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+      - name: Build llama-index-readers-paperpilot
+        run: uv build integrations/llama-index-readers-paperpilot --out-dir integrations/llama-index-readers-paperpilot/dist
       - name: Publish llama-index-readers-paperpilot to PyPI
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         with:
           packages-dir: integrations/llama-index-readers-paperpilot/dist
           skip-existing: true
+
+  publish-haystack:
+    name: Publish haystack-paperpilot to PyPI
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    environment:
+      name: pypi-haystack
+      url: https://pypi.org/p/haystack-paperpilot
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+      - name: Build haystack-paperpilot
+        run: uv build integrations/haystack-paperpilot --out-dir integrations/haystack-paperpilot/dist
       - name: Publish haystack-paperpilot to PyPI
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         with:
