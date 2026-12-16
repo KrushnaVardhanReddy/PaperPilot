@@ -29,6 +29,7 @@ class PaperPilotConverter:
         documents: List[Document] = []
         for idx, source in enumerate(sources):
             path = str(source)
+            data = Path(source).read_bytes()
             if isinstance(meta, list):
                 base_meta = dict(meta[idx]) if idx < len(meta) else {}
             elif isinstance(meta, dict):
@@ -38,10 +39,10 @@ class PaperPilotConverter:
             base_meta.setdefault("file_path", path)
 
             if self.mode == "markdown":
-                text = paperpilot.document_to_markdown(path, format=self.format)
+                text = paperpilot.document_to_markdown(data, format=self.format)
                 documents.append(Document(content=text, meta=base_meta))
             else:
-                chunks = paperpilot.chunk_rag(path)
+                chunks = paperpilot.chunk_rag(data)
                 for chunk in chunks:
                     chunk_meta = {
                         **base_meta,
