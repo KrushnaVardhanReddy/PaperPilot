@@ -1,0 +1,32 @@
+Metadata-Version: 2.4
+Name: haystack-paperpilot
+Version: 0.11.1
+Summary: Haystack converter integration for PaperPilot (pure-Rust local-first PDF, Office, Web, Data, and Image loader).
+License-Expression: Apache-2.0
+Project-URL: Homepage, https://usepaperpilot.com
+Project-URL: Repository, https://github.com/KrushnaVardhanReddy/PaperPilot
+Project-URL: Issues, https://github.com/KrushnaVardhanReddy/PaperPilot/issues
+Requires-Python: >=3.9
+Description-Content-Type: text/markdown
+Requires-Dist: usepaperpilot>=0.10.0
+Requires-Dist: haystack-ai>=2.0.0
+
+# haystack-paperpilot
+
+Haystack converter integration for [PaperPilot](https://usepaperpilot.com) — a pure-Rust, local-first document-to-Markdown and RAG chunking engine.
+
+## Installation
+
+```bash
+pip install haystack-paperpilot
+```
+
+## Usage
+
+```python
+from haystack_paperpilot import PaperPilotConverter
+
+converter = PaperPilotConverter(mode="markdown")
+result = converter.run(sources=["paper.pdf"])
+documents = result["documents"]
+```
