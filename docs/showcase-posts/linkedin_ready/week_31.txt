@@ -1,31 +1,42 @@
-Enterprise knowledge doesn't live in one file format. It's scattered across PDFs, Word specs (.docx), Excel sheets (.xlsx), and slide decks (.pptx). 📄
-⠀
-Instead of wiring up four different Python parsers with brittle dependencies, PaperPilot gives you one local Rust engine that normalizes everything into clean, LLM-ready Markdown—and plugs straight into LangChain.
-⠀
-🔗 LangChain (PaperPilotLoader)
-from recipes.langchain.paperpilot_loader import PaperPilotLoader
+Stop gluing together four brittle Python parsers just to feed your RAG pipeline. 🛑
 
-loader = PaperPilotLoader(
-file_path="quarterly_report.pdf",
-api_base="http://127.0.0.1:7823"
-)
-docs = loader.load()
-⠀
-💻 CLI (PDF & Office to Markdown)
-paperpilot pdf-to-markdown --input quarterly_report.pdf --output report.md
-paperpilot office to-markdown --input architecture.docx --output architecture.md
-⠀
-🌐 REST API (Local Gateway)
-resp = requests.post("http://localhost:7823/api/v1/pdf/office-to-markdown", json={
-"input": "architecture.docx",
-"output": "architecture.md"
-})
-⠀
-One binary, zero cloud dependencies, consistent Markdown across every format.
-⠀
-⚡ Try it now or wire it into your agent:
-• Python SDK: pip install paperpilot
-• AI Agent / Claude MCP: npx -y @usepaperpilot/mcp
-• Website & Downloads: https://usepaperpilot.com
-⠀
-#LangChain #AI #RAG #Markdown #Rust #Python #OpenSource #PaperPilot
+Enterprise knowledge doesn't live in a single format. It’s scattered across PDFs, Word specs (.docx), Excel sheets (.xlsx), slide decks (.pptx), CSVs, and images.
+
+Wiring up separate C++ dependencies for every file type is slow, fragile, and a headache to maintain.
+
+That’s why we built PaperPilot—a single, pure-Rust engine that normalizes every document format into clean, LLM-ready Markdown or RAG chunks with zero cloud calls.
+
+It runs 100% locally in-process (or in-browser via WebAssembly) and plugs straight into your existing AI stack:
+
+🔗 LangChain
+from langchain_paperpilot import PaperPilotLoader
+
+docs = PaperPilotLoader("quarterly_report.pdf").load()
+chunks = PaperPilotLoader("architecture.docx", mode="chunks").load()
+
+🦙 LlamaIndex & Haystack
+from llama_index.readers.paperpilot import PaperPilotReader
+from haystack_paperpilot import PaperPilotConverter
+
+li_docs = PaperPilotReader(mode="markdown").load_data("metrics.xlsx")
+hs_docs = PaperPilotConverter(mode="chunks").run(sources=["deck.pptx"])["documents"]
+
+💻 CLI
+paperpilot document-to-markdown --input quarterly_report.pdf --output report.md
+paperpilot to-tree --input quarterly_report.pdf --format json
+
+Why teams are switching:
+✅ One engine: Consistent Markdown & chunking across PDF, Office, HTML, and images
+✅ 100% private: Zero external API calls or remote file uploads
+✅ Zero bloat: Pure Rust speed without heavy Docker containers or JVM overhead
+
+Get started in seconds:
+• Python SDK: pip install usepaperpilot
+• Framework integrations: pip install langchain-paperpilot (or llama-index-readers-paperpilot / haystack-paperpilot)
+• Claude / AI Agent MCP: npx -y @usepaperpilot/mcp
+
+🔗 Try it out or check the docs in the comments below 👇
+
+What’s the most painful file format you’ve had to parse for an LLM?
+
+#RAG #AI #Rust #Python #LangChain #LlamaIndex #OpenSource #PaperPilot
