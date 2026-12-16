@@ -30,7 +30,7 @@ jobs:
 
       - name: Launch Gateway Server
         run: |
-          BIND=0.0.0.0 PORT=8080 ./target/release/paperpilot-gateway &
+          BIND=0.0.0.0 PORT=8080 ./target/release/paperpilot-gateway > /tmp/gateway.log 2>&1 &
           echo "Waiting for PaperPilot Gateway to become healthy..."
           for i in {1..30}; do
             if curl -s http://127.0.0.1:8080/health | grep -q "ok"; then
@@ -56,6 +56,10 @@ jobs:
           allow_issue_writing: false
           fail_action: false
           artifact_name: 'zap_scan'
+
+      - name: Stop Gateway Server
+        if: always()
+        run: pkill -f paperpilot-gateway || true
 
       - name: Archive ZAP Report Artifacts
         uses: actions/upload-artifact@v7
