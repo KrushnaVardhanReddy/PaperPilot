@@ -26,13 +26,14 @@ class PaperPilotReader(BaseReader):
     ) -> List[Document]:
         """Load a document from ``file`` into LlamaIndex ``Document`` objects."""
         path = str(file)
+        data = Path(file).read_bytes()
         base_meta: dict[str, Any] = {"source": path, **(extra_info or {})}
 
         if self.mode == "markdown":
-            text = paperpilot.document_to_markdown(path, format=self.format)
+            text = paperpilot.document_to_markdown(data, format=self.format)
             return [Document(text=text, metadata=base_meta)]
 
-        chunks = paperpilot.chunk_rag(path)
+        chunks = paperpilot.chunk_rag(data)
         docs: List[Document] = []
         for chunk in chunks:
             meta = {
