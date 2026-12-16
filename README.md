@@ -76,6 +76,13 @@ uv pip install usepaperpilot
 uv add usepaperpilot
 ```
 
+**AI Framework Integrations (PyPI):**
+```bash
+pip install langchain-paperpilot              # LangChain document loader
+pip install llama-index-readers-paperpilot  # LlamaIndex reader
+pip install haystack-paperpilot               # Haystack converter
+```
+
 #### Quick Installer (curl / irm)
 
 **Linux & macOS:**
