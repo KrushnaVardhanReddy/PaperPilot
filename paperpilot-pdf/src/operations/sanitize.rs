@@ -46,6 +46,11 @@ pub fn sanitize_pdf(
     input_bytes: &[u8],
     options: &SanitizeOptions,
 ) -> Result<(Vec<u8>, SanitizeReport), paperpilot_core::error::PdfError> {
+    if crate::operations::repair::RepairOperation::has_objstm_indirect_length(input_bytes) {
+        return Err(paperpilot_core::error::PdfError::ParseError(
+            "Object stream has indirect /Length reference (potential cycle)".into(),
+        ));
+    }
     let mut doc = Document::load_mem(input_bytes)
         .map_err(|e| paperpilot_core::error::PdfError::ParseError(e.to_string()))?;
     let mut attachments_removed = 0;

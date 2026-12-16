@@ -16,6 +16,8 @@ pub struct TableExtractOptions {
     pub format: String, // "json" or "csv"
     #[serde(default = "default_confidence")]
     pub min_confidence: f32,
+    #[serde(default)]
+    pub include_bbox: bool,
 }
 
 impl Default for TableExtractOptions {
@@ -24,6 +26,7 @@ impl Default for TableExtractOptions {
             pages: default_pages(),
             format: default_format(),
             min_confidence: default_confidence(),
+            include_bbox: false,
         }
     }
 }
@@ -43,6 +46,8 @@ pub struct ExtractedTable {
     pub page: u32,
     pub table_index: usize,
     pub bbox: [f32; 4],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bbox_citation: Option<crate::operations::to_tree::BBox>,
     pub rows: usize,
     pub cols: usize,
     pub headers: Vec<String>,
@@ -161,129 +166,18 @@ fn extract_tables_document(
         guard.clone().unwrap_or_default()
     };
 
-    let parsed_doc = Html::parse_document(&html);
-    let page_sel = Selector::parse("div.page").unwrap();
-    let table_sel = Selector::parse("table").unwrap();
-    let tr_sel = Selector::parse("tr").unwrap();
-    let cell_sel = Selector::parse("th, td").unwrap();
-
-    let mut tables = Vec::new();
-    let mut overall_table_index = 0;
-
-    let page_elements: Vec<scraper::ElementRef> = parsed_doc.select(&page_sel).collect();
-    if page_elements.is_empty() {
-        // Fallback: parse tables from root if no div.page wrappers
-        for table_node in parsed_doc.select(&table_sel) {
-            overall_table_index += 1;
-            let mut headers = Vec::new();
-            let mut data = Vec::new();
-            let mut is_first_row = true;
-
-            for tr in table_node.select(&tr_sel) {
-                let mut row_cells: Vec<String> = Vec::new();
-                for cell in tr.select(&cell_sel) {
-                    let cell_text: Vec<&str> = cell
-                        .text()
-                        .map(|s| s.trim())
-                        .filter(|s| !s.is_empty())
-                        .collect();
-                    row_cells.push(cell_text.join(" "));
-                }
-
-                while let Some(last) = row_cells.last() {
-                    if last.is_empty() {
-                        row_cells.pop();
-                    } else {
-                        break;
-                    }
-                }
-
-                if row_cells.is_empty() {
-                    continue;
-                }
-
-                if is_first_row {
-                    headers = row_cells;
-                    is_first_row = false;
-                } else {
-                    data.push(row_cells);
-                }
-            }
-
-            if !headers.is_empty() || !data.is_empty() {
-                let cols = headers.len().max(data.iter().map(|r| r.len()).max().unwrap_or(0));
-                tables.push(ExtractedTable {
-                    page: 1,
-                    table_index: overall_table_index,
-                    bbox: [0.0, 0.0, 612.0, 792.0],
-                    rows: data.len(),
-                    cols,
-                    headers,
-                    data,
+    let mut tables = extract_tables_from_html(&html, options);
+    if options.include_bbox {
+        for t in &mut tables {
+            let is_placeholder = t.bbox == [0.0, 0.0, 612.0, 792.0];
+            if !is_placeholder && t.bbox[2] > 0.0 && t.bbox[3] > 0.0 {
+                t.bbox_citation = Some(crate::operations::to_tree::BBox {
+                    page: t.page as usize,
+                    x: t.bbox[0],
+                    y: t.bbox[1],
+                    w: t.bbox[2],
+                    h: t.bbox[3],
                 });
-            }
-        }
-    } else {
-        for (page_idx, page_elem) in page_elements.iter().enumerate() {
-            let page_num = page_elem
-                .value()
-                .attr("data-page")
-                .and_then(|p| p.parse::<u32>().ok())
-                .unwrap_or((page_idx + 1) as u32);
-
-            if !is_page_selected(page_num, &options.pages) {
-                continue;
-            }
-
-            for table_node in page_elem.select(&table_sel) {
-                overall_table_index += 1;
-                let mut headers = Vec::new();
-                let mut data = Vec::new();
-                let mut is_first_row = true;
-
-                for tr in table_node.select(&tr_sel) {
-                    let mut row_cells: Vec<String> = Vec::new();
-                    for cell in tr.select(&cell_sel) {
-                        let cell_text: Vec<&str> = cell
-                            .text()
-                            .map(|s| s.trim())
-                            .filter(|s| !s.is_empty())
-                            .collect();
-                        row_cells.push(cell_text.join(" "));
-                    }
-
-                    while let Some(last) = row_cells.last() {
-                        if last.is_empty() {
-                            row_cells.pop();
-                        } else {
-                            break;
-                        }
-                    }
-
-                    if row_cells.is_empty() {
-                        continue;
-                    }
-
-                    if is_first_row {
-                        headers = row_cells;
-                        is_first_row = false;
-                    } else {
-                        data.push(row_cells);
-                    }
-                }
-
-                if !headers.is_empty() || !data.is_empty() {
-                    let cols = headers.len().max(data.iter().map(|r| r.len()).max().unwrap_or(0));
-                    tables.push(ExtractedTable {
-                        page: page_num,
-                        table_index: overall_table_index,
-                        bbox: [0.0, 0.0, 612.0, 792.0],
-                        rows: data.len(),
-                        cols,
-                        headers,
-                        data,
-                    });
-                }
             }
         }
     }
@@ -299,6 +193,304 @@ fn extract_tables_document(
         tables,
         csv_output,
     })
+}
+
+pub(crate) fn extract_tables_from_html(
+    html: &str,
+    options: &TableExtractOptions,
+) -> Vec<ExtractedTable> {
+    let parsed_doc = Html::parse_document(html);
+    let page_sel = Selector::parse("div.page").unwrap();
+    let table_sel = Selector::parse("table").unwrap();
+    let tr_sel = Selector::parse("tr").unwrap();
+    let cell_sel = Selector::parse("th, td").unwrap();
+    let block_sel = Selector::parse("p, div.line, pre").unwrap();
+
+    let mut tables = Vec::new();
+    let mut overall_table_index = 0;
+
+    let page_elements: Vec<scraper::ElementRef> = parsed_doc.select(&page_sel).collect();
+    if page_elements.is_empty() {
+        for table_node in parsed_doc.select(&table_sel) {
+            if let Some(t) =
+                parse_html_table_with_spans(table_node, &tr_sel, &cell_sel, 1, &mut overall_table_index)
+            {
+                tables.push(t);
+            }
+        }
+        if tables.is_empty() {
+            let lines: Vec<String> = parsed_doc
+                .select(&block_sel)
+                .map(|el| el.text().collect::<Vec<_>>().join(" ").trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            tables.extend(extract_borderless_tables_from_lines(
+                &lines,
+                1,
+                &mut overall_table_index,
+            ));
+        }
+    } else {
+        for (page_idx, page_elem) in page_elements.iter().enumerate() {
+            let page_num = page_elem
+                .value()
+                .attr("data-page")
+                .and_then(|p| p.parse::<u32>().ok())
+                .unwrap_or((page_idx + 1) as u32);
+
+            if !is_page_selected(page_num, &options.pages) {
+                continue;
+            }
+
+            let mut page_has_tables = false;
+            for table_node in page_elem.select(&table_sel) {
+                if let Some(t) = parse_html_table_with_spans(
+                    table_node,
+                    &tr_sel,
+                    &cell_sel,
+                    page_num,
+                    &mut overall_table_index,
+                ) {
+                    tables.push(t);
+                    page_has_tables = true;
+                }
+            }
+
+            if !page_has_tables {
+                let lines: Vec<String> = page_elem
+                    .select(&block_sel)
+                    .map(|el| el.text().collect::<Vec<_>>().join(" ").trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect();
+                tables.extend(extract_borderless_tables_from_lines(
+                    &lines,
+                    page_num,
+                    &mut overall_table_index,
+                ));
+            }
+        }
+    }
+
+    tables
+}
+
+fn parse_html_table_with_spans(
+    table_node: scraper::ElementRef,
+    tr_sel: &Selector,
+    cell_sel: &Selector,
+    page_num: u32,
+    overall_table_index: &mut usize,
+) -> Option<ExtractedTable> {
+    // Track active rowspans: col_idx -> (remaining_rows, cell_text)
+    let mut rowspans: std::collections::HashMap<usize, (usize, String)> =
+        std::collections::HashMap::new();
+    let mut all_rows: Vec<Vec<String>> = Vec::new();
+
+    for tr in table_node.select(tr_sel) {
+        let mut row_cells: Vec<String> = Vec::new();
+        let mut col_idx = 0usize;
+
+        let fill_rowspans = |col_idx: &mut usize,
+                             row_cells: &mut Vec<String>,
+                             rowspans: &mut std::collections::HashMap<usize, (usize, String)>| {
+            while let Some((rem, text)) = rowspans.get(col_idx).cloned() {
+                row_cells.push(text.clone());
+                if rem <= 1 {
+                    rowspans.remove(col_idx);
+                } else {
+                    rowspans.insert(*col_idx, (rem - 1, text));
+                }
+                *col_idx += 1;
+            }
+        };
+
+        for cell in tr.select(cell_sel) {
+            fill_rowspans(&mut col_idx, &mut row_cells, &mut rowspans);
+
+            let cell_text: Vec<&str> = cell
+                .text()
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .collect();
+            let text = cell_text.join(" ");
+
+            let colspan = cell
+                .value()
+                .attr("colspan")
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(1)
+                .clamp(1, 256);
+            let rowspan = cell
+                .value()
+                .attr("rowspan")
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(1)
+                .clamp(1, 256);
+
+            for _ in 0..colspan {
+                row_cells.push(text.clone());
+                if rowspan > 1 {
+                    rowspans.insert(col_idx, (rowspan - 1, text.clone()));
+                }
+                col_idx += 1;
+            }
+        }
+
+        fill_rowspans(&mut col_idx, &mut row_cells, &mut rowspans);
+        while let Some(&max_col) = rowspans.keys().max() {
+            if col_idx > max_col {
+                break;
+            }
+            row_cells.push(String::new());
+            col_idx += 1;
+            fill_rowspans(&mut col_idx, &mut row_cells, &mut rowspans);
+        }
+
+        while let Some(last) = row_cells.last() {
+            if last.is_empty() {
+                row_cells.pop();
+            } else {
+                break;
+            }
+        }
+
+        if !row_cells.is_empty() {
+            all_rows.push(row_cells);
+        }
+    }
+
+    if all_rows.is_empty() {
+        return None;
+    }
+
+    *overall_table_index += 1;
+    let headers = all_rows.remove(0);
+    let data = all_rows;
+    let cols = headers
+        .len()
+        .max(data.iter().map(|r| r.len()).max().unwrap_or(0));
+
+    Some(ExtractedTable {
+        page: page_num,
+        table_index: *overall_table_index,
+        bbox: [0.0, 0.0, 612.0, 792.0],
+        bbox_citation: None,
+        rows: data.len(),
+        cols,
+        headers,
+        data,
+    })
+}
+
+fn split_whitespace_columns(line: &str) -> Vec<String> {
+    let mut cols = Vec::new();
+    let mut current = String::new();
+    let mut space_run = 0usize;
+
+    for ch in line.chars() {
+        if ch == '\t' {
+            if !current.trim().is_empty() {
+                cols.push(current.trim().to_string());
+            }
+            current.clear();
+            space_run = 0;
+        } else if ch == ' ' {
+            space_run += 1;
+            if space_run >= 2 {
+                if !current.trim().is_empty() {
+                    cols.push(current.trim().to_string());
+                }
+                current.clear();
+            } else {
+                current.push(ch);
+            }
+        } else {
+            space_run = 0;
+            current.push(ch);
+        }
+    }
+    if !current.trim().is_empty() {
+        cols.push(current.trim().to_string());
+    }
+    cols
+}
+
+fn extract_borderless_tables_from_lines(
+    lines: &[String],
+    page_num: u32,
+    overall_table_index: &mut usize,
+) -> Vec<ExtractedTable> {
+    let mut tables = Vec::new();
+    let mut current_rows: Vec<Vec<String>> = Vec::new();
+    let mut expected_cols: Option<usize> = None;
+
+    let flush = |current_rows: &mut Vec<Vec<String>>,
+                 expected_cols: &mut Option<usize>,
+                 tables: &mut Vec<ExtractedTable>,
+                 overall_table_index: &mut usize| {
+        if current_rows.len() >= 2 {
+            *overall_table_index += 1;
+            let headers = current_rows.remove(0);
+            let data = std::mem::take(current_rows);
+            let cols = headers
+                .len()
+                .max(data.iter().map(|r| r.len()).max().unwrap_or(0));
+            tables.push(ExtractedTable {
+                page: page_num,
+                table_index: *overall_table_index,
+                bbox: [0.0, 0.0, 612.0, 792.0],
+        bbox_citation: None,
+                rows: data.len(),
+                cols,
+                headers,
+                data,
+            });
+        } else {
+            current_rows.clear();
+        }
+        *expected_cols = None;
+    };
+
+    for line in lines {
+        let cols = split_whitespace_columns(line);
+        if cols.len() >= 2 {
+            match expected_cols {
+                Some(exp) if exp == cols.len() => {
+                    current_rows.push(cols);
+                }
+                Some(_) => {
+                    flush(
+                        &mut current_rows,
+                        &mut expected_cols,
+                        &mut tables,
+                        overall_table_index,
+                    );
+                    expected_cols = Some(cols.len());
+                    current_rows.push(cols);
+                }
+                None => {
+                    expected_cols = Some(cols.len());
+                    current_rows.push(cols);
+                }
+            }
+        } else {
+            flush(
+                &mut current_rows,
+                &mut expected_cols,
+                &mut tables,
+                overall_table_index,
+            );
+        }
+    }
+
+    flush(
+        &mut current_rows,
+        &mut expected_cols,
+        &mut tables,
+        overall_table_index,
+    );
+
+    tables
 }
 
 fn serialize_tables_to_csv(tables: &[ExtractedTable]) -> String {
@@ -371,6 +563,7 @@ mod tests {
             page: 1,
             table_index: 1,
             bbox: [0.0, 0.0, 100.0, 100.0],
+            bbox_citation: None,
             rows: 2,
             cols: 2,
             headers: vec!["Header 1".to_string(), "Header, 2".to_string()],
@@ -403,5 +596,54 @@ mod tests {
             assert_eq!(result.tables[0].headers[0], "Metric");
             assert_eq!(result.tables[1].headers[0], "Vehicle ID");
         }
+    }
+
+    #[test]
+    fn test_extract_borderless_whitespace_table() {
+        let html = r#"
+        <div class="page" data-page="1">
+            <p>Financial Summary</p>
+            <p>Quarter    Revenue    Profit</p>
+            <p>Q1 2025    120.5M     18.2M</p>
+            <p>Q2 2025    135.0M     22.4M</p>
+            <p>Q3 2025    142.8M     25.1M</p>
+        </div>
+        "#;
+        let options = TableExtractOptions::default();
+        let tables = extract_tables_from_html(html, &options);
+        assert_eq!(tables.len(), 1, "Expected 1 borderless table");
+        assert_eq!(tables[0].headers, vec!["Quarter", "Revenue", "Profit"]);
+        assert_eq!(tables[0].rows, 3);
+        assert_eq!(tables[0].data[0], vec!["Q1 2025", "120.5M", "18.2M"]);
+    }
+
+    #[test]
+    fn test_extract_merged_cells_colspan_rowspan() {
+        let html = r#"
+        <div class="page" data-page="1">
+            <table>
+                <tr>
+                    <th rowspan="2">Metric</th>
+                    <th colspan="2">2025</th>
+                </tr>
+                <tr>
+                    <th>Q1</th>
+                    <th>Q2</th>
+                </tr>
+                <tr>
+                    <td>Users</td>
+                    <td>100</td>
+                    <td>150</td>
+                </tr>
+            </table>
+        </div>
+        "#;
+        let options = TableExtractOptions::default();
+        let tables = extract_tables_from_html(html, &options);
+        assert_eq!(tables.len(), 1);
+        assert_eq!(tables[0].cols, 3);
+        assert_eq!(tables[0].headers, vec!["Metric", "2025", "2025"]);
+        assert_eq!(tables[0].data[0], vec!["Metric", "Q1", "Q2"]);
+        assert_eq!(tables[0].data[1], vec!["Users", "100", "150"]);
     }
 }

@@ -947,6 +947,7 @@ pub async fn handle_tool(
         || tool_name == "showcase_gif"
         || tool_name == "images_to_gif"
         || tool_name == "ocr-image"
+        || tool_name == "to_tree"
         || tool_name.starts_with("img_")
     {
         tool_name.clone()
@@ -3326,6 +3327,11 @@ pub async fn pdf_to_markdown(req: axum::extract::Request) -> impl IntoResponse {
     handle_tool(Path("pdf_to_markdown".to_string()), req).await
 }
 
+/// Execute document_to_markdown operation (alias for pdf_to_markdown)
+pub async fn document_to_markdown(req: axum::extract::Request) -> impl IntoResponse {
+    handle_tool(Path("pdf_to_markdown".to_string()), req).await
+}
+
 /// Execute pdf_to_json operation
 #[utoipa::path(
     post,
@@ -3656,6 +3662,7 @@ pub async fn pdf_chunk_endpoint(req: axum::extract::Request) -> impl IntoRespons
             overlap_tokens,
             strip_boilerplate,
             break_on_headings,
+            include_bbox: false,
         };
 
         let doc_source =
@@ -3948,4 +3955,18 @@ pub async fn pdf_edit_text(req: axum::extract::Request) -> impl IntoResponse {
 )]
 pub async fn ocr_image(req: axum::extract::Request) -> impl IntoResponse {
     handle_tool(Path("ocr-image".to_string()), req).await
+}
+/// Document to Tree [Build a deterministic hierarchical bookmark and heading tree index with page ranges and token estimates for vectorless RAG.] [Input: .PDF | Output: .JSON]
+#[utoipa::path(
+    post,
+    path = "/api/v1/pdf/to-tree",
+    tag = "PDF Operations",
+    responses(
+        (status = 200, description = "Document to Tree completed", body = ApiResponse),
+        (status = 400, description = "Invalid request arguments"),
+        (status = 500, description = "Execution error")
+    )
+)]
+pub async fn to_tree(req: axum::extract::Request) -> impl IntoResponse {
+    handle_tool(Path("to_tree".to_string()), req).await
 }

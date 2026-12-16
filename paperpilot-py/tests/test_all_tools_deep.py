@@ -139,12 +139,13 @@ def sample_pdf_2p() -> bytes:
 def test_list_tools():
     tools = paperpilot.list_tools()
     assert isinstance(tools, list)
-    assert len(tools) == 13
+    assert len(tools) == 14
     ids = {t["id"] for t in tools}
     assert ids == {
         "merge", "split", "compress", "to_markdown", "extract_text",
         "chunk_rag", "redact", "encrypt", "info", "repair", "rotate", "watermark",
         "ocr-image",
+        "to_tree",
     }
     for t in tools:
         assert t["name"]
@@ -158,7 +159,7 @@ def test_run_tool_all_12_tools(sample_pdf_3p: bytes, tmp_path: Path):
 
     # list_tools via run_tool
     lt_res = json.loads(paperpilot.run_tool("list_tools", "{}"))
-    assert len(lt_res) == 13
+    assert len(lt_res) == 14
 
     # info via run_tool
     info_res = json.loads(paperpilot.run_tool("info", json.dumps({"input_path": str(pdf_path)})))

@@ -5,6 +5,7 @@
   import DeveloperTabsSection from './components/DeveloperTabsSection.svelte';
   import FaqSection from './components/FaqSection.svelte';
   import FeedbackModal from './components/FeedbackModal.svelte';
+  import BlogView from './components/BlogView.svelte';
   import {
     DOWNLOAD_URL,
     getDocsBaseUrl,
@@ -17,6 +18,32 @@
   let isFeedbackOpen = $state(false);
   let feedbackCategory = $state<'bug' | 'performance' | 'feature' | 'praise'>('bug');
   let showScrollTop = $state(false);
+  let currentPath = $state(typeof window !== 'undefined' ? window.location.pathname : '/');
+
+  function getBlogRoute(pathname: string): { isBlog: boolean; slug: string | null } {
+    const normalized = pathname.replace(/\/+$/, '') || '/';
+    if (normalized === '/blog') {
+      return { isBlog: true, slug: null };
+    }
+    if (normalized.startsWith('/blog/')) {
+      return { isBlog: true, slug: normalized.slice('/blog/'.length) };
+    }
+    return { isBlog: false, slug: null };
+  }
+
+  let blogRoute = $derived(getBlogRoute(currentPath));
+
+  function navigateTo(path: string) {
+    if (typeof window !== 'undefined' && window.location.pathname !== path) {
+      window.history.pushState({}, '', path);
+      currentPath = path;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  function handlePopState() {
+    currentPath = window.location.pathname;
+  }
 
   function openFeedback(cat: 'bug' | 'performance' | 'feature' | 'praise' = 'bug') {
     feedbackCategory = cat;
@@ -37,27 +64,31 @@
   }
 </script>
 
-<svelte:window onscroll={handleScroll} />
+<svelte:window onscroll={handleScroll} onpopstate={handlePopState} />
 
 <div class="app-container">
   <Navbar onOpenFeedback={openFeedback} />
 
   <main class="main-content">
-    <HeroPlayground />
-    <section class="social-proof-strip" aria-label="Platform highlights">
-      <div class="social-proof-inner">
-        <span class="proof-item">🔒 100% Private WASM</span>
-        <span class="proof-sep" aria-hidden="true">•</span>
-        <span class="proof-item">⚡ 50+ Browser Tools</span>
-        <span class="proof-sep" aria-hidden="true">•</span>
-        <span class="proof-item">🌐 100% Open Source</span>
-        <span class="proof-sep" aria-hidden="true">•</span>
-        <span class="proof-item">🚫 Zero File Uploads</span>
-      </div>
-    </section>
-    <GifShowcaseStrip />
-    <DeveloperTabsSection />
-    <FaqSection />
+    {#if blogRoute.isBlog}
+      <BlogView slug={blogRoute.slug} onNavigate={navigateTo} />
+    {:else}
+      <HeroPlayground />
+      <section class="social-proof-strip" aria-label="Platform highlights">
+        <div class="social-proof-inner">
+          <span class="proof-item">🔒 100% Private WASM</span>
+          <span class="proof-sep" aria-hidden="true">•</span>
+          <span class="proof-item">⚡ 50+ Browser Tools</span>
+          <span class="proof-sep" aria-hidden="true">•</span>
+          <span class="proof-item">🌐 100% Open Source</span>
+          <span class="proof-sep" aria-hidden="true">•</span>
+          <span class="proof-item">🚫 Zero File Uploads</span>
+        </div>
+      </section>
+      <GifShowcaseStrip />
+      <DeveloperTabsSection />
+      <FaqSection />
+    {/if}
   </main>
 
   <footer class="app-footer">

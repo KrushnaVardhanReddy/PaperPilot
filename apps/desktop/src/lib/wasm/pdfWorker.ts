@@ -75,6 +75,23 @@ self.onmessage = async (e: MessageEvent) => {
                     })
                 );
                 break;
+            case 'to_tree':
+            case 'pdf_to_tree': {
+                const treeOptions = JSON.stringify({
+                    format: payload.format,
+                    max_depth: payload.max_depth ?? payload.maxDepth,
+                    include_text: payload.include_text ?? payload.includeText,
+                });
+                if (Array.isArray(payload.files)) {
+                    // @ts-ignore
+                    const results = payload.files.map((file: Uint8Array) => WasmPdfEngine.to_tree(file, treeOptions));
+                    result = JSON.stringify(results);
+                } else {
+                    // @ts-ignore
+                    result = WasmPdfEngine.to_tree(payload.file, treeOptions);
+                }
+                break;
+            }
             default:
                 throw new Error(`Unknown operation type: ${type}`);
         }

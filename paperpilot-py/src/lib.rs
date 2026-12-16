@@ -30,7 +30,7 @@ use paperpilot_pdf::operations::{
     pdf_a::PdfAConversionOperation,
     pdf_auto_rotate::{PdfAutoRotateOptions, pdf_auto_rotate_bytes},
     pdf_booklet::{PdfBookletOptions, pdf_booklet_bytes},
-    pdf_chunk::{ChunkOptions, chunk_pdf_bytes},
+    pdf_chunk::ChunkOptions,
     pdf_dedup_streams::{PdfDedupStreamsOptions, pdf_dedup_streams_bytes},
     pdf_extract_patterns::{PdfExtractPatternsOptions, pdf_extract_patterns_bytes},
     pdf_invert_colors::{InvertColorsOptions, invert_pdf_colors},
@@ -171,13 +171,221 @@ fn compress<'py>(
     Ok(PyBytes::new(py, &bytes))
 }
 
-/// Convert a PDF to layout-aware Markdown.
+/// Convert a document (PDF, DOCX, PPTX, XLSX, HTML, EPUB) to layout-aware Markdown.
+/// Auto-detects format from magic bytes unless `format` is explicitly provided.
+/// When `page_chunks=True`, returns a list of per-page dicts (`page`, `text`, `char_count`).
 #[pyfunction]
-fn to_markdown(py: Python<'_>, pdf: Vec<u8>) -> PyResult<String> {
-    let pages = py
-        .allow_threads(|| run_extract_text_bytes(&pdf, None))
+#[pyo3(signature = (data, format=None, page_chunks=false))]
+fn to_markdown<'py>(
+    py: Python<'py>,
+    data: Vec<u8>,
+    format: Option<String>,
+    page_chunks: bool,
+) -> PyResult<Py<PyAny>> {
+    if !page_chunks {
+        let md = py
+            .allow_threads(|| {
+                paperpilot_pdf::operations::multiformat::to_markdown_bytes(&data, format.as_deref())
+            })
+            .map_err(map_pdf_err)?;
+        return Ok(md.into_pyobject(py)?.into_any().unbind());
+    }
+    let iter = iter_pages(py, data, format)?;
+    Ok(Py::new(py, iter)?.into_any())
+}
+
+/// Alias for `to_markdown`: convert a document (PDF, Office, Web, Data, Image) to Markdown.
+#[pyfunction]
+#[pyo3(signature = (data, format=None, page_chunks=false))]
+fn document_to_markdown<'py>(
+    py: Python<'py>,
+    data: Vec<u8>,
+    format: Option<String>,
+    page_chunks: bool,
+) -> PyResult<Py<PyAny>> {
+    to_markdown(py, data, format, page_chunks)
+}
+
+#[pyclass(unsendable)]
+struct PageIterator {
+    doc: Option<LopdfDocument>,
+    current_page: u32,
+    total_pages: u32,
+    single_text: Option<String>,
+}
+
+#[pymethods]
+impl PageIterator {
+    fn __iter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
+        slf
+    }
+
+    fn __next__<'py>(&mut self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyDict>>> {
+        if let Some(text) = self.single_text.take() {
+            let d = PyDict::new(py);
+            d.set_item("page", 1usize)?;
+            d.set_item("char_count", text.chars().count())?;
+            d.set_item("text", text)?;
+            return Ok(Some(d));
+        }
+
+        let Some(doc) = self.doc.as_ref() else {
+            return Ok(None);
+        };
+
+        if self.current_page > self.total_pages {
+            return Ok(None);
+        }
+
+        let page_num = self.current_page;
+        self.current_page += 1;
+
+        let text = doc
+            .inner
+            .extract_text(&[page_num])
+            .map_err(|e| map_pdf_err(paperpilot_core::error::PdfError::ParseError(e.to_string())))?;
+        let d = PyDict::new(py);
+        d.set_item("page", page_num as usize)?;
+        d.set_item("char_count", text.chars().count())?;
+        d.set_item("text", text)?;
+        Ok(Some(d))
+    }
+}
+
+/// Lazily iterate over pages of a PDF or document, yielding `{page, char_count, text}` dicts.
+#[pyfunction]
+#[pyo3(signature = (data, format=None))]
+fn iter_pages<'py>(
+    py: Python<'py>,
+    data: Vec<u8>,
+    format: Option<String>,
+) -> PyResult<PageIterator> {
+    let iter = py
+        .allow_threads(|| -> paperpilot_core::error::OperationResult<PageIterator> {
+            let detected = paperpilot_pdf::operations::multiformat::detect_format(
+                &data,
+                format.as_deref(),
+            )?;
+            if matches!(
+                detected,
+                paperpilot_pdf::operations::multiformat::DocumentFormat::Pdf
+            ) {
+                use paperpilot_core::traits::PdfDocument as _;
+                let doc = LopdfDocument::from_bytes(&data)?;
+                let total_pages = doc.page_count()?;
+                Ok(PageIterator {
+                    doc: Some(doc),
+                    current_page: 1,
+                    total_pages,
+                    single_text: None,
+                })
+            } else {
+                let md = paperpilot_pdf::operations::multiformat::to_markdown_bytes(
+                    &data,
+                    format.as_deref(),
+                )?;
+                Ok(PageIterator {
+                    doc: None,
+                    current_page: 1,
+                    total_pages: 1,
+                    single_text: Some(md),
+                })
+            }
+        })
         .map_err(map_pdf_err)?;
-    Ok(pages.join("\n\n---\n\n"))
+
+    Ok(iter)
+}
+
+/// Read AcroForm fields from a PDF as a dict mapping field name to value.
+#[pyfunction]
+fn read_form<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyDict>> {
+    let fields = py
+        .allow_threads(|| -> paperpilot_core::error::OperationResult<std::collections::HashMap<String, String>> {
+            let doc = LopdfDocument::from_bytes(&pdf)?;
+            paperpilot_pdf::operations::form_fill::read_fields(&doc.inner)
+        })
+        .map_err(map_pdf_err)?;
+    let dict = PyDict::new(py);
+    for (k, v) in fields {
+        dict.set_item(k, v)?;
+    }
+    Ok(dict)
+}
+
+/// Fill AcroForm fields in a PDF and return the modified PDF bytes.
+#[pyfunction]
+#[pyo3(signature = (pdf, fields, flatten=false))]
+fn fill_form<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    fields: std::collections::HashMap<String, String>,
+    flatten: bool,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let out = py
+        .allow_threads(|| {
+            let cfg = paperpilot_pdf::operations::form_fill::FillFormConfig {
+                values: fields,
+                flatten,
+            };
+            paperpilot_pdf::operations::form_fill::run_operation_bytes(&pdf, &cfg)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &out))
+}
+
+/// Apply a PDF signature placeholder (AcroForm /SigFlags) and return the modified PDF bytes.
+#[pyfunction]
+fn sign_pdf<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
+    let out = py
+        .allow_threads(|| -> paperpilot_core::error::OperationResult<Vec<u8>> {
+            let mut doc = LopdfDocument::from_bytes(&pdf)?;
+            paperpilot_pdf::operations::signature::SignatureOperation::new().execute(&mut doc)?;
+            let mut out = Vec::new();
+            doc.inner.save_to(&mut out).map_err(PdfError::IoError)?;
+            Ok(out)
+        })
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &out))
+}
+
+/// Verify digital signatures in a PDF and return a validation summary dict.
+#[pyfunction]
+fn verify_signatures<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyDict>> {
+    let report_json = py
+        .allow_threads(|| {
+            let opts =
+                paperpilot_pdf::operations::pdf_validate_signatures::PdfValidateSignaturesOptions::default();
+            paperpilot_pdf::operations::pdf_validate_signatures::pdf_validate_signatures_bytes(
+                &pdf, &opts,
+            )
+        })
+        .map_err(map_pdf_err)?;
+
+    let parsed: serde_json::Value = serde_json::from_slice(&report_json)
+        .map_err(|e| PyValueError::new_err(format!("Invalid signature report JSON: {e}")))?;
+
+    let dict = PyDict::new(py);
+    dict.set_item("verification_scope", "structural_only")?;
+    dict.set_item("cryptographically_verified", false)?;
+    let total = parsed
+        .get("total_signatures")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
+    let valid = parsed
+        .get("valid_signatures")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
+    let all_valid = parsed
+        .get("all_valid")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+    dict.set_item("total_signatures", total)?;
+    dict.set_item("valid_signatures", valid)?;
+    dict.set_item("all_valid", all_valid)?;
+    dict.set_item("has_signatures", total > 0)?;
+    dict.set_item("report_json", String::from_utf8_lossy(&report_json).to_string())?;
+    Ok(dict)
 }
 
 /// Extract text from a PDF, optionally restricted to specific 1-based page numbers.
@@ -190,14 +398,15 @@ fn extract_text(py: Python<'_>, pdf: Vec<u8>, pages: Option<Vec<u32>>) -> PyResu
     Ok(extracted.join("\n\n"))
 }
 
-/// Chunk a PDF into RAG-ready semantic chunks with token estimates and page metadata.
+/// Chunk a document (PDF, DOCX, PPTX, XLSX, HTML, EPUB) into RAG-ready semantic chunks.
 #[pyfunction]
-#[pyo3(signature = (pdf, max_tokens=512, overlap=50))]
+#[pyo3(signature = (data, max_tokens=512, overlap=50, format=None))]
 fn chunk_rag<'py>(
     py: Python<'py>,
-    pdf: Vec<u8>,
+    data: Vec<u8>,
     max_tokens: usize,
     overlap: usize,
+    format: Option<String>,
 ) -> PyResult<Bound<'py, PyList>> {
     let chunk_result = py
         .allow_threads(|| {
@@ -206,7 +415,11 @@ fn chunk_rag<'py>(
                 overlap_tokens: overlap,
                 ..Default::default()
             };
-            chunk_pdf_bytes(&pdf, opts)
+            paperpilot_pdf::operations::multiformat::chunk_rag_bytes(
+                &data,
+                format.as_deref(),
+                opts,
+            )
         })
         .map_err(map_pdf_err)?;
 
@@ -395,8 +608,23 @@ fn compress_bytes<'py>(
 
 /// In-memory bytes alias for `to_markdown` (for RAG/FastAPI pipelines).
 #[pyfunction]
-fn to_markdown_bytes(py: Python<'_>, pdf: Vec<u8>) -> PyResult<String> {
-    to_markdown(py, pdf)
+#[pyo3(signature = (data, format=None))]
+fn to_markdown_bytes(py: Python<'_>, data: Vec<u8>, format: Option<String>) -> PyResult<String> {
+    py.allow_threads(|| {
+        paperpilot_pdf::operations::multiformat::to_markdown_bytes(&data, format.as_deref())
+    })
+    .map_err(map_pdf_err)
+}
+
+/// In-memory bytes alias for `document_to_markdown` (for RAG/FastAPI pipelines).
+#[pyfunction]
+#[pyo3(signature = (data, format=None))]
+fn document_to_markdown_bytes(
+    py: Python<'_>,
+    data: Vec<u8>,
+    format: Option<String>,
+) -> PyResult<String> {
+    to_markdown_bytes(py, data, format)
 }
 
 /// In-memory bytes alias for `extract_text` (for RAG/FastAPI pipelines).
@@ -408,14 +636,15 @@ fn extract_text_bytes(py: Python<'_>, pdf: Vec<u8>, pages: Option<Vec<u32>>) -> 
 
 /// In-memory bytes alias for `chunk_rag` (for RAG/FastAPI pipelines).
 #[pyfunction]
-#[pyo3(signature = (pdf, max_tokens=512, overlap=50))]
+#[pyo3(signature = (data, max_tokens=512, overlap=50, format=None))]
 fn chunk_rag_bytes<'py>(
     py: Python<'py>,
-    pdf: Vec<u8>,
+    data: Vec<u8>,
     max_tokens: usize,
     overlap: usize,
+    format: Option<String>,
 ) -> PyResult<Bound<'py, PyList>> {
-    chunk_rag(py, pdf, max_tokens, overlap)
+    chunk_rag(py, data, max_tokens, overlap, format)
 }
 
 /// In-memory bytes alias for `info` (for RAG/FastAPI pipelines).
@@ -1239,6 +1468,55 @@ fn to_epub<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> 
 }
 
 #[pyfunction]
+#[pyo3(signature = (path, max_depth=None, include_content=false, preview_chars=200, format="json", include_bbox=false))]
+fn to_tree<'py>(
+    py: Python<'py>,
+    path: String,
+    max_depth: Option<usize>,
+    include_content: bool,
+    preview_chars: usize,
+    format: &str,
+    include_bbox: bool,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let pdf = std::fs::read(&path).map_err(|e| PyErr::new::<pyo3::exceptions::PyIOError, _>(e.to_string()))?;
+    let options = paperpilot_pdf::operations::to_tree::ToTreeOptions {
+        max_depth,
+        include_content,
+        preview_chars,
+        format: format.to_string(),
+        include_bbox,
+    };
+    let bytes = py
+        .allow_threads(|| paperpilot_pdf::operations::to_tree::to_tree_bytes(&pdf, &options))
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
+#[pyo3(signature = (pdf, max_depth=None, include_content=false, preview_chars=200, format="json", include_bbox=false))]
+fn to_tree_bytes<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    max_depth: Option<usize>,
+    include_content: bool,
+    preview_chars: usize,
+    format: &str,
+    include_bbox: bool,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let options = paperpilot_pdf::operations::to_tree::ToTreeOptions {
+        max_depth,
+        include_content,
+        preview_chars,
+        format: format.to_string(),
+        include_bbox,
+    };
+    let bytes = py
+        .allow_threads(|| paperpilot_pdf::operations::to_tree::to_tree_bytes(&pdf, &options))
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
 fn to_pdfa<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
         .allow_threads(|| {
@@ -1335,6 +1613,12 @@ const TOOL_CATALOG: &[ToolCatalogEntry] = &[
         id: "ocr-image",
         name: "ocr-image",
         description: "Scaffolded ocr-image operation.",
+        category: "pdf",
+    },
+        ToolCatalogEntry {
+        id: "to_tree",
+        name: "to_tree",
+        description: "Scaffolded to_tree operation.",
         category: "pdf",
     },
     // PENTA_SCAFFOLD_TOOL_CATALOG_MARKER
@@ -1448,7 +1732,7 @@ fn ocr_image(py: Python<'_>, image: &[u8], language: Option<String>) -> PyResult
 }
 
 #[pymodule]
-fn paperpilot(m: &Bound<'_, PyModule>) -> PyResult<()> {
+fn _paperpilot(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     m.add_function(wrap_pyfunction!(list_tools, m)?)?;
     m.add_function(wrap_pyfunction!(run_tool, m)?)?;
@@ -1456,6 +1740,12 @@ fn paperpilot(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(split, m)?)?;
     m.add_function(wrap_pyfunction!(compress, m)?)?;
     m.add_function(wrap_pyfunction!(to_markdown, m)?)?;
+    m.add_function(wrap_pyfunction!(document_to_markdown, m)?)?;
+    m.add_function(wrap_pyfunction!(iter_pages, m)?)?;
+    m.add_function(wrap_pyfunction!(read_form, m)?)?;
+    m.add_function(wrap_pyfunction!(fill_form, m)?)?;
+    m.add_function(wrap_pyfunction!(sign_pdf, m)?)?;
+    m.add_function(wrap_pyfunction!(verify_signatures, m)?)?;
     m.add_function(wrap_pyfunction!(extract_text, m)?)?;
     m.add_function(wrap_pyfunction!(chunk_rag, m)?)?;
     m.add_function(wrap_pyfunction!(redact, m)?)?;
@@ -1467,6 +1757,7 @@ fn paperpilot(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(merge_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(compress_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(to_markdown_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(document_to_markdown_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(extract_text_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(chunk_rag_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(info_bytes, m)?)?;
@@ -1517,6 +1808,8 @@ fn paperpilot(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(split_by_outline, m)?)?;
     m.add_function(wrap_pyfunction!(stamp, m)?)?;
     m.add_function(wrap_pyfunction!(to_epub, m)?)?;
+    m.add_function(wrap_pyfunction!(to_tree, m)?)?;
+    m.add_function(wrap_pyfunction!(to_tree_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(ocr_image, m)?)?;
     m.add_function(wrap_pyfunction!(to_pdfa, m)?)?;
     Ok(())
@@ -1593,7 +1886,7 @@ mod tests {
         let mut opts = ChunkOptions::default();
         opts.target_tokens = 128;
         opts.overlap_tokens = 16;
-        let result = chunk_pdf_bytes(&pdf, opts).unwrap();
+        let result = paperpilot_pdf::operations::multiformat::chunk_rag_bytes(&pdf, None, opts).unwrap();
         assert!(!result.chunks.is_empty());
         assert!(result.chunks[0].text.contains("PaperPilot"));
     }

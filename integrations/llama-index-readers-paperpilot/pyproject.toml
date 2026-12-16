@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "llama-index-readers-paperpilot"
+version = "0.11.2"
+description = "LlamaIndex reader integration for PaperPilot (pure-Rust local-first PDF, Office, Web, Data, and Image loader)."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.9"
+dependencies = [
+    "usepaperpilot>=0.10.0",
+    "llama-index-core>=0.10.0",
+]
+
+[project.urls]
+Homepage = "https://usepaperpilot.com"
+Repository = "https://github.com/KrushnaVardhanReddy/PaperPilot"
+Issues = "https://github.com/KrushnaVardhanReddy/PaperPilot/issues"
+
+[tool.setuptools.packages.find]
+include = ["llama_index.readers.paperpilot*"]

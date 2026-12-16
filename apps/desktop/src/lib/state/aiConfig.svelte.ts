@@ -66,7 +66,10 @@ export class AiConfigState {
                 api_key: this.pendingApiKey ? this.pendingApiKey : null
             };
 
-            await invoke('save_ai_config', { config });
+            if (!isNativeDesktop()) {
+                throw new Error('Native Tauri runtime unavailable');
+            }
+            await safeInvoke('save_ai_config', { config });
             this.pendingApiKey = ''; // Clear after saving
             await this.loadConfig(); // Reload to get placeholder
         } catch (e) {
@@ -86,7 +89,10 @@ export class AiConfigState {
                 api_key: null
             };
             console.log('[aiConfig] Testing connection with config:', config);
-            const result = await invoke<string>('test_ai_endpoint', { config });
+            const result = await safeInvoke('test_ai_endpoint', { config });
+            if (result === null) {
+                throw new Error('Native Tauri runtime unavailable');
+            }
             console.log('[aiConfig] Test result:', result);
             this.testResult = { success: true, message: result };
             

@@ -70,6 +70,17 @@ brew install KrushnaVardhanReddy/tap/paperpilot
 
 ```bash
 pip install usepaperpilot
+# or with uv:
+uv pip install usepaperpilot
+# or add to a uv project:
+uv add usepaperpilot
+```
+
+**AI Framework Integrations (PyPI):**
+```bash
+pip install langchain-paperpilot              # LangChain document loader
+pip install llama-index-readers-paperpilot  # LlamaIndex reader
+pip install haystack-paperpilot               # Haystack converter
 ```
 
 #### Quick Installer (curl / irm)

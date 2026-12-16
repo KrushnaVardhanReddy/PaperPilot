@@ -252,6 +252,18 @@ export function generateSnippets(target: SnippetTarget): GeneratedSnippets {
       embedJs = `await window.PaperPilot.executeTool('pdf_merge', ${JSON.stringify(mcpArgs)});`;
       break;
     }
+    case 'to_tree':
+    case 'pdf_to_tree': {
+      const format = params.format || 'json';
+      const formatFlag = params.format ? ` --format "${format}"` : '';
+      cli = `paperpilot to-tree --input "${input}"${formatFlag} --output "${output}"`;
+      curl = `curl -X POST http://localhost:7823/api/v1/to-tree -F "file=@${input}" -F "format=${format}"`;
+      const mcpArgs: any = { ...params, input, output };
+      mcpToolCall = JSON.stringify({ name: "to_tree", arguments: mcpArgs }, null, 2);
+      mcpAgentPrompt = `Convert "${input}" into a structural document tree (${format}) and save to "${output}".`;
+      embedJs = `await window.PaperPilot.executeTool('to_tree', ${JSON.stringify(mcpArgs)});`;
+      break;
+    }
     default: {
       // Fallback
       const subcommand = toolId.replace('pdf_', '');
