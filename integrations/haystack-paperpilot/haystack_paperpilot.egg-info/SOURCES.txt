@@ -1,0 +1,9 @@
+README.md
+pyproject.toml
+haystack_paperpilot/__init__.py
+haystack_paperpilot.egg-info/PKG-INFO
+haystack_paperpilot.egg-info/SOURCES.txt
+haystack_paperpilot.egg-info/dependency_links.txt
+haystack_paperpilot.egg-info/requires.txt
+haystack_paperpilot.egg-info/top_level.txt
+tests/test_haystack_converter.py

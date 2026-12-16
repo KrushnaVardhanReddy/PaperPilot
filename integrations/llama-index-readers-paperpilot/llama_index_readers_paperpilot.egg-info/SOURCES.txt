@@ -1,0 +1,9 @@
+README.md
+pyproject.toml
+llama_index/readers/paperpilot/__init__.py
+llama_index_readers_paperpilot.egg-info/PKG-INFO
+llama_index_readers_paperpilot.egg-info/SOURCES.txt
+llama_index_readers_paperpilot.egg-info/dependency_links.txt
+llama_index_readers_paperpilot.egg-info/requires.txt
+llama_index_readers_paperpilot.egg-info/top_level.txt
+tests/test_llama_index_reader.py
