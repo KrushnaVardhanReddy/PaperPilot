@@ -1,0 +1,26 @@
+We benchmarked PaperPilot against the most popular Python PDF parsers on the 15-page "Attention Is All You Need" paper (1706.03762). ⚡
+
+Here are the real, reproducible numbers (warm run, local):
+
+📊 PDF → LLM Markdown (15 pages, 42,233 chars):
+• usepaperpilot (Pure Rust): 141.21 ms
+• pypdf (raw text only): 418.94 ms (3.0x slower)
+• markitdown: 1,600.75 ms (11.3x slower)
+• pymupdf4llm: 4,973.72 ms (35.2x slower)
+
+Plus in the same zero-C++ package:
+• Semantic RAG chunking (chunk_rag): 161.42 ms
+• Vectorless Tree-Traversal RAG (to_tree): 36.54 ms
+
+No Docker containers. No external Tesseract/RapidOCR crashes. No cloud APIs.
+
+🧪 Run it yourself in 10 seconds:
+• Python SDK: pip install usepaperpilot
+• LangChain / LlamaIndex / Haystack: pip install langchain-paperpilot
+• Google Colab Benchmark: https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/experiment/side-by-side-benchmarks/paperpilot-py/examples/paperpilot_benchmarks.ipynb
+
+🔗 Full reproducible script & numbers in the comments 👇
+
+What's your current PDF parsing bottleneck?
+
+#RAG #AI #Rust #Python #LLM #Benchmarks #OpenSource #PaperPilot
