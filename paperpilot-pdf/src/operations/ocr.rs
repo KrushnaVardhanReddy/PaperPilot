@@ -9,10 +9,132 @@ use paperpilot_core::traits::{PdfDocument, PdfOperation};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+#[derive(Debug, Clone, Default)]
+pub struct OcrOptions {
+    pub language: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OcrBoundingBox {
+    pub left: f32,
+    pub top: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct OcrWord {
+    pub text: String,
+    pub frame: OcrBoundingBox,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct OcrResult {
+    pub words: Vec<OcrWord>,
+}
+
+pub trait OcrBackend: Send + Sync {
+    fn name(&self) -> &str;
+    fn recognize_image(&self, image_bytes: &[u8], options: &OcrOptions) -> OperationResult<OcrResult>;
+}
+
+pub struct OcrsBackend {
+    engine: Mutex<rusto::RustO>,
+}
+
+impl OcrsBackend {
+    pub fn new() -> OperationResult<Self> {
+        let det_path = find_model("det.rten").or_else(|| find_model("det.onnx"));
+        let rec_path = find_model("rec.rten").or_else(|| find_model("rec.onnx"));
+        let dict_path = find_model("ppocr_keys_v1.txt").or_else(|| find_model("dict.txt"));
+
+        if let (Some(det), Some(rec), Some(dict)) = (det_path, rec_path, dict_path) {
+            let config = rusto::config::InitializeConfig::ppv4(det, rec, dict);
+            let engine = rusto::RustO::initialize(config).map_err(|err| {
+                paperpilot_core::error::PdfError::Other(format!(
+                    "Failed to initialize rusto-rs OCR engine: {:?}",
+                    err
+                ))
+            })?;
+            Ok(Self {
+                engine: Mutex::new(engine),
+            })
+        } else {
+            Err(paperpilot_core::error::PdfError::Other(
+                "OCR models not found. Run 'paperpilot ocr setup' or download the model pack from settings."
+                    .to_string(),
+            ))
+        }
+    }
+}
+
+impl OcrBackend for OcrsBackend {
+    fn name(&self) -> &str {
+        "ocrs"
+    }
+
+    fn recognize_image(
+        &self,
+        image_bytes: &[u8],
+        _options: &OcrOptions,
+    ) -> OperationResult<OcrResult> {
+        let run_options = rusto::OcrRunOptions {
+            output: rusto::rusto_ocr::OutputGranularity::Words,
+            word_x_threshold: Some(0.3),
+            line_y_threshold: Some(0.4),
+            max_side_len: Some(1600.0),
+            min_side_len: Some(64.0),
+            detection: Some(rusto::rusto_ocr::DetectionRunOptions {
+                limit_side_len: Some(960),
+                limit_type: Some("max".to_string()),
+                ..Default::default()
+            }),
+            postprocess: Some(rusto::rusto_ocr::PostprocessRunOptions {
+                unclip_ratio: Some(1.6),
+                use_dilation: Some(false),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        let mut engine = self.engine.lock().map_err(|_| {
+            paperpilot_core::error::PdfError::Other("OCR engine lock poisoned".to_string())
+        })?;
+
+        let ocr_results = match engine.detect_text(
+            &rusto::rusto_ocr::ImageSource::Bytes(image_bytes.to_vec()),
+            &run_options,
+        ) {
+            Ok(rusto::rusto_ocr::DetectTextResult::Structured(results)) => results,
+            Ok(_) => Vec::new(),
+            Err(err) => {
+                eprintln!("Warning: detect_text error on page: {:?}", err);
+                Vec::new()
+            }
+        };
+
+        let words = ocr_results
+            .into_iter()
+            .map(|w| OcrWord {
+                text: w.text,
+                frame: OcrBoundingBox {
+                    left: w.frame.left,
+                    top: w.frame.top,
+                    width: w.frame.width,
+                    height: w.frame.height,
+                },
+            })
+            .collect();
+
+        Ok(OcrResult { words })
+    }
+}
+
 pub struct OcrOperationImpl {
     pub output_path: Option<PathBuf>,
     pub language: Option<String>,
     pub extracted_text: Arc<Mutex<Option<String>>>,
+    pub backend: Option<Arc<dyn OcrBackend>>,
 }
 
 impl OcrOperationImpl {
@@ -21,7 +143,13 @@ impl OcrOperationImpl {
             output_path: None,
             language: None,
             extracted_text: Arc::new(Mutex::new(None)),
+            backend: None,
         }
+    }
+
+    pub fn with_backend(mut self, backend: Arc<dyn OcrBackend>) -> Self {
+        self.backend = Some(backend);
+        self
     }
 }
 
@@ -182,29 +310,15 @@ impl PdfOperation for OcrOperationImpl {
         let mut words_collected: Vec<(f32, f32, f32, String)> = Vec::new(); // (pdf_y, pdf_x, font_size, text)
 
         if let Some(lopdf_doc) = document.as_any_mut().downcast_mut::<LopdfDocument>() {
-            let det_path = find_model("det.rten").or_else(|| find_model("det.onnx"));
-            let rec_path = find_model("rec.rten").or_else(|| find_model("rec.onnx"));
-            let dict_path = find_model("ppocr_keys_v1.txt").or_else(|| find_model("dict.txt"));
+            let backend: Arc<dyn OcrBackend> = match &self.backend {
+                Some(b) => Arc::clone(b),
+                None => Arc::new(OcrsBackend::new()?),
+            };
+            let ocr_options = OcrOptions {
+                language: self.language.clone(),
+            };
 
-            let mut ocr_engine = None;
-            if let (Some(det), Some(rec), Some(dict)) = (det_path, rec_path, dict_path) {
-                let config = rusto::config::InitializeConfig::ppv4(det, rec, dict);
-                match rusto::RustO::initialize(config) {
-                    Ok(engine) => {
-                        ocr_engine = Some(engine);
-                    }
-                    Err(err) => {
-                        eprintln!(
-                            "Warning: Failed to initialize rusto-rs OCR engine: {:?}",
-                            err
-                        );
-                    }
-                }
-            } else {
-                return Err(paperpilot_core::error::PdfError::Other("OCR models not found. Run 'paperpilot ocr setup' or download the model pack from settings.".to_string()));
-            }
-
-            if let Some(mut engine) = ocr_engine {
+            {
                 let inner = &mut lopdf_doc.inner;
 
                 // Add Helvetica font with WinAnsiEncoding so that lopdf's extract_text()
@@ -364,33 +478,14 @@ impl PdfOperation for OcrOperationImpl {
                             image::ImageFormat::Jpeg,
                         );
 
-                        let run_options = rusto::OcrRunOptions {
-                            output: rusto::rusto_ocr::OutputGranularity::Words,
-                            word_x_threshold: Some(0.3),
-                            line_y_threshold: Some(0.4),
-                            max_side_len: Some(1600.0),
-                            min_side_len: Some(64.0),
-                            detection: Some(rusto::rusto_ocr::DetectionRunOptions {
-                                limit_side_len: Some(960),
-                                limit_type: Some("max".to_string()),
-                                ..Default::default()
-                            }),
-                            postprocess: Some(rusto::rusto_ocr::PostprocessRunOptions {
-                                unclip_ratio: Some(1.6),
-                                use_dilation: Some(false),
-                                ..Default::default()
-                            }),
-                            ..Default::default()
-                        };
-
-                        let ocr_results = match engine.detect_text(
-                            &rusto::rusto_ocr::ImageSource::Bytes(img_bytes),
-                            &run_options,
-                        ) {
-                            Ok(rusto::rusto_ocr::DetectTextResult::Structured(results)) => results,
-                            Ok(_) => Vec::new(),
+                        let ocr_results = match backend.recognize_image(&img_bytes, &ocr_options) {
+                            Ok(res) => res.words,
                             Err(err) => {
-                                eprintln!("Warning: detect_text error on page: {:?}", err);
+                                eprintln!(
+                                    "Warning: {} recognize_image error on page: {:?}",
+                                    backend.name(),
+                                    err
+                                );
                                 Vec::new()
                             }
                         };
@@ -842,6 +937,112 @@ mod tests {
                 panic!("Expected OCR models not found error");
             }
         }
+    }
+
+    #[test]
+    fn test_custom_ocr_backend_injection() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        struct MockBackend {
+            calls: AtomicUsize,
+        }
+
+        impl OcrBackend for MockBackend {
+            fn name(&self) -> &str {
+                "mock-oar-ocr"
+            }
+
+            fn recognize_image(
+                &self,
+                image_bytes: &[u8],
+                options: &OcrOptions,
+            ) -> OperationResult<OcrResult> {
+                assert!(!image_bytes.is_empty());
+                assert_eq!(options.language.as_deref(), Some("en"));
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                Ok(OcrResult {
+                    words: vec![
+                        OcrWord {
+                            text: "Hello".to_string(),
+                            frame: OcrBoundingBox {
+                                left: 10.0,
+                                top: 20.0,
+                                width: 50.0,
+                                height: 20.0,
+                            },
+                        },
+                        OcrWord {
+                            text: "World".to_string(),
+                            frame: OcrBoundingBox {
+                                left: 70.0,
+                                top: 20.0,
+                                width: 55.0,
+                                height: 20.0,
+                            },
+                        },
+                    ],
+                })
+            }
+        }
+
+        let temp_dir = tempdir().unwrap();
+        let doc_path = temp_dir.path().join("mock_image_doc.pdf");
+
+        let mut img_bytes = Vec::new();
+        let img = image::RgbImage::from_pixel(32, 32, image::Rgb([255, 255, 255]));
+        image::DynamicImage::ImageRgb8(img)
+            .write_to(&mut std::io::Cursor::new(&mut img_bytes), image::ImageFormat::Png)
+            .unwrap();
+
+        let mut inner = LopdfInnerDocument::with_version("1.5");
+        let pages_id = inner.new_object_id();
+        let mut image_dict = lopdf::Dictionary::new();
+        image_dict.set("Type", lopdf::Object::Name(b"XObject".to_vec()));
+        image_dict.set("Subtype", lopdf::Object::Name(b"Image".to_vec()));
+        image_dict.set("Width", lopdf::Object::Integer(32));
+        image_dict.set("Height", lopdf::Object::Integer(32));
+        let image_id = inner.add_object(lopdf::Stream::new(image_dict, img_bytes));
+
+        let resources_id = inner.add_object(dictionary! {
+            "XObject" => dictionary! {
+                "Im1" => image_id,
+            },
+        });
+        let page_id = inner.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "Resources" => resources_id,
+        });
+        inner.set_object(
+            pages_id,
+            dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![page_id.into()],
+                "Count" => 1,
+            },
+        );
+        let catalog_id = inner.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Pages" => pages_id,
+        });
+        inner.trailer.set("Root", catalog_id);
+        inner.save(&doc_path).unwrap();
+
+        let backend = Arc::new(MockBackend {
+            calls: AtomicUsize::new(0),
+        });
+        let mut doc = LopdfDocument::load(&doc_path).unwrap();
+        let mut op = OcrOperationImpl::new().with_backend(backend.clone());
+        op.language = Some("en".to_string());
+        let output_path = temp_dir.path().join("mock_out.pdf");
+        op.output_path = Some(output_path.clone());
+
+        op.execute(&mut doc).unwrap();
+        assert_eq!(backend.calls.load(Ordering::SeqCst), 1);
+        assert!(output_path.exists());
+
+        let extracted = op.extracted_text.lock().unwrap().clone().unwrap_or_default();
+        assert_eq!(extracted, "Hello World");
     }
 
     #[test]

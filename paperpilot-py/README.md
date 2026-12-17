@@ -1,6 +1,6 @@
 # PaperPilot Python SDK
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/v0.11.0/paperpilot-py/examples/paperpilot_quickstart.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/main/paperpilot-py/examples/paperpilot_quickstart.ipynb)
 
 > **Let the LLM be the brain. Let PaperPilot handle the documents.**  
 > *Save your tokens for reasoning — parse, chunk, redact, and transform PDFs locally in pure Rust at zero token cost.*
