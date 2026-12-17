@@ -24,6 +24,7 @@ DEFAULT_PDFS = [
     FIXTURES_DIR / "qpdf" / "11-pages.pdf",
     FIXTURES_DIR / "qpdf" / "annotations-rotated-90.pdf",
     FIXTURES_DIR / "sample.pdf",
+    Path("/tmp/1706.03762.pdf"),
 ]
 
 WARM_RUNS = 5
@@ -212,7 +213,10 @@ def main() -> None:
 
     all_rows = []
     for pdf in DEFAULT_PDFS:
-        rel_pdf = str(pdf.relative_to(REPO_ROOT))
+        try:
+            rel_pdf = str(pdf.relative_to(REPO_ROOT))
+        except ValueError:
+            rel_pdf = str(pdf)
         jobs = [
             ("usepaperpilot", args.pp_python),
             ("pypdf", args.bench_python),
