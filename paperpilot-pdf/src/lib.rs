@@ -3,6 +3,10 @@ pub mod operations;
 pub mod validation;
 
 pub use operations::docast::{DocAst, DocElement, LayoutExtractor};
+#[cfg(feature = "ocr")]
+pub use operations::ocr::{
+    OcrBackend, OcrBoundingBox, OcrOptions, OcrResult, OcrWord, OcrsBackend,
+};
 pub use operations::pdf_chunk::{
     ChunkOptions, ChunkResult, DocumentChunk, PdfChunkOperation, chunk_pdf_bytes, chunk_pdf_path,
     chunk_pdf_source, pdf_chunk_bytes,
