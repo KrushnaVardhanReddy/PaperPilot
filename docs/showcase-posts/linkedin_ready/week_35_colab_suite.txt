@@ -1,0 +1,27 @@
+Want to test a pure-Rust PDF & document engine without installing anything locally? 🚀
+
+We just published **6 zero-setup Google Colab notebooks** so you can click, run, and test PaperPilot on real PDFs in 10 seconds:
+
+1️⃣ **Multi-Column & Footnote PDF → Markdown (XY-Cut)**
+https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_edge_cases.ipynb
+
+2️⃣ **Vectorless Tree-Traversal RAG (`to_tree`, zero LLM tokens)**
+https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_tree_rag.ipynb
+
+3️⃣ **LangChain, LlamaIndex & Haystack Integrations**
+https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_ai_frameworks.ipynb
+
+4️⃣ **Complex Table Extraction (`extract_tables`)**
+https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_tables.ipynb
+
+5️⃣ **Deterministic PII Scanning & Redaction**
+https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_pii_redaction.ipynb
+
+6️⃣ **Large-Document Streaming (`page_chunks=True` & `chunk_rag`)**
+https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_streaming_chunks.ipynb
+
+All 100% local in-process (`pip install usepaperpilot`) — zero cloud calls, zero C++ dependencies.
+
+Which notebook are you trying first? 👇
+
+#RAG #AI #Rust #Python #LangChain #LlamaIndex #OpenSource #PaperPilot
