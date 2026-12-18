@@ -17,6 +17,7 @@
   - **Multi-Format RAG & Enterprise Expansion**: Continued enterprise governance, async job orchestration, and cross-format RAG enhancements (see [`specs/183-v012-multiformat-rag-and-enterprise/spec.md`](specs/183-v012-multiformat-rag-and-enterprise/spec.md)).
   - **Bounding-Box Citations (`bbox`) in Community**: Return `(page, x, y, w, h)` coordinates in `to_markdown`, `to_tree`, and `extract_tables` so AI/RAG apps can highlight exact source citations.
   - **Public Accuracy Benchmarks**: Publish layout, reading-order, and complex-table accuracy benchmarks alongside `BENCHMARKS.md` speed numbers to drive developer adoption.
+  - **Multi-Column Reading Order (XY-Cut) & Footnote Separation**: Reorder multi-column PDF layouts (e.g., academic papers, legal filings) using spatial XY-cut column detection and separate page-bottom footnotes from the main body stream in `to_markdown` / `document_to_markdown`.
   - **Pluggable `OcrBackend` Trait (Implemented)**: Extracted `OcrBackend` trait in `paperpilot-pdf` with `OcrsBackend` (`ocrs` + `rten`) as the zero-C++/WASM-safe default and `OcrOperationImpl::with_backend`, enabling `PaperPilot-Enterprise` and custom callers to inject higher-accuracy backends (`oar-ocr`, `oar-ocr-vl`) without duplicating PDF rendering or coordinate-mapping logic.
   - **Full PAdES / X.509 Cryptographic Signing & Verification (Implemented)**: Added `SigningConfig`, `SignatureVerificationResult`, `sign_pdf_bytes`, and `verify_signatures` for pure-Rust PKCS#7/CMS PAdES signing and X.509 certificate verification.
 

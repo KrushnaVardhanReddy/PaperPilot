@@ -93,3 +93,15 @@ lc_docs = loader.load()
 reader = PaperPilotPDFReader(mode="markdown")
 li_docs = reader.load_data("document.pdf", extra_info={"corpus": "papers"})
 ```
+
+## Google Colab Notebooks
+
+| Notebook | Description | Open in Colab |
+| :--- | :--- | :--- |
+| `paperpilot_edge_cases.ipynb` | Edge cases & stress tests | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_edge_cases.ipynb) |
+| `paperpilot_benchmarks.ipynb` | Performance benchmarks | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_benchmarks.ipynb) |
+| `paperpilot_tree_rag.ipynb` | Vectorless Tree-Traversal RAG (`to_tree`) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_tree_rag.ipynb) |
+| `paperpilot_ai_frameworks.ipynb` | LangChain, LlamaIndex & Haystack integrations | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_ai_frameworks.ipynb) |
+| `paperpilot_tables.ipynb` | Complex table extraction (`extract_tables`) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_tables.ipynb) |
+| `paperpilot_pii_redaction.ipynb` | Deterministic PII scanning & redaction | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_pii_redaction.ipynb) |
+| `paperpilot_streaming_chunks.ipynb` | Large-document `page_chunks` & `chunk_rag` streaming | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_streaming_chunks.ipynb) |

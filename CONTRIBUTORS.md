@@ -29,3 +29,4 @@ We are deeply grateful to our open-source contributors and the community members
 - **`Tepix` (Hacker News)**: Prompted **Task 126A / Spec 126** — Requesting an in-memory sub-15ms Apache Tika drop-in replacement for Open-WebUI without JVM or Python runtimes.
 - **`Shorel` (Hacker News)**: Prompted **Task 127A / Spec 127** — Requesting a semantic PDF-to-EPUB 3.0 intermediate AST engine with reconstructed headings and reflowable text.
 - **`SimonBure` ([SimonBure/presse](https://github.com/SimonBure/presse))**: Inspired **Task 122A / Spec 122** — Architectural inspiration for hash-based indirect stream deduplication and CMYK safety guards in PDF compression.
+- **Ignacio Ferro Picón (LinkedIn / Postext)**: Highlighted the need for XY-cut multi-column reading-order reconstruction and page-bottom footnote separation in PDF-to-Markdown conversion for academic papers and multi-column layouts (added to `v0.12.0` roadmap).

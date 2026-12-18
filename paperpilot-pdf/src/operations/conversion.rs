@@ -1299,10 +1299,34 @@ impl PdfOperation for PdfToMarkdownOperation {
                     }
                 }
 
-                if let Ok(page_md) = pdf.to_markdown(i) {
+                if let Ok(raw_page_md) = pdf.to_markdown(i) {
                     md.push_str(&format!("# Page {}\n\n", page_id));
 
                     let spans = pdf.extract_spans(i).unwrap_or_default();
+                    let layout_spans: Vec<crate::operations::xycut::LayoutSpan> = spans
+                        .iter()
+                        .map(|s| crate::operations::xycut::LayoutSpan {
+                            x: s.bbox.x,
+                            y: s.bbox.y,
+                            width: s.bbox.width,
+                            height: s.bbox.height,
+                            font_size: s.font_size,
+                            text: s.text.clone(),
+                        })
+                        .collect();
+                    let inferred_height = layout_spans
+                        .iter()
+                        .map(|s| s.y + s.height)
+                        .fold(792.0_f32, f32::max);
+                    let xycut_md = crate::operations::xycut::order_page_spans_to_markdown(
+                        &layout_spans,
+                        inferred_height,
+                    );
+                    let page_md = if !xycut_md.is_empty() {
+                        xycut_md
+                    } else {
+                        raw_page_md
+                    };
                     let mut image_insertions: Vec<(usize, String)> = Vec::new();
 
                     for (name, b64, _, y1) in all_images {
