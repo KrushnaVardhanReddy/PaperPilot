@@ -5,37 +5,23 @@ We built PaperPilot to fix that: a pure-Rust PDF and document engine (`pip insta
 To let you test it on real documents in under 10 seconds, we just published **6 zero-setup Google Colab notebooks**:
 
 1️⃣ Multi-Column & Footnote PDF → Markdown (using XY-Cut layout analysis)
-2️⃣ Vectorless Tree-Traversal RAG (`to_tree` with zero LLM tokens spent)
-3️⃣ AI Framework Integrations (plug-and-play with LangChain, LlamaIndex & Haystack)
-4️⃣ Complex Table Extraction (`extract_tables` for tricky layouts)
-5️⃣ Deterministic PII Scanning & Redaction (fast, local compliance)
-6️⃣ Large-Document Streaming (`page_chunks=True` & `chunk_rag` for massive files)
-
-All 6 notebook links are in the first comment below 👇
-
-Which use case are you testing first?
-
-#RAG #AI #Rust #Python #LangChain #LlamaIndex #OpenSource #PaperPilot
-
----
-FIRST COMMENT (copy-paste below post):
-
-Try any of the 6 zero-setup Colab notebooks here:
-
-1. Multi-Column & Footnote PDF → Markdown:
 https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_edge_cases.ipynb
 
-2. Vectorless Tree-Traversal RAG (`to_tree`):
+2️⃣ Vectorless Tree-Traversal RAG (`to_tree` with zero LLM tokens spent)
 https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_tree_rag.ipynb
 
-3. LangChain, LlamaIndex & Haystack Integrations:
+3️⃣ AI Framework Integrations (plug-and-play with LangChain, LlamaIndex & Haystack)
 https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_ai_frameworks.ipynb
 
-4. Complex Table Extraction (`extract_tables`):
+4️⃣ Complex Table Extraction (`extract_tables` for tricky layouts)
 https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_tables.ipynb
 
-5. Deterministic PII Scanning & Redaction:
+5️⃣ Deterministic PII Scanning & Redaction (fast, local compliance)
 https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_pii_redaction.ipynb
 
-6. Large-Document Streaming (`page_chunks=True` & `chunk_rag`):
+6️⃣ Large-Document Streaming (`page_chunks=True` & `chunk_rag` for massive files)
 https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_streaming_chunks.ipynb
+
+Which use case are you testing first? 👇
+
+#RAG #AI #Rust #Python #LangChain #LlamaIndex #OpenSource #PaperPilot
