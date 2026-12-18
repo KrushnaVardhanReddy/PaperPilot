@@ -1,27 +1,41 @@
-Want to test a pure-Rust PDF & document engine without installing anything locally? 🚀
+Testing PDF parsers locally is a pain—heavy C++ dependencies, slow setups, and messy outputs.
 
-We just published **6 zero-setup Google Colab notebooks** so you can click, run, and test PaperPilot on real PDFs in 10 seconds:
+We built PaperPilot to fix that: a pure-Rust PDF and document engine (`pip install usepaperpilot`) that runs 100% in-process with zero cloud calls.
 
-1️⃣ **Multi-Column & Footnote PDF → Markdown (XY-Cut)**
-https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_edge_cases.ipynb
+To let you test it on real documents in under 10 seconds, we just published **6 zero-setup Google Colab notebooks**:
 
-2️⃣ **Vectorless Tree-Traversal RAG (`to_tree`, zero LLM tokens)**
-https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_tree_rag.ipynb
+1️⃣ Multi-Column & Footnote PDF → Markdown (using XY-Cut layout analysis)
+2️⃣ Vectorless Tree-Traversal RAG (`to_tree` with zero LLM tokens spent)
+3️⃣ AI Framework Integrations (plug-and-play with LangChain, LlamaIndex & Haystack)
+4️⃣ Complex Table Extraction (`extract_tables` for tricky layouts)
+5️⃣ Deterministic PII Scanning & Redaction (fast, local compliance)
+6️⃣ Large-Document Streaming (`page_chunks=True` & `chunk_rag` for massive files)
 
-3️⃣ **LangChain, LlamaIndex & Haystack Integrations**
-https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_ai_frameworks.ipynb
+All 6 notebook links are in the first comment below 👇
 
-4️⃣ **Complex Table Extraction (`extract_tables`)**
-https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_tables.ipynb
-
-5️⃣ **Deterministic PII Scanning & Redaction**
-https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_pii_redaction.ipynb
-
-6️⃣ **Large-Document Streaming (`page_chunks=True` & `chunk_rag`)**
-https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_streaming_chunks.ipynb
-
-All 100% local in-process (`pip install usepaperpilot`) — zero cloud calls, zero C++ dependencies.
-
-Which notebook are you trying first? 👇
+Which use case are you testing first?
 
 #RAG #AI #Rust #Python #LangChain #LlamaIndex #OpenSource #PaperPilot
+
+---
+FIRST COMMENT (copy-paste below post):
+
+Try any of the 6 zero-setup Colab notebooks here:
+
+1. Multi-Column & Footnote PDF → Markdown:
+https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_edge_cases.ipynb
+
+2. Vectorless Tree-Traversal RAG (`to_tree`):
+https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_tree_rag.ipynb
+
+3. LangChain, LlamaIndex & Haystack Integrations:
+https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_ai_frameworks.ipynb
+
+4. Complex Table Extraction (`extract_tables`):
+https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_tables.ipynb
+
+5. Deterministic PII Scanning & Redaction:
+https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_pii_redaction.ipynb
+
+6. Large-Document Streaming (`page_chunks=True` & `chunk_rag`):
+https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_streaming_chunks.ipynb
