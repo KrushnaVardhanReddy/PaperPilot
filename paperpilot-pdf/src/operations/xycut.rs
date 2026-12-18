@@ -28,20 +28,31 @@ pub(crate) fn order_page_spans_to_markdown(spans: &[LayoutSpan], page_height: f3
     }
 
     let median_font = median_font_size(&lines);
+    let line_height = median_line_height(&lines);
     let bottom_threshold = if page_height > 0.0 {
         page_height * 0.25
     } else {
         180.0
     };
 
-    let mut body_lines = Vec::new();
-    let mut footnote_lines = Vec::new();
+    let filtered_lines: Vec<TextLine> = lines
+        .into_iter()
+        .filter(|line| !is_running_header_or_footer(line, page_height))
+        .collect();
 
-    for line in lines {
+    let mut body_lines = Vec::new();
+    let mut footnote_lines: Vec<TextLine> = Vec::new();
+
+    for line in filtered_lines {
         let is_bottom = line.y0 < bottom_threshold;
         let is_smaller_font = median_font > 0.0 && line.font_size < median_font * 0.88;
         let has_marker = starts_with_footnote_marker(&line.text);
-        if is_bottom && (is_smaller_font || has_marker) {
+        let is_continuation = is_bottom
+            && !has_marker
+            && footnote_lines.last().map_or(false, |prev| {
+                (prev.y0 - line.y1) <= line_height.max(10.0) * 1.8
+            });
+        if is_bottom && (is_smaller_font || has_marker || is_continuation) {
             footnote_lines.push(line);
         } else {
             body_lines.push(line);
@@ -141,6 +152,50 @@ fn median_line_height(lines: &[TextLine]) -> f32 {
     let mut heights: Vec<f32> = lines.iter().map(|l| (l.y1 - l.y0).max(8.0)).collect();
     heights.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     heights[heights.len() / 2]
+}
+
+fn is_running_header_or_footer(line: &TextLine, page_height: f32) -> bool {
+    if page_height <= 0.0 {
+        return false;
+    }
+    let in_top_margin = line.y0 > page_height * 0.92;
+    let in_bottom_margin = line.y1 < page_height * 0.08;
+    if !in_top_margin && !in_bottom_margin {
+        return false;
+    }
+
+    let trimmed = line.text.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+
+    let upper = trimmed.to_ascii_uppercase();
+    if matches!(
+        upper.as_str(),
+        "CONFIDENTIAL" | "DRAFT" | "INTERNAL USE ONLY" | "PROPRIETARY"
+    ) {
+        return true;
+    }
+
+    // Match "Page N" or "Page N of M"
+    if let Some(rest) = upper.strip_prefix("PAGE ") {
+        let rest = rest.trim();
+        let parts: Vec<&str> = rest.split_whitespace().collect();
+        if parts.len() == 1 && parts[0].chars().all(|c| c.is_ascii_digit()) {
+            return true;
+        }
+        if parts.len() == 3
+            && parts[0].chars().all(|c| c.is_ascii_digit())
+            && parts[1] == "OF"
+            && parts[2].chars().all(|c| c.is_ascii_digit())
+        {
+            return true;
+        }
+    }
+
+    // Match standalone page numbers like "3" or "- 3 -"
+    let stripped = trimmed.trim_matches(|c: char| c == '-' || c.is_whitespace());
+    !stripped.is_empty() && stripped.len() <= 4 && stripped.chars().all(|c| c.is_ascii_digit())
 }
 
 fn starts_with_footnote_marker(text: &str) -> bool {
@@ -261,7 +316,14 @@ fn format_footnotes(lines: &[TextLine]) -> String {
     let mut out = String::new();
     for (i, line) in lines.iter().enumerate() {
         if i > 0 {
-            out.push_str("\n\n");
+            let prev = &lines[i - 1];
+            let is_new_footnote = starts_with_footnote_marker(&line.text);
+            let large_gap = (prev.y0 - line.y1) > line.font_size.max(6.0) * 1.8;
+            if is_new_footnote || large_gap {
+                out.push_str("\n\n");
+            } else {
+                out.push('\n');
+            }
         }
         out.push_str(&line.text);
     }
@@ -370,6 +432,132 @@ mod tests {
         assert!(
             md.contains("---\n**Footnotes:**"),
             "Expected footnote separator, got:\n{}",
+            md
+        );
+    }
+
+    #[test]
+    fn test_three_column_and_mixed_layout() {
+        // 3-column layout
+        let spans_3col = vec![
+            span(400.0, 700.0, 120.0, 11.0, 11.0, "Col3 line 1."),
+            span(72.0, 700.0, 120.0, 11.0, 11.0, "Col1 line 1."),
+            span(236.0, 700.0, 120.0, 11.0, 11.0, "Col2 line 1."),
+            span(236.0, 684.0, 120.0, 11.0, 11.0, "Col2 line 2."),
+            span(72.0, 684.0, 120.0, 11.0, 11.0, "Col1 line 2."),
+            span(400.0, 684.0, 120.0, 11.0, 11.0, "Col3 line 2."),
+        ];
+        let md3 = order_page_spans_to_markdown(&spans_3col, 792.0);
+        let c1_1 = md3.find("Col1 line 1.").unwrap();
+        let c1_2 = md3.find("Col1 line 2.").unwrap();
+        let c2_1 = md3.find("Col2 line 1.").unwrap();
+        let c2_2 = md3.find("Col2 line 2.").unwrap();
+        let c3_1 = md3.find("Col3 line 1.").unwrap();
+        let c3_2 = md3.find("Col3 line 2.").unwrap();
+        assert!(
+            c1_1 < c1_2 && c1_2 < c2_1 && c2_1 < c2_2 && c2_2 < c3_1 && c3_1 < c3_2,
+            "Expected 3-column reading order, got:\n{}",
+            md3
+        );
+
+        // Mixed layout: full-width title -> 2-col body -> full-width block -> 2-col conclusion
+        let spans_mixed = vec![
+            span(72.0, 740.0, 450.0, 16.0, 16.0, "Mixed Layout Title"),
+            span(320.0, 690.0, 200.0, 11.0, 11.0, "Body right 1."),
+            span(72.0, 690.0, 200.0, 11.0, 11.0, "Body left 1."),
+            span(72.0, 640.0, 450.0, 11.0, 11.0, "Full-width middle section."),
+            span(320.0, 590.0, 200.0, 11.0, 11.0, "Conclusion right 1."),
+            span(72.0, 590.0, 200.0, 11.0, 11.0, "Conclusion left 1."),
+        ];
+        let md_mixed = order_page_spans_to_markdown(&spans_mixed, 792.0);
+        let t = md_mixed.find("Mixed Layout Title").unwrap();
+        let bl = md_mixed.find("Body left 1.").unwrap();
+        let br = md_mixed.find("Body right 1.").unwrap();
+        let mid = md_mixed.find("Full-width middle section.").unwrap();
+        let cl = md_mixed.find("Conclusion left 1.").unwrap();
+        let cr = md_mixed.find("Conclusion right 1.").unwrap();
+        assert!(
+            t < bl && bl < br && br < mid && mid < cl && cl < cr,
+            "Expected mixed layout order, got:\n{}",
+            md_mixed
+        );
+    }
+
+    #[test]
+    fn test_multiline_footnotes_and_varied_markers() {
+        let spans = vec![
+            span(72.0, 700.0, 400.0, 11.0, 11.0, "Main body text."),
+            // Footnote 1: wraps across 2 lines with `1.` marker
+            span(72.0, 110.0, 400.0, 8.5, 8.5, "1. First footnote line one"),
+            span(82.0, 99.0, 380.0, 8.5, 8.5, "continuation of first footnote."),
+            // Footnote 2: `[1]` marker
+            span(72.0, 82.0, 400.0, 8.5, 8.5, "[1] Bracketed footnote."),
+            // Footnote 3: `*` marker
+            span(72.0, 68.0, 400.0, 8.5, 8.5, "* Asterisk footnote."),
+            // Footnote 4: `†` marker
+            span(72.0, 54.0, 400.0, 8.5, 8.5, "† Dagger footnote."),
+        ];
+        let md = order_page_spans_to_markdown(&spans, 792.0);
+        assert!(
+            md.contains("1. First footnote line one\ncontinuation of first footnote."),
+            "Expected wrapped footnote lines to stay grouped with single newline, got:\n{}",
+            md
+        );
+        assert!(md.contains("[1] Bracketed footnote."), "got:\n{}", md);
+        assert!(md.contains("* Asterisk footnote."), "got:\n{}", md);
+        assert!(md.contains("† Dagger footnote."), "got:\n{}", md);
+    }
+
+    #[test]
+    fn test_running_headers_footers_and_page_numbers() {
+        let spans = vec![
+            span(72.0, 765.0, 100.0, 9.0, 9.0, "CONFIDENTIAL"),
+            span(72.0, 700.0, 400.0, 11.0, 11.0, "Body paragraph line 1."),
+            span(72.0, 684.0, 400.0, 11.0, 11.0, "Body paragraph line 2."),
+            span(250.0, 30.0, 80.0, 9.0, 9.0, "Page 3 of 12"),
+        ];
+        let md = order_page_spans_to_markdown(&spans, 792.0);
+        assert!(
+            !md.contains("**Footnotes:**"),
+            "Running footer should not be misclassified as a footnote, got:\n{}",
+            md
+        );
+        assert!(
+            !md.contains("CONFIDENTIAL\nBody paragraph"),
+            "Running header should not be spliced into body paragraph, got:\n{}",
+            md
+        );
+        assert!(
+            !md.contains("Page 3 of 12"),
+            "Running page number should be stripped, got:\n{}",
+            md
+        );
+    }
+
+    #[test]
+    fn test_wide_spanning_table_not_split_by_xycut() {
+        let spans = vec![
+            span(72.0, 700.0, 200.0, 11.0, 11.0, "Left col above."),
+            span(320.0, 700.0, 200.0, 11.0, 11.0, "Right col above."),
+            // Wide spanning table row across both columns
+            span(72.0, 650.0, 450.0, 11.0, 11.0, "ColA | ColB | ColC | ColD"),
+            span(72.0, 600.0, 200.0, 11.0, 11.0, "Left col below."),
+            span(320.0, 600.0, 200.0, 11.0, 11.0, "Right col below."),
+        ];
+        let md = order_page_spans_to_markdown(&spans, 792.0);
+        assert!(
+            md.contains("ColA | ColB | ColC | ColD"),
+            "Wide spanning table row must remain intact, got:\n{}",
+            md
+        );
+        let above_l = md.find("Left col above.").unwrap();
+        let above_r = md.find("Right col above.").unwrap();
+        let table = md.find("ColA | ColB | ColC | ColD").unwrap();
+        let below_l = md.find("Left col below.").unwrap();
+        let below_r = md.find("Right col below.").unwrap();
+        assert!(
+            above_l < above_r && above_r < table && table < below_l && below_l < below_r,
+            "Expected wide table between 2-column sections, got:\n{}",
             md
         );
     }

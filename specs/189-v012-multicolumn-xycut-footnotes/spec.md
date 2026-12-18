@@ -25,6 +25,12 @@ Community feedback from Ignacio Ferro Picón highlighted two major PDF-to-Markdo
 - Separate detected footnote lines from the main body before/during column ordering so they are not interleaved into the middle of body columns.
 - Emit separated footnotes cleanly at the end of the page's body text, separated by `---` and `**Footnotes:**` (or a clean footnote section).
 
+### 3. Hardening Edge Cases
+1. **3-Column & Mixed-Layout Pages**: Support 3-column layouts and mixed layouts (e.g., full-width title/abstract -> 2-column body -> full-width block -> 2-column conclusion).
+2. **Multi-Line Footnotes & Varied Markers**: Support footnote markers such as `1.`, `[1]`, `*`, `†`, and keep wrapped continuation lines (2-3 lines) grouped with their footnote rather than separating them into distinct blocks or treating them as body text.
+3. **Running Headers, Footers & Page Numbers**: Detect running headers, footers, and page numbers (e.g., `Page 3 of 12`, `CONFIDENTIAL`) at the very top/bottom of a page so they are not misclassified as footnotes or spliced into body paragraphs.
+4. **Wide Spanning Tables/Lines**: A wide spanning row or table across multiple columns must not be split down the middle by XY-cut.
+
 ## Verification
 Unit tests in `paperpilot-pdf/src/operations/conversion.rs` (or a dedicated layout module):
 1. Single-column PDF/blocks: unchanged top-to-bottom reading order.
