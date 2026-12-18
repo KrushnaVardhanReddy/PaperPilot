@@ -1196,16 +1196,71 @@ impl PdfOperation for PdfToHtmlOperation {
     }
 }
 
+/// Parse a 1-based inclusive page range specification (e.g. `"3"`, `"1-5,10"`, or `"all"`)
+/// against `total_pages`, returning sorted, deduplicated 1-based page numbers.
+pub fn parse_page_range_1based(spec: &str, total_pages: usize) -> OperationResult<Vec<usize>> {
+    let trimmed = spec.trim();
+    if trimmed.is_empty() {
+        return Err(PdfError::InvalidInput("Page range cannot be empty".to_string()));
+    }
+    if trimmed.eq_ignore_ascii_case("all") {
+        return Ok((1..=total_pages).collect());
+    }
+
+    let mut pages = std::collections::BTreeSet::new();
+    for part in trimmed.split(',') {
+        let part = part.trim();
+        if part.is_empty() {
+            return Err(PdfError::InvalidInput(format!("Invalid page range: '{spec}'")));
+        }
+        if let Some((start_str, end_str)) = part.split_once('-') {
+            let start: usize = start_str.trim().parse().map_err(|_| {
+                PdfError::InvalidInput(format!("Invalid page number in range: '{part}'"))
+            })?;
+            let end: usize = end_str.trim().parse().map_err(|_| {
+                PdfError::InvalidInput(format!("Invalid page number in range: '{part}'"))
+            })?;
+            if start == 0 || end == 0 || start > end || end > total_pages {
+                return Err(PdfError::InvalidInput(format!(
+                    "Page range '{part}' is out of bounds (document has {total_pages} pages)"
+                )));
+            }
+            for p in start..=end {
+                pages.insert(p);
+            }
+        } else {
+            let page: usize = part.parse().map_err(|_| {
+                PdfError::InvalidInput(format!("Invalid page number: '{part}'"))
+            })?;
+            if page == 0 || page > total_pages {
+                return Err(PdfError::InvalidInput(format!(
+                    "Page {page} is out of bounds (document has {total_pages} pages)"
+                )));
+            }
+            pages.insert(page);
+        }
+    }
+
+    Ok(pages.into_iter().collect())
+}
+
 #[derive(Default)]
 pub struct PdfToMarkdownOperation {
+    pub pages: Option<String>,
     pub extracted_markdown: Arc<Mutex<Option<String>>>,
 }
 
 impl PdfToMarkdownOperation {
     pub fn new() -> Self {
         Self {
+            pages: None,
             extracted_markdown: Arc::new(Mutex::new(None)),
         }
+    }
+
+    pub fn with_pages(mut self, pages: impl Into<String>) -> Self {
+        self.pages = Some(pages.into());
+        self
     }
 }
 
@@ -1232,8 +1287,13 @@ impl PdfOperation for PdfToMarkdownOperation {
             let mut page_nums: Vec<u32> = lopdf_doc.inner.get_pages().keys().copied().collect();
             page_nums.sort();
 
-            for i in 0..page_count {
-                let page_id = i + 1;
+            let selected_pages: Vec<usize> = match self.pages.as_deref() {
+                Some(spec) => parse_page_range_1based(spec, page_count)?,
+                None => (1..=page_count).collect(),
+            };
+
+            for page_id in selected_pages {
+                let i = page_id - 1;
 
                 let obj_id = if i < page_nums.len() {
                     let pid = page_nums[i];
@@ -1389,7 +1449,16 @@ impl PdfOperation for PdfToMarkdownOperation {
 
         if md.is_empty() {
             let inner = &lopdf_doc.inner;
-            let all_pages: Vec<u32> = inner.get_pages().keys().copied().collect();
+            let all_pages: Vec<u32> = match self.pages.as_deref() {
+                Some(spec) => {
+                    let total = inner.get_pages().len();
+                    parse_page_range_1based(spec, total)?
+                        .into_iter()
+                        .map(|p| p as u32)
+                        .collect()
+                }
+                None => inner.get_pages().keys().copied().collect(),
+            };
 
             let extract_md_block = |page_id: u32| -> OperationResult<String> {
                 let text = inner.extract_text(&[page_id]).map_err(|e| {
@@ -2787,6 +2856,46 @@ mod tests {
         assert!(extracted.contains("# 1 Introduction"), "extracted was:\n{extracted}");
         assert!(extracted.contains("- Feature A"));
         assert!(extracted.contains("- Feature B"));
+    }
+
+    #[test]
+    fn test_pdf_to_markdown_pages_selection() {
+        let mut doc = create_dummy_doc(3, None);
+        let op = PdfToMarkdownOperation::new().with_pages("2");
+        assert!(op.execute(&mut doc).is_ok());
+
+        let text = op.extracted_markdown.lock().unwrap();
+        let extracted = text.as_ref().unwrap();
+        assert!(!extracted.contains("# Page 1"), "should not contain Page 1: {extracted}");
+        assert!(extracted.contains("# Page 2"), "should contain Page 2: {extracted}");
+        assert!(!extracted.contains("# Page 3"), "should not contain Page 3: {extracted}");
+    }
+
+    #[test]
+    fn test_pdf_to_markdown_pages_range_and_list() {
+        let mut doc = create_dummy_doc(4, None);
+        let op = PdfToMarkdownOperation::new().with_pages("1-2,4");
+        assert!(op.execute(&mut doc).is_ok());
+
+        let text = op.extracted_markdown.lock().unwrap();
+        let extracted = text.as_ref().unwrap();
+        assert!(extracted.contains("# Page 1"));
+        assert!(extracted.contains("# Page 2"));
+        assert!(!extracted.contains("# Page 3"));
+        assert!(extracted.contains("# Page 4"));
+    }
+
+    #[test]
+    fn test_pdf_to_markdown_pages_invalid_returns_err() {
+        let mut doc = create_dummy_doc(2, None);
+        let op = PdfToMarkdownOperation::new().with_pages("0");
+        assert!(op.execute(&mut doc).is_err());
+
+        let op_oob = PdfToMarkdownOperation::new().with_pages("5");
+        assert!(op_oob.execute(&mut doc).is_err());
+
+        let op_bad = PdfToMarkdownOperation::new().with_pages("abc");
+        assert!(op_bad.execute(&mut doc).is_err());
     }
 
     #[test]

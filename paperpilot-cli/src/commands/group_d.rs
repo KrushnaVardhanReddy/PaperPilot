@@ -286,3 +286,89 @@ pub fn handle_classify(input: &Path, output: Option<&Path>) -> OperationResult<(
 
     Ok(())
 }
+
+/// Resolve the output directory for `--split-pages` Markdown output.
+pub fn resolve_split_pages_dir(output: Option<&Path>, input: &Path) -> std::path::PathBuf {
+    match output {
+        None => {
+            let stem = input
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("output");
+            std::path::PathBuf::from(format!("{stem}_pages"))
+        }
+        Some(path) if path.is_dir() || path.extension().is_none() => path.to_path_buf(),
+        Some(path) => {
+            let stem = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("output");
+            let dir_name = format!("{stem}_pages");
+            match path.parent() {
+                Some(parent) if !parent.as_os_str().is_empty() => parent.join(dir_name),
+                _ => std::path::PathBuf::from(dir_name),
+            }
+        }
+    }
+}
+
+/// Split Markdown on page boundaries (`\n\n---\n\n`) and write `page_001.md`, `page_002.md`, ...
+pub fn write_split_pages_markdown(
+    output: Option<&Path>,
+    input: &Path,
+    markdown: &str,
+) -> OperationResult<std::path::PathBuf> {
+    let out_dir = resolve_split_pages_dir(output, input);
+    std::fs::create_dir_all(&out_dir).map_err(paperpilot_core::error::PdfError::IoError)?;
+
+    let pages = paperpilot_pdf::operations::multiformat::split_markdown_pages(markdown);
+    for (idx, page_content) in pages.iter().enumerate() {
+        let filename = format!("page_{:03}.md", idx + 1);
+        std::fs::write(out_dir.join(filename), page_content)
+            .map_err(paperpilot_core::error::PdfError::IoError)?;
+    }
+
+    Ok(out_dir)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    #[test]
+    fn test_resolve_split_pages_dir_omitted_output() {
+        let dir = resolve_split_pages_dir(None, Path::new("report.pdf"));
+        assert_eq!(dir, PathBuf::from("report_pages"));
+    }
+
+    #[test]
+    fn test_resolve_split_pages_dir_file_output() {
+        let dir = resolve_split_pages_dir(Some(Path::new("/tmp/out.md")), Path::new("report.pdf"));
+        assert_eq!(dir, PathBuf::from("/tmp/out_pages"));
+    }
+
+    #[test]
+    fn test_resolve_split_pages_dir_directory_output() {
+        let dir = resolve_split_pages_dir(Some(Path::new("/tmp/my_pages")), Path::new("report.pdf"));
+        assert_eq!(dir, PathBuf::from("/tmp/my_pages"));
+    }
+
+    #[test]
+    fn test_write_split_pages_markdown_creates_numbered_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let out_dir = tmp.path().join("pages");
+        let md = "# Page 1\n\nHello\n\n---\n\n# Page 2\n\nWorld";
+        let written_dir =
+            write_split_pages_markdown(Some(&out_dir), Path::new("doc.pdf"), md).unwrap();
+        assert_eq!(written_dir, out_dir);
+        assert_eq!(
+            std::fs::read_to_string(out_dir.join("page_001.md")).unwrap(),
+            "# Page 1\n\nHello"
+        );
+        assert_eq!(
+            std::fs::read_to_string(out_dir.join("page_002.md")).unwrap(),
+            "# Page 2\n\nWorld"
+        );
+    }
+}

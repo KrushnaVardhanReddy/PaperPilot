@@ -734,8 +734,10 @@ impl PaperPilotMcpServer {
                 "type": "object",
                 "properties": {
                     "input": { "type": "string", "description": "Path to the input PDF file." },
-                    "output": { "type": "string", "description": "Destination path for the output .md file." },
-                    "format": { "type": "string", "description": "Optional input format hint (e.g. pdf, docx, html, txt, md, csv, json)." }
+                    "output": { "type": "string", "description": "Destination path for the output .md file (or directory when split_pages is true)." },
+                    "format": { "type": "string", "description": "Optional input format hint (e.g. pdf, docx, html, txt, md, csv, json)." },
+                    "split_pages": { "type": "boolean", "description": "When true, write per-page Markdown files (page_001.md, page_002.md, ...) into the output directory (or <stem>_pages/ if output is a file)." },
+                    "pages": { "type": "string", "description": "Optional 1-based inclusive page numbers or ranges (e.g. '3' or '1-5,10') for PDF inputs." }
                 },
                 "required": ["input", "output"]
             }),
@@ -749,8 +751,10 @@ impl PaperPilotMcpServer {
                 "type": "object",
                 "properties": {
                     "input": { "type": "string", "description": "Path to the input document file." },
-                    "output": { "type": "string", "description": "Destination path for the output .md file." },
-                    "format": { "type": "string", "description": "Optional input format hint (e.g. pdf, docx, html, txt, md, csv, json)." }
+                    "output": { "type": "string", "description": "Destination path for the output .md file (or directory when split_pages is true)." },
+                    "format": { "type": "string", "description": "Optional input format hint (e.g. pdf, docx, html, txt, md, csv, json)." },
+                    "split_pages": { "type": "boolean", "description": "When true, write per-page Markdown files (page_001.md, page_002.md, ...) into the output directory (or <stem>_pages/ if output is a file)." },
+                    "pages": { "type": "string", "description": "Optional 1-based inclusive page numbers or ranges (e.g. '3' or '1-5,10') for PDF inputs." }
                 },
                 "required": ["input", "output"]
             }),
@@ -4042,6 +4046,14 @@ impl PaperPilotMcpServer {
                     .get("format")
                     .and_then(|v| v.as_str())
                     .map(String::from);
+                let split_pages = args
+                    .get("split_pages")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let pages = args
+                    .get("pages")
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
 
                 ensure_parent_dir(&output)?;
 
@@ -4070,8 +4082,11 @@ impl PaperPilotMcpServer {
                         let mut doc = LopdfDocument::load(&std::path::PathBuf::from(&input))
                             .map_err(crate::error::to_mcp_error)?;
 
-                        let op =
+                        let mut op =
                             paperpilot_pdf::operations::conversion::PdfToMarkdownOperation::new();
+                        if let Some(ref p) = pages {
+                            op = op.with_pages(p);
+                        }
                         op.execute(&mut doc).map_err(crate::error::to_mcp_error)?;
 
                         op.extracted_markdown
@@ -4089,19 +4104,55 @@ impl PaperPilotMcpServer {
                     }
                 };
 
-                std::fs::write(&output, &md_data).map_err(|e| {
-                    ErrorData::invalid_params(
-                        format!("Failed to write output Markdown: {}", e),
-                        None,
-                    )
-                })?;
+                let final_output = if split_pages {
+                    let out_path = std::path::Path::new(&output);
+                    let out_dir = if out_path.is_dir() || out_path.extension().is_none() {
+                        out_path.to_path_buf()
+                    } else {
+                        let stem = out_path
+                            .file_stem()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("output");
+                        let dir_name = format!("{stem}_pages");
+                        match out_path.parent() {
+                            Some(p) if !p.as_os_str().is_empty() => p.join(dir_name),
+                            _ => std::path::PathBuf::from(dir_name),
+                        }
+                    };
+                    std::fs::create_dir_all(&out_dir).map_err(|e| {
+                        ErrorData::invalid_params(
+                            format!("Failed to create output directory: {}", e),
+                            None,
+                        )
+                    })?;
+                    let pages =
+                        paperpilot_pdf::operations::multiformat::split_markdown_pages(&md_data);
+                    for (idx, page_content) in pages.iter().enumerate() {
+                        let filename = format!("page_{:03}.md", idx + 1);
+                        std::fs::write(out_dir.join(filename), page_content).map_err(|e| {
+                            ErrorData::invalid_params(
+                                format!("Failed to write page Markdown: {}", e),
+                                None,
+                            )
+                        })?;
+                    }
+                    out_dir.to_string_lossy().to_string()
+                } else {
+                    std::fs::write(&output, &md_data).map_err(|e| {
+                        ErrorData::invalid_params(
+                            format!("Failed to write output Markdown: {}", e),
+                            None,
+                        )
+                    })?;
+                    output
+                };
 
                 Ok(OperationResult {
                     data: None,
                     success: true,
 
                     message: "Converted to Markdown successfully.".to_string(),
-                    output_path: Some(output),
+                    output_path: Some(final_output),
                     diff_detected: None,
                 })
             }

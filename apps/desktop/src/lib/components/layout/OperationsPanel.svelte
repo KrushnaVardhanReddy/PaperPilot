@@ -91,6 +91,8 @@
 
   // Tool parameter states
   let splitPoints = $state("");
+  let splitPages = $state(false);
+  let markdownPages = $state("");
   let deletePages = $state("");
   let extractPages = $state("");
   let compressQuality = $state(80);
@@ -1093,6 +1095,8 @@
             getOutputPath: getDocOutputPath,
             customOutputPath: "", // Auto per-doc naming in batch mode
             splitPoints,
+            splitPages,
+            markdownPages,
             deletePages,
             extractPages,
             rotateAngle,
@@ -5269,8 +5273,21 @@
               recognized and transcribed into clean CommonMark format for
               documentation and LLM prompts.
             </p>
+            <div class="form-group" style="margin-top: 0.75rem;">
+              <label for="markdown-pages-input">Pages (optional)</label>
+              <input
+                id="markdown-pages-input"
+                type="text"
+                bind:value={markdownPages}
+                placeholder="e.g. 1-3, 5"
+              />
+            </div>
+            <label class="checkbox-label" style="display: flex; align-items: center; gap: 0.5rem; margin-top: 0.75rem; cursor: pointer;">
+              <input type="checkbox" bind:checked={splitPages} />
+              <span>Split into per-page files (<code>page_001.md</code>, <code>page_002.md</code>, ...)</span>
+            </label>
             <span class="field-hint"
-              >Output: <code>.md</code> — standard Markdown text file.</span
+              >Output: <code>.md</code> — standard Markdown text file (or <code>&lt;stem&gt;_pages/</code> directory when split).</span
             >
           </div>
         {:else if activeTool.id === "pdf_to_json"}

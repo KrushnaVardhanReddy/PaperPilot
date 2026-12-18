@@ -174,36 +174,52 @@ fn compress<'py>(
 /// Convert a document (PDF, DOCX, PPTX, XLSX, HTML, EPUB) to layout-aware Markdown.
 /// Auto-detects format from magic bytes unless `format` is explicitly provided.
 /// When `page_chunks=True`, returns a list of per-page dicts (`page`, `text`, `char_count`).
+/// When `split_pages=True`, returns a list of per-page Markdown strings.
 #[pyfunction]
-#[pyo3(signature = (data, format=None, page_chunks=false))]
+#[pyo3(signature = (data, format=None, page_chunks=false, split_pages=false, pages=None))]
 fn to_markdown<'py>(
     py: Python<'py>,
     data: Vec<u8>,
     format: Option<String>,
     page_chunks: bool,
+    split_pages: bool,
+    pages: Option<String>,
 ) -> PyResult<Py<PyAny>> {
-    if !page_chunks {
-        let md = py
-            .allow_threads(|| {
-                paperpilot_pdf::operations::multiformat::to_markdown_bytes(&data, format.as_deref())
-            })
-            .map_err(map_pdf_err)?;
-        return Ok(md.into_pyobject(py)?.into_any().unbind());
+    if page_chunks {
+        let iter = iter_pages(py, data, format)?;
+        return Ok(Py::new(py, iter)?.into_any());
     }
-    let iter = iter_pages(py, data, format)?;
-    Ok(Py::new(py, iter)?.into_any())
+    let md = py
+        .allow_threads(|| {
+            paperpilot_pdf::operations::multiformat::to_markdown_bytes_with_pages(
+                &data,
+                format.as_deref(),
+                pages.as_deref(),
+            )
+        })
+        .map_err(map_pdf_err)?;
+    if split_pages {
+        let pages: Vec<String> = paperpilot_pdf::operations::multiformat::split_markdown_pages(&md)
+            .into_iter()
+            .map(|s| s.to_string())
+            .collect();
+        return Ok(pages.into_pyobject(py)?.into_any().unbind());
+    }
+    Ok(md.into_pyobject(py)?.into_any().unbind())
 }
 
 /// Alias for `to_markdown`: convert a document (PDF, Office, Web, Data, Image) to Markdown.
 #[pyfunction]
-#[pyo3(signature = (data, format=None, page_chunks=false))]
+#[pyo3(signature = (data, format=None, page_chunks=false, split_pages=false, pages=None))]
 fn document_to_markdown<'py>(
     py: Python<'py>,
     data: Vec<u8>,
     format: Option<String>,
     page_chunks: bool,
+    split_pages: bool,
+    pages: Option<String>,
 ) -> PyResult<Py<PyAny>> {
-    to_markdown(py, data, format, page_chunks)
+    to_markdown(py, data, format, page_chunks, split_pages, pages)
 }
 
 #[pyclass(unsendable)]

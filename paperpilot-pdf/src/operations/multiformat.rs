@@ -202,12 +202,36 @@ pub fn to_markdown_with_options(
         .map_err(|e| paperpilot_core::error::PdfError::InvalidFormat(e.to_string()))
 }
 
+/// Split a Markdown string into per-page slices on the standard page separator (`\n\n---\n\n`).
+pub fn split_markdown_pages(markdown: &str) -> Vec<&str> {
+    markdown.split("\n\n---\n\n").collect()
+}
+
 /// Convert any supported document (PDF, DOCX, PPTX, XLSX, HTML, EPUB) to Markdown.
 pub fn to_markdown_bytes(data: &[u8], format_hint: Option<&str>) -> OperationResult<String> {
+    to_markdown_bytes_with_pages(data, format_hint, None)
+}
+
+/// Convert any supported document to Markdown, optionally filtering PDF pages (1-based inclusive, e.g. `"1-3,5"`).
+pub fn to_markdown_bytes_with_pages(
+    data: &[u8],
+    format_hint: Option<&str>,
+    pages: Option<&str>,
+) -> OperationResult<String> {
     let fmt = detect_format(data, format_hint)?;
     let raw = match fmt {
         DocumentFormat::Pdf => {
-            let pages = run_extract_text_bytes(data, None)?;
+            let selected_pages: Option<Vec<u32>> = if let Some(spec) = pages {
+                let doc = lopdf::Document::load_mem(data)
+                    .map_err(|e| PdfError::ParseError(e.to_string()))?;
+                let total_pages = doc.get_pages().len();
+                let parsed =
+                    crate::operations::conversion::parse_page_range_1based(spec, total_pages)?;
+                Some(parsed.into_iter().map(|p| p as u32).collect())
+            } else {
+                None
+            };
+            let pages = run_extract_text_bytes(data, selected_pages.as_deref())?;
             pages.join("\n\n---\n\n")
         }
         DocumentFormat::Docx => docx_to_markdown(data)?,

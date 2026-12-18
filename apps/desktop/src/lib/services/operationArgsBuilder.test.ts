@@ -266,6 +266,30 @@ describe('operationArgsBuilder', () => {
         });
     });
 
+    it('builds args for pdf_to_markdown with splitPages', async () => {
+        const args = await buildOperationArgs('pdf_to_markdown', {
+            ...defaultContext,
+            splitPages: true
+        });
+        expect(args).toEqual({
+            input: '/docs/test.pdf',
+            output: '/docs/test.md',
+            split_pages: true
+        });
+    });
+
+    it('builds args for pdf_to_markdown with markdownPages', async () => {
+        const args = await buildOperationArgs('pdf_to_markdown', {
+            ...defaultContext,
+            markdownPages: ' 1-3, 5 '
+        });
+        expect(args).toEqual({
+            input: '/docs/test.pdf',
+            output: '/docs/test.md',
+            pages: '1-3, 5'
+        });
+    });
+
     it('builds args for pdf_attachments', async () => {
         const args = await buildOperationArgs('pdf_attachments', defaultContext);
         expect(args).toEqual({
