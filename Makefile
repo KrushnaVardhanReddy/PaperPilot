@@ -707,9 +707,10 @@ pr-agent-review:
 		from pathlib import Path; \
 		[os.environ.setdefault(k.strip(), v.strip().strip('\"').strip(\"'\")) for n in ('.env', '.env.local') if Path(n).is_file() for l in Path(n).read_text().splitlines() if l.strip() and not l.strip().startswith('#') and '=' in l for k, v in [l.split('=', 1)]]; \
 		acct = os.environ.get('CLOUDFLARE_ACCOUNT_ID') or os.environ.get('CF_ACCOUNT_ID', ''); \
-		tok = os.environ.get('CLOUDFLARE_API_TOKEN') or os.environ.get('CF_API_TOKEN', ''); \
+		tok = os.environ.get('CLOUDFLARE_API_TOKEN') or os.environ.get('CF_API_TOKEN') or os.environ.get('OPENAI_API_KEY', ''); \
+		base = os.environ.get('CLOUDFLARE_AI_BASE_URL') or os.environ.get('OPENAI_BASE_URL') or os.environ.get('LLM_BASE_URL') or (f'https://api.cloudflare.com/client/v4/accounts/{acct}/ai/v1' if acct else ''); \
 		pr = os.environ.get('PR_URL', ''); \
-		assert acct and tok, 'Missing CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN in .env'; \
+		assert base and tok, 'Missing Cloudflare/OpenAI AI credentials in .env'; \
 		assert pr, 'Pass PR_URL=https://github.com/.../pull/123'; \
-		env = {**os.environ, 'OPENAI__API_BASE': f'https://api.cloudflare.com/client/v4/accounts/{acct}/ai/v1', 'OPENAI__KEY': tok, 'CONFIG__MODEL': 'openai/@cf/qwen/qwen2.5-coder-32b-instruct'}; \
+		env = {**os.environ, 'OPENAI__API_BASE': base.rstrip('/'), 'OPENAI__KEY': tok, 'CONFIG__MODEL': 'openai/@cf/qwen/qwen2.5-coder-32b-instruct'}; \
 		sys.exit(subprocess.call(['pr-agent', '--pr_url', pr, 'review'], env=env))"
