@@ -223,7 +223,25 @@ fn is_running_header_or_footer(line: &TextLine, page_height: f32) -> bool {
 
     // Match standalone page numbers like "3" or "- 3 -"
     let stripped = trimmed.trim_matches(|c: char| c == '-' || c.is_whitespace());
-    !stripped.is_empty() && stripped.len() <= 4 && stripped.chars().all(|c| c.is_ascii_digit())
+    if !stripped.is_empty() && stripped.len() <= 4 && stripped.chars().all(|c| c.is_ascii_digit()) {
+        return true;
+    }
+
+    // Match verso/recto running headers/footers sharing a line with a page number
+    // separated by wide whitespace (2+ spaces or tab), e.g. "12  Postext Magazine" or "Chapter 3  13".
+    // Requiring 2+ spaces avoids stripping bottom-margin footnotes like "2 Second footnote...".
+    if trimmed.contains("  ") || trimmed.contains('\t') {
+        let tokens: Vec<&str> = trimmed.split_whitespace().collect();
+        if tokens.len() >= 2 {
+            let is_page_num =
+                |t: &str| !t.is_empty() && t.len() <= 4 && t.chars().all(|c| c.is_ascii_digit());
+            if is_page_num(tokens[0]) || is_page_num(tokens[tokens.len() - 1]) {
+                return true;
+            }
+        }
+    }
+
+    false
 }
 
 fn starts_with_footnote_marker(text: &str) -> bool {
@@ -257,35 +275,9 @@ fn xy_cut(mut lines: Vec<TextLine>) -> Vec<TextLine> {
         return lines;
     }
 
-    // 1. Try Horizontal Cut (Y-projection): split at a clear vertical whitespace band.
-    lines.sort_by(|a, b| {
-        b.y1.partial_cmp(&a.y1)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| a.x0.partial_cmp(&b.x0).unwrap_or(std::cmp::Ordering::Equal))
-    });
-
-    let y_gap_threshold = (median_line_height(&lines) * 1.5).max(16.0);
-    let mut min_y0 = lines[0].y0;
-    let mut best_y_split: Option<(usize, f32)> = None;
-
-    for (idx, line) in lines.iter().enumerate().skip(1) {
-        let gap = min_y0 - line.y1;
-        if gap > y_gap_threshold {
-            if best_y_split.map_or(true, |(_, best_gap)| gap > best_gap) {
-                best_y_split = Some((idx, gap));
-            }
-        }
-        min_y0 = min_y0.min(line.y0);
-    }
-
-    if let Some((split_idx, _)) = best_y_split {
-        let bottom = lines.split_off(split_idx);
-        let mut result = xy_cut(lines);
-        result.extend(xy_cut(bottom));
-        return result;
-    }
-
-    // 2. Try Vertical Cut (X-projection): split at a clear vertical column gutter.
+    // 1. Try Vertical Cut (X-projection) first: split at a clear vertical column gutter.
+    // Preferring vertical cuts when a clear gutter exists prevents horizontal band splits
+    // at column breaks from hoisting a line above the preceding paragraph.
     lines.sort_by(|a, b| {
         a.x0.partial_cmp(&b.x0)
             .unwrap_or(std::cmp::Ordering::Equal)
@@ -310,6 +302,34 @@ fn xy_cut(mut lines: Vec<TextLine>) -> Vec<TextLine> {
         let right = lines.split_off(split_idx);
         let mut result = xy_cut(lines);
         result.extend(xy_cut(right));
+        return result;
+    }
+
+    // 2. Try Horizontal Cut (Y-projection): split at a clear vertical whitespace band.
+    lines.sort_by(|a, b| {
+        b.y1.partial_cmp(&a.y1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.x0.partial_cmp(&b.x0).unwrap_or(std::cmp::Ordering::Equal))
+    });
+
+    let y_gap_threshold = (median_line_height(&lines) * 1.5).max(16.0);
+    let mut min_y0 = lines[0].y0;
+    let mut best_y_split: Option<(usize, f32)> = None;
+
+    for (idx, line) in lines.iter().enumerate().skip(1) {
+        let gap = min_y0 - line.y1;
+        if gap > y_gap_threshold {
+            if best_y_split.map_or(true, |(_, best_gap)| gap > best_gap) {
+                best_y_split = Some((idx, gap));
+            }
+        }
+        min_y0 = min_y0.min(line.y0);
+    }
+
+    if let Some((split_idx, _)) = best_y_split {
+        let bottom = lines.split_off(split_idx);
+        let mut result = xy_cut(lines);
+        result.extend(xy_cut(bottom));
         return result;
     }
 
@@ -586,6 +606,62 @@ mod tests {
         assert!(
             above_l < above_r && above_r < table && table < below_l && below_l < below_r,
             "Expected wide table between 2-column sections, got:\n{}",
+            md
+        );
+    }
+
+    #[test]
+    fn test_verso_recto_running_headers_stripped() {
+        let spans = vec![
+            // Verso running header in top margin
+            span(72.0, 765.0, 180.0, 9.0, 9.0, "12  Postext Magazine"),
+            // Normal body heading & text (outside margin)
+            span(72.0, 700.0, 200.0, 14.0, 14.0, "1. Introduction"),
+            span(72.0, 680.0, 400.0, 11.0, 11.0, "Body paragraph text."),
+            // Recto running footer in bottom margin
+            span(400.0, 30.0, 120.0, 9.0, 9.0, "Chapter 3  13"),
+        ];
+        let md = order_page_spans_to_markdown(&spans, 792.0);
+        assert!(
+            !md.contains("Postext Magazine"),
+            "Verso running header should be stripped, got:\n{}",
+            md
+        );
+        assert!(
+            !md.contains("Chapter 3"),
+            "Recto running footer should be stripped, got:\n{}",
+            md
+        );
+        assert!(
+            md.contains("1. Introduction") && md.contains("Body paragraph text."),
+            "Normal heading and body should remain intact, got:\n{}",
+            md
+        );
+    }
+
+    #[test]
+    fn test_column_break_does_not_hoist_line_above_preceding_paragraph() {
+        // Left column has a paragraph, a vertical gap (column break / paragraph gap),
+        // and another line below it; right column has text across the gutter.
+        // Vertical cut must be preferred over horizontal band split so the left column
+        // stays in order and is emitted completely before the right column.
+        let spans = vec![
+            span(72.0, 700.0, 180.0, 11.0, 11.0, "Left para 1 line 1."),
+            span(72.0, 684.0, 180.0, 11.0, 11.0, "Left para 1 line 2."),
+            // Large vertical gap in left column, while right column has a line at y=692
+            span(320.0, 692.0, 180.0, 11.0, 11.0, "Right col line 1."),
+            span(72.0, 640.0, 180.0, 11.0, 11.0, "Left para 2 line 1."),
+            span(320.0, 640.0, 180.0, 11.0, 11.0, "Right col line 2."),
+        ];
+        let md = order_page_spans_to_markdown(&spans, 792.0);
+        let l1 = md.find("Left para 1 line 1.").unwrap();
+        let l2 = md.find("Left para 1 line 2.").unwrap();
+        let l3 = md.find("Left para 2 line 1.").unwrap();
+        let r1 = md.find("Right col line 1.").unwrap();
+        let r2 = md.find("Right col line 2.").unwrap();
+        assert!(
+            l1 < l2 && l2 < l3 && l3 < r1 && r1 < r2,
+            "Expected left column completely before right column, got:\n{}",
             md
         );
     }
