@@ -1,3 +1,4 @@
+pub mod audit;
 pub mod diagnostics;
 pub mod document_source;
 pub mod error;
