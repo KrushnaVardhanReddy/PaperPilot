@@ -15,6 +15,16 @@
 
 ---
 
+## ✅ Pre-Release Local Checklist (Before Triggering `release.yml`)
+
+Run these locally **before** merging to `main` and triggering `Release Build & Publish`:
+1. **`make review-check`** — runs `clippy`, workspace `cargo check`, `wasm32-unknown-unknown` check, Rust unit tests (`paperpilot-pdf`, `paperpilot-cli`, `paperpilot-mcp`), `mypy`, `apps/web`, and `apps/desktop`.
+2. **`wasm-pack build --target web --release paperpilot-wasm`** — verifies the exact CI WASM release build.
+3. **`make ai-review BASE=main HEAD=HEAD`** — runs the local adversarial diff review (`scripts/ai_review.py`) with 0 rate limits.
+4. **Post-merge sanity check**: after merging `feature/dev` -> `main`, verify `git diff feature/dev main -- paperpilot-pdf/Cargo.toml paperpilot-wasm/Cargo.toml` is empty before triggering `release.yml`.
+
+---
+
 ## 🛠️ Architectural & Operational Rules
 
 1. **System Resource Constraint (`-j 4` is MANDATORY on local machine):**
