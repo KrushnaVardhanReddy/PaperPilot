@@ -312,19 +312,25 @@ pub fn resolve_split_pages_dir(output: Option<&Path>, input: &Path) -> std::path
     }
 }
 
+const SPLIT_PAGES_MANIFEST: &str = ".paperpilot-pages.json";
+
 fn clean_stale_page_files(out_dir: &Path) -> OperationResult<()> {
-    let entries = std::fs::read_dir(out_dir).map_err(paperpilot_core::error::PdfError::IoError)?;
-    for entry in entries {
-        let entry = entry.map_err(paperpilot_core::error::PdfError::IoError)?;
-        let path = entry.path();
-        if path.is_file() {
-            if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                if let Some(stem) = name.strip_prefix("page_").and_then(|s| s.strip_suffix(".md")) {
-                    if !stem.is_empty() && stem.bytes().all(|b| b.is_ascii_digit()) {
-                        std::fs::remove_file(&path)
-                            .map_err(paperpilot_core::error::PdfError::IoError)?;
-                    }
-                }
+    let manifest_path = out_dir.join(SPLIT_PAGES_MANIFEST);
+    if !manifest_path.is_file() {
+        return Ok(());
+    }
+    let content =
+        std::fs::read_to_string(&manifest_path).map_err(paperpilot_core::error::PdfError::IoError)?;
+    let tracked: Vec<String> = serde_json::from_str(&content).unwrap_or_default();
+    for filename in tracked {
+        let is_page_file = filename
+            .strip_prefix("page_")
+            .and_then(|s| s.strip_suffix(".md"))
+            .is_some_and(|stem| !stem.is_empty() && stem.bytes().all(|b| b.is_ascii_digit()));
+        if is_page_file {
+            let path = out_dir.join(&filename);
+            if path.is_file() {
+                std::fs::remove_file(&path).map_err(paperpilot_core::error::PdfError::IoError)?;
             }
         }
     }
@@ -341,11 +347,17 @@ pub fn write_split_pages_list(
     std::fs::create_dir_all(&out_dir).map_err(paperpilot_core::error::PdfError::IoError)?;
     clean_stale_page_files(&out_dir)?;
 
+    let mut written_files = Vec::with_capacity(pages.len());
     for (idx, page_content) in pages.iter().enumerate() {
         let filename = format!("page_{:03}.md", idx + 1);
-        std::fs::write(out_dir.join(filename), page_content)
+        std::fs::write(out_dir.join(&filename), page_content)
             .map_err(paperpilot_core::error::PdfError::IoError)?;
+        written_files.push(filename);
     }
+    let manifest_json = serde_json::to_string_pretty(&written_files)
+        .map_err(|e| paperpilot_core::error::PdfError::Other(e.to_string()))?;
+    std::fs::write(out_dir.join(SPLIT_PAGES_MANIFEST), manifest_json)
+        .map_err(paperpilot_core::error::PdfError::IoError)?;
 
     Ok(out_dir)
 }

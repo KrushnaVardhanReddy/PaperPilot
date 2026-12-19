@@ -49,14 +49,17 @@ pub(crate) fn order_page_spans_to_markdown(spans: &[LayoutSpan], page_height: f3
         let has_marker = starts_with_footnote_marker(&line.text);
         let is_continuation = is_bottom
             && !has_marker
-            && footnote_lines.last().map_or(false, |prev| {
-                let vertical_gap = prev.y0 - line.y1;
-                let same_column = (line.x0 - prev.x0).abs() <= 40.0
-                    || (line.x0 < prev.x1 && prev.x0 < line.x1);
-                same_column
-                    && vertical_gap >= -4.0
-                    && vertical_gap <= line_height.max(10.0) * 1.8
-            });
+            && footnote_lines
+                .iter()
+                .rev()
+                .find(|prev| {
+                    (line.x0 - prev.x0).abs() <= 40.0
+                        || (line.x0 < prev.x1 && prev.x0 < line.x1)
+                })
+                .is_some_and(|prev| {
+                    let vertical_gap = prev.y0 - line.y1;
+                    vertical_gap >= -4.0 && vertical_gap <= line_height.max(10.0) * 1.8
+                });
         if is_bottom && (is_smaller_font || has_marker || is_continuation) {
             footnote_lines.push(line);
         } else {

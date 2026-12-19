@@ -276,28 +276,31 @@ fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 fn verify_key_matches_cert(cert: &Certificate, key: &ParsedPrivateKey) -> OperationResult<()> {
-    use pkcs8::EncodePublicKey;
+    use pkcs8::DecodePublicKey;
 
-    let cert_spki_der = cert
-        .tbs_certificate
-        .subject_public_key_info
-        .to_der()
-        .map_err(|e| PdfError::Other(format!("Failed to encode certificate SPKI: {}", e)))?;
-
-    let key_spki_der = match key {
-        ParsedPrivateKey::EcdsaP256(signing_key) => signing_key
-            .verifying_key()
-            .to_public_key_der()
-            .map_err(|e| PdfError::Other(format!("Failed to encode ECDSA public key: {}", e)))?
-            .to_vec(),
-        ParsedPrivateKey::Rsa(rsa_key) => rsa_key
-            .to_public_key()
-            .to_public_key_der()
-            .map_err(|e| PdfError::Other(format!("Failed to encode RSA public key: {}", e)))?
-            .to_vec(),
+    let spki = &cert.tbs_certificate.subject_public_key_info;
+    let matches = match key {
+        ParsedPrivateKey::EcdsaP256(signing_key) => {
+            let cert_pub = p256::PublicKey::from_sec1_bytes(spki.subject_public_key.raw_bytes())
+                .map_err(|e| {
+                    PdfError::Other(format!("Failed to decode certificate ECDSA public key: {}", e))
+                })?;
+            let key_pub: p256::PublicKey = signing_key.verifying_key().into();
+            cert_pub == key_pub
+        }
+        ParsedPrivateKey::Rsa(rsa_key) => {
+            let cert_spki_der = spki
+                .to_der()
+                .map_err(|e| PdfError::Other(format!("Failed to encode certificate SPKI: {}", e)))?;
+            let cert_pub = rsa::RsaPublicKey::from_public_key_der(&cert_spki_der).map_err(|e| {
+                PdfError::Other(format!("Failed to decode certificate RSA public key: {}", e))
+            })?;
+            let key_pub = rsa_key.to_public_key();
+            cert_pub == key_pub
+        }
     };
 
-    if cert_spki_der != key_spki_der {
+    if !matches {
         return Err(PdfError::Other(
             "Certificate public key does not match private key".into(),
         ));
@@ -380,6 +383,41 @@ fn attach_widget_to_acroform(
 }
 
 pub fn sign_pdf_bytes(input_bytes: &[u8], config: &SigningConfig) -> OperationResult<Vec<u8>> {
+    if verify_signatures(input_bytes)?
+        .iter()
+        .any(|sig| !sig.is_structural_only)
+    {
+        return Err(PdfError::UnsupportedOperation(
+            "Incremental signing of already-signed PDFs is not supported".into(),
+        ));
+    }
+
+    let (cert_bytes, key_bytes) = match (&config.cert_bytes, &config.key_bytes) {
+        (None, None) => {
+            let mut inner = lopdf::Document::load_mem(input_bytes)
+                .map_err(|e| PdfError::ParseError(e.to_string()))?;
+            let mut doc = LopdfDocument {
+                inner,
+                original_bytes: None,
+                source: None,
+            };
+            SignatureOperation::new().execute(&mut doc)?;
+            inner = doc.inner;
+            let mut out = Vec::new();
+            inner
+                .save_to(&mut out)
+                .map_err(|e| PdfError::Other(format!("Failed to save PDF: {}", e)))?;
+            return Ok(out);
+        }
+        (Some(_), None) | (None, Some(_)) => {
+            return Err(PdfError::InvalidInput(
+                "Both certificate and private key must be provided for cryptographic signing"
+                    .into(),
+            ));
+        }
+        (Some(cert), Some(key)) => (cert, key),
+    };
+
     let mut inner =
         lopdf::Document::load_mem(input_bytes).map_err(|e| PdfError::ParseError(e.to_string()))?;
 
@@ -390,20 +428,6 @@ pub fn sign_pdf_bytes(input_bytes: &[u8], config: &SigningConfig) -> OperationRe
     };
     SignatureOperation::new().execute(&mut doc)?;
     inner = doc.inner;
-
-    let (Some(cert_bytes), Some(key_bytes)) = (&config.cert_bytes, &config.key_bytes) else {
-        let mut out = Vec::new();
-        inner
-            .save_to(&mut out)
-            .map_err(|e| PdfError::Other(format!("Failed to save PDF: {}", e)))?;
-        return Ok(out);
-    };
-
-    if !verify_signatures(input_bytes)?.is_empty() {
-        return Err(PdfError::UnsupportedOperation(
-            "Incremental signing of already-signed PDFs is not supported".into(),
-        ));
-    }
 
     let cert = parse_certificate(cert_bytes)?;
     let key = parse_private_key(key_bytes)?;

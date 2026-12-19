@@ -4129,34 +4129,32 @@ impl PaperPilotMcpServer {
                             None,
                         )
                     })?;
-                    let entries = std::fs::read_dir(&out_dir).map_err(|e| {
-                        ErrorData::invalid_params(
-                            format!("Failed to read output directory: {}", e),
-                            None,
-                        )
-                    })?;
-                    for entry in entries {
-                        let entry = entry.map_err(|e| {
+                    let manifest_path = out_dir.join(".paperpilot-pages.json");
+                    if manifest_path.is_file() {
+                        let content = std::fs::read_to_string(&manifest_path).map_err(|e| {
                             ErrorData::invalid_params(
-                                format!("Failed to read directory entry: {}", e),
+                                format!("Failed to read split-pages manifest: {}", e),
                                 None,
                             )
                         })?;
-                        let path = entry.path();
-                        if path.is_file() {
-                            if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                                if let Some(stem) =
-                                    name.strip_prefix("page_").and_then(|s| s.strip_suffix(".md"))
-                                {
-                                    if !stem.is_empty() && stem.bytes().all(|b| b.is_ascii_digit())
-                                    {
-                                        std::fs::remove_file(&path).map_err(|e| {
-                                            ErrorData::invalid_params(
-                                                format!("Failed to remove stale page file: {}", e),
-                                                None,
-                                            )
-                                        })?;
-                                    }
+                        let tracked: Vec<String> =
+                            serde_json::from_str(&content).unwrap_or_default();
+                        for filename in tracked {
+                            let is_page_file = filename
+                                .strip_prefix("page_")
+                                .and_then(|s| s.strip_suffix(".md"))
+                                .is_some_and(|stem| {
+                                    !stem.is_empty() && stem.bytes().all(|b| b.is_ascii_digit())
+                                });
+                            if is_page_file {
+                                let path = out_dir.join(&filename);
+                                if path.is_file() {
+                                    std::fs::remove_file(&path).map_err(|e| {
+                                        ErrorData::invalid_params(
+                                            format!("Failed to remove stale page file: {}", e),
+                                            None,
+                                        )
+                                    })?;
                                 }
                             }
                         }
@@ -4167,15 +4165,29 @@ impl PaperPilotMcpServer {
                             .map(String::from)
                             .collect()
                     });
+                    let mut written_files = Vec::with_capacity(pages.len());
                     for (idx, page_content) in pages.iter().enumerate() {
                         let filename = format!("page_{:03}.md", idx + 1);
-                        std::fs::write(out_dir.join(filename), page_content).map_err(|e| {
+                        std::fs::write(out_dir.join(&filename), page_content).map_err(|e| {
                             ErrorData::invalid_params(
                                 format!("Failed to write page Markdown: {}", e),
                                 None,
                             )
                         })?;
+                        written_files.push(filename);
                     }
+                    let manifest_json = serde_json::to_string_pretty(&written_files).map_err(|e| {
+                        ErrorData::invalid_params(
+                            format!("Failed to serialize split-pages manifest: {}", e),
+                            None,
+                        )
+                    })?;
+                    std::fs::write(&manifest_path, manifest_json).map_err(|e| {
+                        ErrorData::invalid_params(
+                            format!("Failed to write split-pages manifest: {}", e),
+                            None,
+                        )
+                    })?;
                     out_dir.to_string_lossy().to_string()
                 } else {
                     std::fs::write(&output, &md_data).map_err(|e| {

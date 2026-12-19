@@ -226,14 +226,14 @@ pub fn to_markdown_bytes(data: &[u8], format_hint: Option<&str>) -> OperationRes
     to_markdown_bytes_with_pages(data, format_hint, None)
 }
 
-/// Convert any supported document to Markdown, optionally filtering PDF pages (1-based inclusive, e.g. `"1-3,5"`).
-pub fn to_markdown_bytes_with_pages(
+/// Convert any supported document to per-page Markdown strings, optionally filtering PDF pages (1-based inclusive, e.g. `"1-3,5"`).
+pub fn to_markdown_pages_with_pages(
     data: &[u8],
     format_hint: Option<&str>,
     pages: Option<&str>,
-) -> OperationResult<String> {
+) -> OperationResult<Vec<String>> {
     let fmt = detect_format(data, format_hint)?;
-    let raw = match fmt {
+    match fmt {
         DocumentFormat::Pdf => {
             let selected_pages: Option<Vec<u32>> = if let Some(spec) = pages {
                 let doc = lopdf::Document::load_mem(data)
@@ -246,20 +246,36 @@ pub fn to_markdown_bytes_with_pages(
                 None
             };
             let pages = run_extract_text_bytes(data, selected_pages.as_deref())?;
-            pages.join("\n\n---\n\n")
+            Ok(pages.into_iter().map(|p| clean_markdown_output(&p)).collect())
         }
-        DocumentFormat::Docx => docx_to_markdown(data)?,
-        DocumentFormat::Pptx => pptx_to_markdown(data)?,
-        DocumentFormat::Xlsx => xlsx_to_markdown(data)?,
-        DocumentFormat::Html => html_bytes_to_markdown(data)?,
-        DocumentFormat::Epub => epub_to_markdown(data)?,
-        DocumentFormat::Csv => csv_to_markdown(data)?,
-        DocumentFormat::Json => fenced_utf8_to_markdown(data, "json")?,
-        DocumentFormat::Markdown | DocumentFormat::Txt => clean_utf8_text(data)?,
-        DocumentFormat::Xml => fenced_utf8_to_markdown(data, "xml")?,
-        DocumentFormat::Png | DocumentFormat::Jpeg => image_to_markdown(data)?,
-    };
+        DocumentFormat::Docx => Ok(vec![clean_markdown_output(&docx_to_markdown(data)?)]),
+        DocumentFormat::Pptx => Ok(vec![clean_markdown_output(&pptx_to_markdown(data)?)]),
+        DocumentFormat::Xlsx => Ok(vec![clean_markdown_output(&xlsx_to_markdown(data)?)]),
+        DocumentFormat::Html => Ok(vec![clean_markdown_output(&html_bytes_to_markdown(data)?)]),
+        DocumentFormat::Epub => Ok(vec![clean_markdown_output(&epub_to_markdown(data)?)]),
+        DocumentFormat::Csv => Ok(vec![clean_markdown_output(&csv_to_markdown(data)?)]),
+        DocumentFormat::Json => Ok(vec![clean_markdown_output(&fenced_utf8_to_markdown(data, "json")?)]),
+        DocumentFormat::Markdown | DocumentFormat::Txt => {
+            Ok(vec![clean_markdown_output(&clean_utf8_text(data)?)])
+        }
+        DocumentFormat::Xml => Ok(vec![clean_markdown_output(&fenced_utf8_to_markdown(data, "xml")?)]),
+        DocumentFormat::Png | DocumentFormat::Jpeg => {
+            Ok(vec![clean_markdown_output(&image_to_markdown(data)?)])
+        }
+    }
+}
 
+/// Convert any supported document to Markdown, optionally filtering PDF pages (1-based inclusive, e.g. `"1-3,5"`).
+pub fn to_markdown_bytes_with_pages(
+    data: &[u8],
+    format_hint: Option<&str>,
+    pages: Option<&str>,
+) -> OperationResult<String> {
+    let page_strings = to_markdown_pages_with_pages(data, format_hint, pages)?;
+    Ok(page_strings.join("\n\n---\n\n"))
+}
+
+fn clean_markdown_output(raw: &str) -> String {
     let mut fence_char: Option<char> = None;
     let reconstructed: Vec<String> = raw
         .lines()
@@ -293,7 +309,7 @@ pub fn to_markdown_bytes_with_pages(
             }
         })
         .collect();
-    Ok(reconstructed.join("\n"))
+    reconstructed.join("\n")
 }
 
 fn reconstruct_outside_inline_code(text: &str) -> String {

@@ -29,6 +29,7 @@ pub mod linearize;
 pub mod merge;
 pub mod metadata;
 #[cfg(feature = "ocr")]
+#[cfg(not(target_arch = "wasm32"))]
 pub mod ocr;
 #[cfg(feature = "office")]
 pub mod office;

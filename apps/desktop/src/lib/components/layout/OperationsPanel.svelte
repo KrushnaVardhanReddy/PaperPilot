@@ -1984,6 +1984,8 @@
       page: editTextPage,
       occurrence: editTextOccurrence,
       match_case: editTextMatchCase,
+      split_pages: splitPages,
+      pages: markdownPages.trim() || undefined,
     };
 
     const isImgCombineTool =

@@ -194,6 +194,18 @@ fn to_markdown<'py>(
         let iter = iter_pages(py, data, format)?;
         return Ok(Py::new(py, iter)?.into_any());
     }
+    if split_pages {
+        let pages = py
+            .allow_threads(|| {
+                paperpilot_pdf::operations::multiformat::to_markdown_pages_with_pages(
+                    &data,
+                    format.as_deref(),
+                    pages.as_deref(),
+                )
+            })
+            .map_err(map_pdf_err)?;
+        return Ok(pages.into_pyobject(py)?.into_any().unbind());
+    }
     let md = py
         .allow_threads(|| {
             paperpilot_pdf::operations::multiformat::to_markdown_bytes_with_pages(
@@ -203,13 +215,6 @@ fn to_markdown<'py>(
             )
         })
         .map_err(map_pdf_err)?;
-    if split_pages {
-        let pages: Vec<String> = paperpilot_pdf::operations::multiformat::split_markdown_pages(&md)
-            .into_iter()
-            .map(|s| s.to_string())
-            .collect();
-        return Ok(pages.into_pyobject(py)?.into_any().unbind());
-    }
     Ok(md.into_pyobject(py)?.into_any().unbind())
 }
 

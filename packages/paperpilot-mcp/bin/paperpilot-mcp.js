@@ -117,17 +117,24 @@ function getBinaryPath(info) {
     return process.env.PAPERPILOT_MCP_PATH;
   }
 
-  // 2. Check user cache directory (~/.paperpilot/bin/<version> or temp fallback)
+  // 2. Check custom cache directory (versioned and unversioned) if PAPERPILOT_CACHE_DIR is set
   const pkgVersion = getPackageVersion();
+  if (process.env.PAPERPILOT_CACHE_DIR) {
+    const customVersionedBinary = safeJoin(process.env.PAPERPILOT_CACHE_DIR, pkgVersion, binaryName);
+    if (fs.existsSync(customVersionedBinary)) {
+      return customVersionedBinary;
+    }
+    const customUnversionedBinary = safeJoin(process.env.PAPERPILOT_CACHE_DIR, binaryName);
+    if (fs.existsSync(customUnversionedBinary)) {
+      return customUnversionedBinary;
+    }
+  }
+
+  // 3. Check user cache directory (~/.paperpilot/bin/<version>)
   const homeDir = os.homedir();
   const primaryCachedBinary = safeJoin(homeDir, '.paperpilot', 'bin', pkgVersion, binaryName);
   if (fs.existsSync(primaryCachedBinary)) {
     return primaryCachedBinary;
-  }
-
-  const fallbackCachedBinary = safeJoin(os.tmpdir(), '.paperpilot', 'bin', pkgVersion, binaryName);
-  if (fs.existsSync(fallbackCachedBinary)) {
-    return fallbackCachedBinary;
   }
 
   // 3. Check workspace / target builds if running inside repo or nearby

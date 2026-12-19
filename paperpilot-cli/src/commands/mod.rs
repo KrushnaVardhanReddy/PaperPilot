@@ -1045,7 +1045,7 @@ fn execute_extraction(command: &ExtractionCommands) -> OperationResult<()> {
                 let hint = resolved.extension().and_then(|e| e.to_str());
                 let detected = paperpilot_pdf::operations::multiformat::detect_format(&bytes, hint)
                     .or_else(|e| {
-                        if hint.is_none() && bytes.windows(5).any(|w| w == b"%PDF-") {
+                        if bytes.windows(5).any(|w| w == b"%PDF-") {
                             Ok(paperpilot_pdf::operations::multiformat::DocumentFormat::Pdf)
                         } else {
                             Err(e)
@@ -1073,6 +1073,15 @@ fn execute_extraction(command: &ExtractionCommands) -> OperationResult<()> {
                         .unwrap_or_default();
                     let pages_vec = op.extracted_pages.lock().unwrap().clone();
                     (md, pages_vec)
+                } else if *split_pages {
+                    let pages_vec =
+                        paperpilot_pdf::operations::multiformat::to_markdown_pages_with_pages(
+                            &bytes,
+                            hint,
+                            pages.as_deref(),
+                        )
+                        .map_err(|e| paperpilot_core::error::PdfError::Other(e.to_string()))?;
+                    (String::new(), Some(pages_vec))
                 } else {
                     let md = paperpilot_pdf::operations::multiformat::to_markdown_bytes_with_pages(
                         &bytes,
@@ -1342,15 +1351,22 @@ fn execute_extended_pdf(command: &ExtendedPdfCommands) -> OperationResult<()> {
         } => {
             let bytes = std::fs::read(input).map_err(paperpilot_core::error::PdfError::IoError)?;
             let hint = input.extension().and_then(|e| e.to_str());
-            let md = paperpilot_pdf::operations::multiformat::to_markdown_bytes_with_pages(
-                &bytes,
-                hint,
-                pages.as_deref(),
-            )
-            .map_err(|e| paperpilot_core::error::PdfError::Other(e.to_string()))?;
             if *split_pages {
-                group_d::write_split_pages_markdown(Some(output), input, &md)?;
+                let pages_vec =
+                    paperpilot_pdf::operations::multiformat::to_markdown_pages_with_pages(
+                        &bytes,
+                        hint,
+                        pages.as_deref(),
+                    )
+                    .map_err(|e| paperpilot_core::error::PdfError::Other(e.to_string()))?;
+                group_d::write_split_pages_list(Some(output), input, &pages_vec)?;
             } else {
+                let md = paperpilot_pdf::operations::multiformat::to_markdown_bytes_with_pages(
+                    &bytes,
+                    hint,
+                    pages.as_deref(),
+                )
+                .map_err(|e| paperpilot_core::error::PdfError::Other(e.to_string()))?;
                 std::fs::write(output, md).map_err(paperpilot_core::error::PdfError::IoError)?;
             }
             Ok(())

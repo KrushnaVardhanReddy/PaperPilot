@@ -1276,6 +1276,7 @@ impl PdfOperation for PdfToMarkdownOperation {
             })?;
 
         let mut md = String::new();
+        let mut extracted_pages_vec: Vec<String> = Vec::new();
 
         let is_mmap = lopdf_doc.is_mmap();
         let raw_bytes = lopdf_doc.source_bytes();
@@ -1457,12 +1458,14 @@ impl PdfOperation for PdfToMarkdownOperation {
 
                     let doc_ast = crate::operations::docast::LayoutExtractor::parse_text(&final_md);
                     let structured_md = doc_ast.to_markdown();
-                    if !structured_md.is_empty() {
-                        md.push_str(&structured_md);
+                    let mut page_block = if !structured_md.is_empty() {
+                        structured_md
                     } else {
-                        md.push_str(final_md.trim());
-                    }
-                    md.push_str("\n\n");
+                        final_md.trim().to_string()
+                    };
+                    page_block.push_str("\n\n");
+                    md.push_str(&page_block);
+                    extracted_pages_vec.push(page_block);
                 }
             }
         }
@@ -1517,11 +1520,13 @@ impl PdfOperation for PdfToMarkdownOperation {
                 md.push_str(block);
             }
 
-            if let Ok(mut lock) = self.extracted_pages.lock() {
-                *lock = Some(page_blocks);
-            } else {
-                return Err(PdfError::Other("Failed to acquire mutex lock".to_string()));
-            }
+            extracted_pages_vec = page_blocks;
+        }
+
+        if let Ok(mut lock) = self.extracted_pages.lock() {
+            *lock = Some(extracted_pages_vec);
+        } else {
+            return Err(PdfError::Other("Failed to acquire mutex lock".to_string()));
         }
 
         if let Ok(mut lock) = self.extracted_markdown.lock() {

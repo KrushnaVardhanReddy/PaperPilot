@@ -4,6 +4,7 @@ pub mod validation;
 
 pub use operations::docast::{DocAst, DocElement, LayoutExtractor};
 #[cfg(feature = "ocr")]
+#[cfg(not(target_arch = "wasm32"))]
 pub use operations::ocr::{
     OcrBackend, OcrBoundingBox, OcrOptions, OcrResult, OcrWord, OcrsBackend,
 };
