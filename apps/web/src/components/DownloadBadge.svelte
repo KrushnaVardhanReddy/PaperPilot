@@ -46,13 +46,22 @@
         }
       }
 
+      const pypiPackages = [
+        'usepaperpilot',
+        'langchain-paperpilot',
+        'llama-index-readers-paperpilot',
+        'haystack-paperpilot'
+      ];
+
       // Fetch GitHub Releases, npm, and PyPI stats in parallel
-      const [ghRes, npmRes, pypiRes] = await Promise.allSettled([
+      const [ghRes, npmRes, ...pypiResults] = await Promise.allSettled([
         fetch(`https://api.github.com/repos/${repo}/releases`),
         fetch(`https://api.npmjs.org/downloads/range/2026-01-01:${new Date().toISOString().slice(0, 10)}/${npmPackage}`),
-        fetch('https://img.shields.io/pypi/dm/usepaperpilot.json')
-          .then((r) => (r.ok ? r.json() : null))
-          .catch(() => null)
+        ...pypiPackages.map((pkg) =>
+          fetch(`https://img.shields.io/pypi/dm/${pkg}.json`)
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null)
+        )
       ]);
 
       let ghTotal = 0;
@@ -82,14 +91,16 @@
         }
       }
 
-      if (pypiRes.status === 'fulfilled' && pypiRes.value?.value) {
-        const raw = String(pypiRes.value.value).trim().toLowerCase().replace(/,/g, '').replace(/\/(month|week|day)$/, '');
-        if (raw.endsWith('m')) {
-          pypiTotal = Math.round(parseFloat(raw) * 1_000_000) || 0;
-        } else if (raw.endsWith('k')) {
-          pypiTotal = Math.round(parseFloat(raw) * 1_000) || 0;
-        } else {
-          pypiTotal = parseInt(raw, 10) || 0;
+      for (const pypiRes of pypiResults) {
+        if (pypiRes.status === 'fulfilled' && pypiRes.value?.value) {
+          const raw = String(pypiRes.value.value).trim().toLowerCase().replace(/,/g, '').replace(/\/(month|week|day)$/, '');
+          if (raw.endsWith('m')) {
+            pypiTotal += Math.round(parseFloat(raw) * 1_000_000) || 0;
+          } else if (raw.endsWith('k')) {
+            pypiTotal += Math.round(parseFloat(raw) * 1_000) || 0;
+          } else {
+            pypiTotal += parseInt(raw, 10) || 0;
+          }
         }
       }
 
