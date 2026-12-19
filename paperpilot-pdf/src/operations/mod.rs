@@ -98,6 +98,7 @@ pub mod img_optimize_for_llm;
 pub mod img_redact;
 pub mod pdf_chunk;
 pub mod pdf_edit_text;
+pub mod pdf_fingerprint;
 pub mod pdf_extract_patterns;
 pub mod pdf_to_gif;
 pub mod showcase_gif;
