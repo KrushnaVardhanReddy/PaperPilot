@@ -108,8 +108,10 @@ impl OcrBackend for OcrsBackend {
             Ok(rusto::rusto_ocr::DetectTextResult::Structured(results)) => results,
             Ok(_) => Vec::new(),
             Err(err) => {
-                eprintln!("Warning: detect_text error on page: {:?}", err);
-                Vec::new()
+                return Err(paperpilot_core::error::PdfError::Other(format!(
+                    "OCR text detection failed: {:?}",
+                    err
+                )));
             }
         };
 

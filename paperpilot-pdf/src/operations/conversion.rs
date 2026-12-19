@@ -1248,6 +1248,7 @@ pub fn parse_page_range_1based(spec: &str, total_pages: usize) -> OperationResul
 pub struct PdfToMarkdownOperation {
     pub pages: Option<String>,
     pub extracted_markdown: Arc<Mutex<Option<String>>>,
+    pub extracted_pages: Arc<Mutex<Option<Vec<String>>>>,
 }
 
 impl PdfToMarkdownOperation {
@@ -1255,6 +1256,7 @@ impl PdfToMarkdownOperation {
         Self {
             pages: None,
             extracted_markdown: Arc::new(Mutex::new(None)),
+            extracted_pages: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -1374,18 +1376,36 @@ impl PdfOperation for PdfToMarkdownOperation {
                             text: s.text.clone(),
                         })
                         .collect();
-                    let inferred_height = layout_spans
-                        .iter()
-                        .map(|s| s.y + s.height)
-                        .fold(792.0_f32, f32::max);
+                    let media_box_height = crate::operations::to_tree::page_media_box(
+                        &lopdf_doc.inner,
+                        page_id as u32,
+                    )
+                    .h;
+                    let page_height = if media_box_height > 0.0 {
+                        media_box_height
+                    } else {
+                        layout_spans
+                            .iter()
+                            .map(|s| s.y + s.height)
+                            .fold(792.0_f32, f32::max)
+                    };
                     let xycut_md = crate::operations::xycut::order_page_spans_to_markdown(
                         &layout_spans,
-                        inferred_height,
+                        page_height,
                     );
-                    let page_md = if !xycut_md.is_empty() {
-                        xycut_md
-                    } else {
+                    let has_structured_md = raw_page_md.lines().any(|line| {
+                        let t = line.trim_start();
+                        t.starts_with('#')
+                            || t.starts_with('|')
+                            || t.starts_with("- ")
+                            || t.starts_with("* ")
+                            || t.starts_with("> ")
+                            || t.starts_with("```")
+                    });
+                    let page_md = if has_structured_md || xycut_md.is_empty() {
                         raw_page_md
+                    } else {
+                        xycut_md
                     };
                     let mut image_insertions: Vec<(usize, String)> = Vec::new();
 
@@ -1493,8 +1513,14 @@ impl PdfOperation for PdfToMarkdownOperation {
                 .map(|&page_id| extract_md_block(page_id))
                 .collect::<OperationResult<Vec<String>>>()?;
 
-            for block in page_blocks {
-                md.push_str(&block);
+            for block in &page_blocks {
+                md.push_str(block);
+            }
+
+            if let Ok(mut lock) = self.extracted_pages.lock() {
+                *lock = Some(page_blocks);
+            } else {
+                return Err(PdfError::Other("Failed to acquire mutex lock".to_string()));
             }
         }
 

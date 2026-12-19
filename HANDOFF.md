@@ -83,7 +83,7 @@ graphify-rs build
 
 ## 🚀 What You Should Do Next
 
-1. **Release `usepaperpilot` v0.11.0 (and integrations) via GitHub Actions**: Bump the package version to `0.11.0` in `paperpilot-py/pyproject.toml` and `paperpilot-py/Cargo.toml`, merge `feature/v0.11.0`, and tag/release `v0.11.0`. `.github/workflows/pypi.yml` automatically publishes `usepaperpilot` and then builds and publishes `integrations/langchain-paperpilot`, `integrations/llama-index-readers-paperpilot`, and `integrations/haystack-paperpilot` to PyPI.
+1. **Release `usepaperpilot` v0.12.0 (and integrations) via GitHub Actions**: Bump the package version to `0.12.0` in `paperpilot-py/pyproject.toml` and `paperpilot-py/Cargo.toml`, merge `feature/v0.12.0`, and tag/release `v0.12.0`. `.github/workflows/pypi.yml` automatically publishes `usepaperpilot` and then builds and publishes `integrations/langchain-paperpilot`, `integrations/llama-index-readers-paperpilot`, and `integrations/haystack-paperpilot` to PyPI.
 2. **Open a PR to `github.com/langchain-ai/docs`**:
    - From `KrushnaVardhanReddy/LangChaindDocs:feat/paperpilot-document-loader` → `langchain-ai/docs:main`.
 3. **Publish Showcase Posts**:

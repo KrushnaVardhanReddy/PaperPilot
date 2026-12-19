@@ -1572,6 +1572,8 @@
           editTextPage,
           editTextOccurrence,
           editTextMatchCase,
+          splitPages,
+          markdownPages,
         };
 
         try {

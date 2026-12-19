@@ -186,6 +186,11 @@ fn to_markdown<'py>(
     pages: Option<String>,
 ) -> PyResult<Py<PyAny>> {
     if page_chunks {
+        if pages.is_some() {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "`pages` cannot be combined with `page_chunks=True`",
+            ));
+        }
         let iter = iter_pages(py, data, format)?;
         return Ok(Py::new(py, iter)?.into_any());
     }

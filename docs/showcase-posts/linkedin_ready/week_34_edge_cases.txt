@@ -10,8 +10,8 @@ Thanks to sharp community feedback this week, we just shipped **XY-cut multi-col
 
 ✅ Recursive XY-cut column detection (2-column, 3-column, and mixed full-width + multi-column layouts)
 ✅ Page-bottom footnote separation (keeps `1.`, `[1]`, `*`, `†` & wrapped footnotes out of the body stream)
-✅ Running header/footer & page-number filtering
-✅ Wide spanning tables preserved intact
+✅ Running header/footer & page-number filtering (reduces boilerplate noise)
+✅ Improved handling of wide spanning tables across multi-column layouts
 
 Try it yourself right now in Google Colab on a real 2-column arXiv paper (no setup, runs in-process):
 🔗 https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_edge_cases.ipynb

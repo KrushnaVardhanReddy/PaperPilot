@@ -48,7 +48,7 @@
 - **`v0.11.0`–`v0.11.2` PyPI Releases (COMPLETE)**:
   - Published `usepaperpilot==0.11.1`, `langchain-paperpilot==0.11.1`, `llama-index-readers-paperpilot==0.11.2`, and `haystack-paperpilot==0.11.2`.
 - **`v0.12.0` (`feature/v0.12.0` — IN PROGRESS)**:
-  - **Pluggable `OcrBackend` Trait** (`specs/187-v012-pluggable-ocr-backend/spec.md`) — ✅ **Implemented** (`OcrsBackend` default, `OcrOperationImpl::with_backend`).
+  - **Pluggable `OcrBackend` Trait** (`specs/187-v012-pluggable-ocr-backend/spec.md`) — ✅ **Core trait implemented** (`OcrsBackend` default, `OcrOperationImpl::with_backend`; enterprise OCR backend integrations remain separate).
   - **Full PAdES / X.509 Cryptographic Signing & Verification** (`specs/188-v012-pades-x509-signing/spec.md`) — ✅ **Implemented** (`SigningConfig`, `SignatureVerificationResult`, `sign_pdf_bytes`, `verify_signatures`).
   - **`paperpilot-pdf --lib` Test Suite**: 268 passing tests.
 - **Phase 6.0: Pre-Enterprise Adoption, Distribution & UX Polish (ACTIVE)**:

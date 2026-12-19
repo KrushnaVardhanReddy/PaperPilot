@@ -202,9 +202,23 @@ pub fn to_markdown_with_options(
         .map_err(|e| paperpilot_core::error::PdfError::InvalidFormat(e.to_string()))
 }
 
-/// Split a Markdown string into per-page slices on the standard page separator (`\n\n---\n\n`).
+/// Split a Markdown string into per-page slices on page boundaries (`\n\n---\n\n` followed by `# Page ` or at end of document).
 pub fn split_markdown_pages(markdown: &str) -> Vec<&str> {
-    markdown.split("\n\n---\n\n").collect()
+    const SEP: &str = "\n\n---\n\n";
+    let mut pages = Vec::new();
+    let mut start = 0;
+    let mut search_from = 0;
+    while let Some(rel_idx) = markdown[search_from..].find(SEP) {
+        let idx = search_from + rel_idx;
+        let after = &markdown[idx + SEP.len()..];
+        if after.starts_with("# Page ") || after.is_empty() {
+            pages.push(&markdown[start..idx]);
+            start = idx + SEP.len();
+        }
+        search_from = idx + SEP.len();
+    }
+    pages.push(&markdown[start..]);
+    pages
 }
 
 /// Convert any supported document (PDF, DOCX, PPTX, XLSX, HTML, EPUB) to Markdown.

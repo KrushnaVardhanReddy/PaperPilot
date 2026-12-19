@@ -50,7 +50,12 @@ pub(crate) fn order_page_spans_to_markdown(spans: &[LayoutSpan], page_height: f3
         let is_continuation = is_bottom
             && !has_marker
             && footnote_lines.last().map_or(false, |prev| {
-                (prev.y0 - line.y1) <= line_height.max(10.0) * 1.8
+                let vertical_gap = prev.y0 - line.y1;
+                let same_column = (line.x0 - prev.x0).abs() <= 40.0
+                    || (line.x0 < prev.x1 && prev.x0 < line.x1);
+                same_column
+                    && vertical_gap >= -4.0
+                    && vertical_gap <= line_height.max(10.0) * 1.8
             });
         if is_bottom && (is_smaller_font || has_marker || is_continuation) {
             footnote_lines.push(line);
@@ -110,7 +115,10 @@ fn group_spans_into_lines(spans: &[LayoutSpan]) -> Vec<TextLine> {
             let same_baseline = (last.y0 - s_y0).abs() <= y_tol;
             let inline_gap = s_x0 - last.x1;
             if same_baseline && inline_gap >= -4.0 && inline_gap <= max_inline_gap {
-                if !last.text.ends_with(' ') && !s.text.starts_with(' ') {
+                let space_threshold = (s.font_size.max(6.0)) * 0.15;
+                let has_explicit_space = last.text.ends_with(' ') || s.text.starts_with(' ');
+                if (has_explicit_space || inline_gap > space_threshold) && !last.text.ends_with(' ')
+                {
                     last.text.push(' ');
                 }
                 last.text.push_str(s.text.trim());

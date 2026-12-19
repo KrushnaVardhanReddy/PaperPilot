@@ -312,16 +312,35 @@ pub fn resolve_split_pages_dir(output: Option<&Path>, input: &Path) -> std::path
     }
 }
 
-/// Split Markdown on page boundaries (`\n\n---\n\n`) and write `page_001.md`, `page_002.md`, ...
-pub fn write_split_pages_markdown(
+fn clean_stale_page_files(out_dir: &Path) -> OperationResult<()> {
+    let entries = std::fs::read_dir(out_dir).map_err(paperpilot_core::error::PdfError::IoError)?;
+    for entry in entries {
+        let entry = entry.map_err(paperpilot_core::error::PdfError::IoError)?;
+        let path = entry.path();
+        if path.is_file() {
+            if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+                if let Some(stem) = name.strip_prefix("page_").and_then(|s| s.strip_suffix(".md")) {
+                    if !stem.is_empty() && stem.bytes().all(|b| b.is_ascii_digit()) {
+                        std::fs::remove_file(&path)
+                            .map_err(paperpilot_core::error::PdfError::IoError)?;
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Write explicit per-page Markdown strings to `page_001.md`, `page_002.md`, ...
+pub fn write_split_pages_list(
     output: Option<&Path>,
     input: &Path,
-    markdown: &str,
+    pages: &[String],
 ) -> OperationResult<std::path::PathBuf> {
     let out_dir = resolve_split_pages_dir(output, input);
     std::fs::create_dir_all(&out_dir).map_err(paperpilot_core::error::PdfError::IoError)?;
+    clean_stale_page_files(&out_dir)?;
 
-    let pages = paperpilot_pdf::operations::multiformat::split_markdown_pages(markdown);
     for (idx, page_content) in pages.iter().enumerate() {
         let filename = format!("page_{:03}.md", idx + 1);
         std::fs::write(out_dir.join(filename), page_content)
@@ -329,6 +348,19 @@ pub fn write_split_pages_markdown(
     }
 
     Ok(out_dir)
+}
+
+/// Split Markdown on page boundaries (`\n\n---\n\n`) and write `page_001.md`, `page_002.md`, ...
+pub fn write_split_pages_markdown(
+    output: Option<&Path>,
+    input: &Path,
+    markdown: &str,
+) -> OperationResult<std::path::PathBuf> {
+    let pages: Vec<String> = paperpilot_pdf::operations::multiformat::split_markdown_pages(markdown)
+        .into_iter()
+        .map(String::from)
+        .collect();
+    write_split_pages_list(output, input, &pages)
 }
 
 #[cfg(test)]

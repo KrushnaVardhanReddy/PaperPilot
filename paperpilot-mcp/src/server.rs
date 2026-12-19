@@ -4077,7 +4077,7 @@ impl PaperPilotMcpServer {
                     Err(e) => return Err(crate::error::to_mcp_error(e)),
                 };
 
-                let md_data = match detected {
+                let (md_data, per_page) = match detected {
                     paperpilot_pdf::operations::multiformat::DocumentFormat::Pdf => {
                         let mut doc = LopdfDocument::load(&std::path::PathBuf::from(&input))
                             .map_err(crate::error::to_mcp_error)?;
@@ -4089,18 +4089,22 @@ impl PaperPilotMcpServer {
                         }
                         op.execute(&mut doc).map_err(crate::error::to_mcp_error)?;
 
-                        op.extracted_markdown
+                        let md = op
+                            .extracted_markdown
                             .lock()
                             .unwrap()
                             .clone()
-                            .unwrap_or_default()
+                            .unwrap_or_default();
+                        let pages_vec = op.extracted_pages.lock().unwrap().clone();
+                        (md, pages_vec)
                     }
                     _ => {
-                        paperpilot_pdf::operations::multiformat::to_markdown_bytes(
+                        let md = paperpilot_pdf::operations::multiformat::to_markdown_bytes(
                             &raw_bytes,
                             format_hint.as_deref(),
                         )
-                        .map_err(crate::error::to_mcp_error)?
+                        .map_err(crate::error::to_mcp_error)?;
+                        (md, None)
                     }
                 };
 
@@ -4125,8 +4129,44 @@ impl PaperPilotMcpServer {
                             None,
                         )
                     })?;
-                    let pages =
-                        paperpilot_pdf::operations::multiformat::split_markdown_pages(&md_data);
+                    let entries = std::fs::read_dir(&out_dir).map_err(|e| {
+                        ErrorData::invalid_params(
+                            format!("Failed to read output directory: {}", e),
+                            None,
+                        )
+                    })?;
+                    for entry in entries {
+                        let entry = entry.map_err(|e| {
+                            ErrorData::invalid_params(
+                                format!("Failed to read directory entry: {}", e),
+                                None,
+                            )
+                        })?;
+                        let path = entry.path();
+                        if path.is_file() {
+                            if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+                                if let Some(stem) =
+                                    name.strip_prefix("page_").and_then(|s| s.strip_suffix(".md"))
+                                {
+                                    if !stem.is_empty() && stem.bytes().all(|b| b.is_ascii_digit())
+                                    {
+                                        std::fs::remove_file(&path).map_err(|e| {
+                                            ErrorData::invalid_params(
+                                                format!("Failed to remove stale page file: {}", e),
+                                                None,
+                                            )
+                                        })?;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    let pages = per_page.unwrap_or_else(|| {
+                        paperpilot_pdf::operations::multiformat::split_markdown_pages(&md_data)
+                            .into_iter()
+                            .map(String::from)
+                            .collect()
+                    });
                     for (idx, page_content) in pages.iter().enumerate() {
                         let filename = format!("page_{:03}.md", idx + 1);
                         std::fs::write(out_dir.join(filename), page_content).map_err(|e| {
