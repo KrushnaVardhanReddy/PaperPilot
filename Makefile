@@ -714,5 +714,6 @@ pr-agent-review:
 		assert base and tok, 'Missing Cloudflare/OpenAI AI credentials in .env'; \
 		assert pr, 'Pass PR_URL=https://github.com/.../pull/123'; \
 		assert gh_tok, 'Missing GITHUB_TOKEN / GH_TOKEN in .env (or gh auth login)'; \
-		env = {**os.environ, 'OPENAI__API_BASE': base.rstrip('/'), 'OPENAI__KEY': tok, 'GITHUB__USER_TOKEN': gh_tok, 'CONFIG__MODEL': 'openai/@cf/qwen/qwen2.5-coder-32b-instruct', 'CONFIG__CUSTOM_MODEL_MAX_TOKENS': '32768'}; \
+		env = {**os.environ, 'OPENAI__API_BASE': base.rstrip('/'), 'OPENAI__KEY': tok, 'GITHUB__USER_TOKEN': gh_tok, 'CONFIG__CUSTOM_MODEL_MAX_TOKENS': '32768'}; \
+		env.setdefault('CONFIG__MODEL', 'openai/@cf/qwen/qwen2.5-coder-32b-instruct'); \
 		sys.exit(subprocess.call(['pr-agent', '--pr_url', pr, 'review'], env=env))"

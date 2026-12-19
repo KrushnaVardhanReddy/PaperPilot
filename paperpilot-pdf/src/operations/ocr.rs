@@ -308,7 +308,7 @@ pub fn find_model(file_name: &str) -> Option<PathBuf> {
 
 impl PdfOperation for OcrOperationImpl {
     fn execute(&self, document: &mut dyn PdfDocument) -> OperationResult<()> {
-        let start_instant = std::time::Instant::now();
+        let start_instant = web_time::Instant::now();
         let mut executed_ocr = false;
         let mut detected_images_count = 0;
         // Collect words with their vertical coordinate for later sorting and line-breaking

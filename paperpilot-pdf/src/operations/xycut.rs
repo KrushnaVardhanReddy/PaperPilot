@@ -42,27 +42,36 @@ pub(crate) fn order_page_spans_to_markdown(spans: &[LayoutSpan], page_height: f3
         .collect();
 
     let mut body_lines = Vec::new();
-    let mut footnote_lines: Vec<TextLine> = Vec::new();
+    let mut footnote_lines: Vec<(TextLine, f32, usize)> = Vec::new();
+    let mut next_group_id: usize = 0;
 
     for line in filtered_lines {
         let is_bottom = line.y0 < bottom_threshold;
         let is_smaller_font = median_font > 0.0 && line.font_size < median_font * 0.88;
         let has_marker = starts_with_footnote_marker(&line.text);
-        let is_continuation = is_bottom
-            && !has_marker
-            && footnote_lines
+        let matched_group = if is_bottom && !has_marker {
+            footnote_lines
                 .iter()
                 .rev()
-                .find(|prev| {
+                .find(|(prev, _, _)| {
                     (line.x0 - prev.x0).abs() <= 40.0
                         || (line.x0 < prev.x1 && prev.x0 < line.x1)
                 })
-                .is_some_and(|prev| {
+                .filter(|(prev, _, _)| {
                     let vertical_gap = prev.y0 - line.y1;
                     vertical_gap >= -4.0 && vertical_gap <= line_height.max(10.0) * 1.8
-                });
-        if is_bottom && (is_smaller_font || has_marker || is_continuation) {
-            footnote_lines.push(line);
+                })
+                .map(|(_, col_x0, group_id)| (*col_x0, *group_id))
+        } else {
+            None
+        };
+        if let Some((group_col_x0, group_id)) = matched_group {
+            footnote_lines.push((line, group_col_x0, group_id));
+        } else if is_bottom && (is_smaller_font || has_marker) {
+            let group_id = next_group_id;
+            next_group_id += 1;
+            let group_col_x0 = line.x0;
+            footnote_lines.push((line, group_col_x0, group_id));
         } else {
             body_lines.push(line);
         }
@@ -73,19 +82,20 @@ pub(crate) fn order_page_spans_to_markdown(spans: &[LayoutSpan], page_height: f3
 
     if !footnote_lines.is_empty() {
         footnote_lines.sort_by(|a, b| {
-            let col_a = (a.x0 / 150.0).floor() as i32;
-            let col_b = (b.x0 / 150.0).floor() as i32;
-            col_a
-                .cmp(&col_b)
-                .then_with(|| b.y1.partial_cmp(&a.y1).unwrap_or(std::cmp::Ordering::Equal))
-                .then_with(|| a.x0.partial_cmp(&b.x0).unwrap_or(std::cmp::Ordering::Equal))
+            a.1.partial_cmp(&b.1)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a.2.cmp(&b.2))
+                .then_with(|| b.0.y1.partial_cmp(&a.0.y1).unwrap_or(std::cmp::Ordering::Equal))
+                .then_with(|| a.0.x0.partial_cmp(&b.0.x0).unwrap_or(std::cmp::Ordering::Equal))
         });
+        let ordered_footnotes: Vec<TextLine> =
+            footnote_lines.into_iter().map(|(line, _, _)| line).collect();
         if !out.is_empty() {
             out.push_str("\n\n---\n**Footnotes:**\n\n");
         } else {
             out.push_str("**Footnotes:**\n\n");
         }
-        out.push_str(&format_footnotes(&footnote_lines));
+        out.push_str(&format_footnotes(&ordered_footnotes));
     }
 
     out

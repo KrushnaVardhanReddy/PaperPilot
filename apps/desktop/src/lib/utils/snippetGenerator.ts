@@ -115,7 +115,8 @@ export function generateSnippets(target: SnippetTarget): GeneratedSnippets {
       const pagesStr = params.pages ? ` --pages "${params.pages}"` : '';
       const splitPagesStr = params.split_pages ? ' --split-pages' : '';
       cli = `paperpilot pdf-to-markdown --input "${input}"${pagesStr}${splitPagesStr} --output "${output}"`;
-      curl = `curl -X POST http://localhost:7823/api/v1/tools/pdf-to-markdown -F "file=@${input}"`;
+      const pagesCurl = params.pages ? ` -F "pages=${params.pages}"` : '';
+      curl = `curl -X POST http://localhost:7823/api/v1/pdf/pdf_to_markdown -F "file=@${input}"${pagesCurl} -F "split_pages=${Boolean(params.split_pages)}"`;
 
       const mcpArgs: any = { input, output };
       if (params.pages) mcpArgs.pages = params.pages;

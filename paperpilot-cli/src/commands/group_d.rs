@@ -374,8 +374,12 @@ pub fn write_split_pages_list(
     let mut written_files = Vec::with_capacity(pages.len());
     for (idx, page_content) in pages.iter().enumerate() {
         let filename = format!("page_{:03}.md", idx + 1);
-        std::fs::write(out_dir.join(&filename), page_content)
-            .map_err(paperpilot_core::error::PdfError::IoError)?;
+        if let Err(e) = std::fs::write(out_dir.join(&filename), page_content) {
+            for written in &written_files {
+                let _ = std::fs::remove_file(out_dir.join(written));
+            }
+            return Err(paperpilot_core::error::PdfError::IoError(e));
+        }
         written_files.push(filename);
     }
     let manifest_json = serde_json::to_string_pretty(&written_files)
