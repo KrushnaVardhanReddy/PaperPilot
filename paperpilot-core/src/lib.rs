@@ -2,6 +2,7 @@ pub mod diagnostics;
 pub mod document_source;
 pub mod error;
 pub mod events;
+pub mod license;
 pub mod ports;
 pub mod storage;
 pub mod traits;
