@@ -112,3 +112,19 @@ fn pdf_diff_e2e_detects_modified_clause_and_added_paragraph() {
             .contains("+3. Force majeure excuses delays beyond reasonable control.")
     );
 }
+
+#[test]
+fn pdf_diff_e2e_real_fixture_pdfs() {
+    let mc_path = std::path::Path::new("tests/fixtures/multicolumn_footnotes.pdf");
+    let postext_path = std::path::Path::new("../fixtures/80b7df11-9712-4782-b93e-eaf3a4e4e974.pdf");
+
+    let same = paperpilot_pdf::pdf_diff_paths(mc_path, mc_path, &PdfDiffOptions::default())
+        .expect("self-diff on multicolumn_footnotes.pdf should succeed");
+    assert!(same.identical);
+    assert!(same.unified_diff.is_empty());
+
+    let different = paperpilot_pdf::pdf_diff_paths(mc_path, postext_path, &PdfDiffOptions::default())
+        .expect("diff between multicolumn_footnotes.pdf and Postext PDF should succeed");
+    assert!(!different.identical);
+    assert!(!different.unified_diff.is_empty());
+}
