@@ -1295,7 +1295,44 @@ impl PdfOperation for PdfToMarkdownOperation {
                 None => (1..=page_count).collect(),
             };
 
-            for page_id in selected_pages {
+            let mut page_spans_cache = Vec::with_capacity(selected_pages.len());
+            let mut pages_for_repeating = Vec::with_capacity(selected_pages.len());
+            for &page_id in &selected_pages {
+                let i = page_id - 1;
+                let spans = pdf.extract_spans(i).unwrap_or_default();
+                let layout_spans: Vec<crate::operations::xycut::LayoutSpan> = spans
+                    .iter()
+                    .map(|s| crate::operations::xycut::LayoutSpan {
+                        x: s.bbox.x,
+                        y: s.bbox.y,
+                        width: s.bbox.width,
+                        height: s.bbox.height,
+                        font_size: s.font_size,
+                        text: s.text.clone(),
+                    })
+                    .collect();
+                let media_box_height = crate::operations::to_tree::page_media_box(
+                    &lopdf_doc.inner,
+                    page_id as u32,
+                )
+                .h;
+                let page_height = if media_box_height > 0.0 {
+                    media_box_height
+                } else {
+                    layout_spans
+                        .iter()
+                        .map(|s| s.y + s.height)
+                        .fold(792.0_f32, f32::max)
+                };
+                pages_for_repeating.push((layout_spans.clone(), page_height));
+                page_spans_cache.push((spans, layout_spans, page_height));
+            }
+            let repeating_margin_patterns =
+                crate::operations::xycut::detect_repeating_margin_headers_footers(
+                    &pages_for_repeating,
+                );
+
+            for (idx, &page_id) in selected_pages.iter().enumerate() {
                 let i = page_id - 1;
 
                 let obj_id = if i < page_nums.len() {
@@ -1365,35 +1402,13 @@ impl PdfOperation for PdfToMarkdownOperation {
                 if let Ok(raw_page_md) = pdf.to_markdown(i) {
                     md.push_str(&format!("# Page {}\n\n", page_id));
 
-                    let spans = pdf.extract_spans(i).unwrap_or_default();
-                    let layout_spans: Vec<crate::operations::xycut::LayoutSpan> = spans
-                        .iter()
-                        .map(|s| crate::operations::xycut::LayoutSpan {
-                            x: s.bbox.x,
-                            y: s.bbox.y,
-                            width: s.bbox.width,
-                            height: s.bbox.height,
-                            font_size: s.font_size,
-                            text: s.text.clone(),
-                        })
-                        .collect();
-                    let media_box_height = crate::operations::to_tree::page_media_box(
-                        &lopdf_doc.inner,
-                        page_id as u32,
-                    )
-                    .h;
-                    let page_height = if media_box_height > 0.0 {
-                        media_box_height
-                    } else {
-                        layout_spans
-                            .iter()
-                            .map(|s| s.y + s.height)
-                            .fold(792.0_f32, f32::max)
-                    };
-                    let xycut_md = crate::operations::xycut::order_page_spans_to_markdown(
-                        &layout_spans,
-                        page_height,
-                    );
+                    let (spans, layout_spans, page_height) = &page_spans_cache[idx];
+                    let xycut_md =
+                        crate::operations::xycut::order_page_spans_to_markdown_with_repeating(
+                            layout_spans,
+                            *page_height,
+                            &repeating_margin_patterns,
+                        );
                     let has_structured_md = raw_page_md.lines().any(|line| {
                         let t = line.trim_start();
                         t.starts_with('#')
@@ -1415,7 +1430,7 @@ impl PdfOperation for PdfToMarkdownOperation {
                         let mut closest_span = None;
                         let mut min_dist = f32::MAX;
 
-                        for span in &spans {
+                        for span in spans {
                             let span_y0 = span.bbox.y;
                             let dist = span_y0 - y1;
                             if dist >= -5.0 && dist < min_dist {
