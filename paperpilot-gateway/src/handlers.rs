@@ -3970,3 +3970,45 @@ pub async fn ocr_image(req: axum::extract::Request) -> impl IntoResponse {
 pub async fn to_tree(req: axum::extract::Request) -> impl IntoResponse {
     handle_tool(Path("to_tree".to_string()), req).await
 }
+/// Structural PDF Diff [Compare two PDFs structurally at the page and line level] [Input: .pdf | Output: .json]
+#[utoipa::path(
+    post,
+    path = "/api/v1/pdf/diff",
+    tag = "PDF Operations",
+    responses(
+        (status = 200, description = "Structural PDF Diff completed", body = ApiResponse),
+        (status = 400, description = "Invalid request arguments"),
+        (status = 500, description = "Execution error")
+    )
+)]
+pub async fn pdf_diff(req: axum::extract::Request) -> impl IntoResponse {
+    handle_tool(Path("pdf_diff".to_string()), req).await
+}
+/// PDF/UA Accessibility Linter [Audit a PDF against PDF/UA-1 (ISO 14289-1) accessibility requirements] [Input: .pdf | Output: .json]
+#[utoipa::path(
+    post,
+    path = "/api/v1/pdf/ua-lint",
+    tag = "PDF Operations",
+    responses(
+        (status = 200, description = "PDF/UA Accessibility Linter completed", body = ApiResponse),
+        (status = 400, description = "Invalid request arguments"),
+        (status = 500, description = "Execution error")
+    )
+)]
+pub async fn pdf_ua_lint(req: axum::extract::Request) -> impl IntoResponse {
+    handle_tool(Path("pdf_ua_lint".to_string()), req).await
+}
+/// PDF Steganographic Fingerprint [Embed or extract an invisible HMAC-SHA256 recipient fingerprint in a PDF] [Input: .pdf | Output: .pdf]
+#[utoipa::path(
+    post,
+    path = "/api/v1/pdf/fingerprint",
+    tag = "PDF Operations",
+    responses(
+        (status = 200, description = "PDF Steganographic Fingerprint completed", body = ApiResponse),
+        (status = 400, description = "Invalid request arguments"),
+        (status = 500, description = "Execution error")
+    )
+)]
+pub async fn pdf_fingerprint(req: axum::extract::Request) -> impl IntoResponse {
+    handle_tool(Path("pdf_fingerprint".to_string()), req).await
+}

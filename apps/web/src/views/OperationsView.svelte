@@ -167,6 +167,7 @@
     { id: 'pdf_timestamp', title: 'Cryptographic Timestamp', icon: '⏱️', category: 'security', releaseStatus: 'preview', description: 'Apply cryptographic document timestamping to prove existence at a specific time' },
     { id: 'pdf_change_permissions', title: 'Permissions', icon: '🛡️', category: 'security', releaseStatus: 'preview', description: 'Configure fine-grained PDF permission flags (printing, copying, annotations)' },
     { id: 'img_redact', title: 'Redact Image', icon: '⬛', category: 'security', releaseStatus: 'preview', description: 'Burn permanent opaque redaction boxes over sensitive image regions' },
+    { id: 'pdf_fingerprint', title: 'PDF Steganographic Fingerprint', icon: 'fingerprint', category: 'security', releaseStatus: 'preview', description: 'Embed or extract an invisible HMAC-SHA256 recipient fingerprint in a PDF' },
 
     { id: 'pdf_to_epub', title: 'PDF to EPUB', icon: '📚', category: 'convert', releaseStatus: 'preview', description: 'Convert PDF text and structure into a reflowable EPUB eBook format' },
     { id: 'pdf_extract_patterns', title: 'Extract Patterns', icon: '🔎', category: 'convert', releaseStatus: 'preview', description: 'Extract structured data, regex patterns (emails, URLs, phones), and keywords' },
@@ -178,6 +179,8 @@
     { id: 'img_convert', title: 'Convert Image', icon: '🔄', category: 'convert', releaseStatus: 'preview', description: 'Convert image formats between PNG, JPEG, WebP, BMP, and TIFF' },
     { id: 'img_crop_to_content', title: 'Crop to Content', icon: '✂️', category: 'convert', releaseStatus: 'preview', description: 'Automatically trim empty borders and margins around visual content' },
     { id: 'to_tree', title: 'Document to Tree', icon: '🌳', category: 'convert', releaseStatus: 'preview', description: 'Build a deterministic hierarchical bookmark and heading tree index with page ranges and token estimates for vectorless RAG.' },
+    { id: 'pdf_diff', title: 'Structural PDF Diff', icon: 'git-compare', category: 'convert', releaseStatus: 'preview', description: 'Compare two PDFs structurally at the page and line level' },
+    { id: 'pdf_ua_lint', title: 'PDF/UA Accessibility Linter', icon: 'shield-check', category: 'convert', releaseStatus: 'preview', description: 'Audit a PDF against PDF/UA-1 (ISO 14289-1) accessibility requirements' },
   ];
 
   const currentToolObj = $derived(tools.find((t) => t.id === activeTool));

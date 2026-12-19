@@ -1442,6 +1442,24 @@ export async function buildOperationArgs(toolId: string, context: OperationConte
                 output: customOutputPath || getOutputPath(`${docName.replace(/\.[^.]+$/i, '')}_tree.json`)
             };
             break;
+        case 'pdf_diff':
+            args = {
+                input: docPath,
+                output: customOutputPath || getOutputPath(`${docName.replace(/\.[^.]+$/i, '')}_output.json`)
+            };
+            break;
+        case 'pdf_ua_lint':
+            args = {
+                input: docPath,
+                output: customOutputPath || getOutputPath(`${docName.replace(/\.[^.]+$/i, '')}_output.json`)
+            };
+            break;
+        case 'pdf_fingerprint':
+            args = {
+                input: docPath,
+                output: customOutputPath || getOutputPath(`${docName.replace(/\.[^.]+$/i, '')}_output.pdf`)
+            };
+            break;
         default:
             args = {
                 input: docPath,
