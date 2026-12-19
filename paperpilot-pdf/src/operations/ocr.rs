@@ -38,10 +38,12 @@ pub trait OcrBackend: Send + Sync {
     fn recognize_image(&self, image_bytes: &[u8], options: &OcrOptions) -> OperationResult<OcrResult>;
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub struct OcrsBackend {
     engine: Mutex<rusto::RustO>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl OcrsBackend {
     pub fn new() -> OperationResult<Self> {
         let det_path = find_model("det.rten").or_else(|| find_model("det.onnx"));
@@ -68,6 +70,7 @@ impl OcrsBackend {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl OcrBackend for OcrsBackend {
     fn name(&self) -> &str {
         "ocrs"
@@ -314,7 +317,15 @@ impl PdfOperation for OcrOperationImpl {
         if let Some(lopdf_doc) = document.as_any_mut().downcast_mut::<LopdfDocument>() {
             let backend: Arc<dyn OcrBackend> = match &self.backend {
                 Some(b) => Arc::clone(b),
+                #[cfg(not(target_arch = "wasm32"))]
                 None => Arc::new(OcrsBackend::new()?),
+                #[cfg(target_arch = "wasm32")]
+                None => {
+                    return Err(paperpilot_core::error::PdfError::Other(
+                        "Default OcrsBackend is not available on wasm32; provide a custom OcrBackend"
+                            .to_string(),
+                    ));
+                }
             };
             let ocr_options = OcrOptions {
                 language: self.language.clone(),

@@ -4165,6 +4165,28 @@ impl PaperPilotMcpServer {
                             .map(String::from)
                             .collect()
                     });
+                    let previous_files: std::collections::HashSet<String> = if manifest_path.is_file() {
+                        std::fs::read_to_string(&manifest_path)
+                            .ok()
+                            .and_then(|c| serde_json::from_str::<Vec<String>>(&c).ok())
+                            .map(|v| v.into_iter().collect())
+                            .unwrap_or_default()
+                    } else {
+                        std::collections::HashSet::new()
+                    };
+                    for idx in 0..pages.len() {
+                        let filename = format!("page_{:03}.md", idx + 1);
+                        let target_path = out_dir.join(&filename);
+                        if target_path.exists() && !previous_files.contains(&filename) {
+                            return Err(ErrorData::invalid_params(
+                                format!(
+                                    "Refusing to overwrite untracked file '{}': not in .paperpilot-pages.json",
+                                    target_path.display()
+                                ),
+                                None,
+                            ));
+                        }
+                    }
                     let mut written_files = Vec::with_capacity(pages.len());
                     for (idx, page_content) in pages.iter().enumerate() {
                         let filename = format!("page_{:03}.md", idx + 1);

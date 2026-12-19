@@ -1953,7 +1953,10 @@
     const params: Record<string, any> = {
       input: docPath,
       output,
-      pages: splitPoints || extractPages || deletePages || rotatePages || "all",
+      pages:
+        rawToolId === "to_markdown" || toolId === "pdf-to-markdown" || rawToolId === "pdf_to_markdown"
+          ? markdownPages.trim() || undefined
+          : splitPoints || extractPages || deletePages || rotatePages || "all",
       angle: parseInt(rotateAngle, 10) || 90,
       text: watermarkText || "CONFIDENTIAL",
       opacity: watermarkOpacity / 100,
@@ -1985,7 +1988,6 @@
       occurrence: editTextOccurrence,
       match_case: editTextMatchCase,
       split_pages: splitPages,
-      pages: markdownPages.trim() || undefined,
     };
 
     const isImgCombineTool =

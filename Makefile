@@ -680,6 +680,7 @@ stats-watch:
 review-check:
 	cargo clippy --offline -p paperpilot-py -j 4 --no-deps -- -D warnings
 	cargo check --offline -j 4 -p penta-interface-e2e -p paperpilot-wasm -p paperpilot-mcp -p paperpilot-gateway -p paperpilot-cli
+	# Prerequisite: rustup target add wasm32-unknown-unknown
 	cargo check --offline -j 4 --target wasm32-unknown-unknown -p paperpilot-wasm
 	cargo test --offline -j 4 -p paperpilot-pdf --lib
 	cargo test --offline -j 4 -p paperpilot-cli --lib

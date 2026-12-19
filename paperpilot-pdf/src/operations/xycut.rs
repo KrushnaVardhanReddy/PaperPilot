@@ -17,6 +17,7 @@ struct TextLine {
     y1: f32,
     font_size: f32,
     text: String,
+    trailing_ws: bool,
 }
 
 /// Orders page spans using recursive XY-cut column detection and separates
@@ -72,8 +73,11 @@ pub(crate) fn order_page_spans_to_markdown(spans: &[LayoutSpan], page_height: f3
 
     if !footnote_lines.is_empty() {
         footnote_lines.sort_by(|a, b| {
-            b.y1.partial_cmp(&a.y1)
-                .unwrap_or(std::cmp::Ordering::Equal)
+            let col_a = (a.x0 / 150.0).floor() as i32;
+            let col_b = (b.x0 / 150.0).floor() as i32;
+            col_a
+                .cmp(&col_b)
+                .then_with(|| b.y1.partial_cmp(&a.y1).unwrap_or(std::cmp::Ordering::Equal))
                 .then_with(|| a.x0.partial_cmp(&b.x0).unwrap_or(std::cmp::Ordering::Equal))
         });
         if !out.is_empty() {
@@ -119,11 +123,13 @@ fn group_spans_into_lines(spans: &[LayoutSpan]) -> Vec<TextLine> {
             let inline_gap = s_x0 - last.x1;
             if same_baseline && inline_gap >= -4.0 && inline_gap <= max_inline_gap {
                 let space_threshold = (s.font_size.max(6.0)) * 0.15;
-                let has_explicit_space = last.text.ends_with(' ') || s.text.starts_with(' ');
+                let has_explicit_space =
+                    last.trailing_ws || s.text.starts_with(char::is_whitespace);
                 if (has_explicit_space || inline_gap > space_threshold) && !last.text.ends_with(' ')
                 {
                     last.text.push(' ');
                 }
+                last.trailing_ws = s.text.ends_with(char::is_whitespace);
                 last.text.push_str(s.text.trim());
                 last.x0 = last.x0.min(s_x0);
                 last.x1 = last.x1.max(s_x1);
@@ -140,6 +146,7 @@ fn group_spans_into_lines(spans: &[LayoutSpan]) -> Vec<TextLine> {
             y0: s_y0,
             y1: s_y1,
             font_size: s.font_size,
+            trailing_ws: s.text.ends_with(char::is_whitespace),
             text: s.text.trim().to_string(),
         });
     }

@@ -109,6 +109,23 @@ export function generateSnippets(target: SnippetTarget): GeneratedSnippets {
       embedJs = `await window.PaperPilot.executeTool('pdf_rotate', ${JSON.stringify(mcpArgs)});`;
       break;
     }
+    case 'pdf_to_markdown':
+    case 'pdf-to-markdown':
+    case 'to_markdown': {
+      const pagesStr = params.pages ? ` --pages "${params.pages}"` : '';
+      const splitPagesStr = params.split_pages ? ' --split-pages' : '';
+      cli = `paperpilot pdf-to-markdown --input "${input}"${pagesStr}${splitPagesStr} --output "${output}"`;
+      curl = `curl -X POST http://localhost:7823/api/v1/tools/pdf-to-markdown -F "file=@${input}"`;
+
+      const mcpArgs: any = { input, output };
+      if (params.pages) mcpArgs.pages = params.pages;
+      if (params.split_pages) mcpArgs.split_pages = true;
+
+      mcpToolCall = JSON.stringify({ name: "pdf_to_markdown", arguments: mcpArgs }, null, 2);
+      mcpAgentPrompt = `Please convert "${input}" to Markdown and save to "${output}".`;
+      embedJs = `await window.PaperPilot.executeTool('pdf_to_markdown', ${JSON.stringify(mcpArgs)});`;
+      break;
+    }
     case 'pdf_bates': {
       const prefix = params.prefix || '';
       const start = params.start_number || 1;

@@ -281,10 +281,12 @@ fn verify_key_matches_cert(cert: &Certificate, key: &ParsedPrivateKey) -> Operat
     let spki = &cert.tbs_certificate.subject_public_key_info;
     let matches = match key {
         ParsedPrivateKey::EcdsaP256(signing_key) => {
-            let cert_pub = p256::PublicKey::from_sec1_bytes(spki.subject_public_key.raw_bytes())
-                .map_err(|e| {
-                    PdfError::Other(format!("Failed to decode certificate ECDSA public key: {}", e))
-                })?;
+            let cert_spki_der = spki
+                .to_der()
+                .map_err(|e| PdfError::Other(format!("Failed to encode certificate SPKI: {}", e)))?;
+            let cert_pub = p256::PublicKey::from_public_key_der(&cert_spki_der).map_err(|e| {
+                PdfError::Other(format!("Failed to decode certificate ECDSA public key: {}", e))
+            })?;
             let key_pub: p256::PublicKey = signing_key.verifying_key().into();
             cert_pub == key_pub
         }

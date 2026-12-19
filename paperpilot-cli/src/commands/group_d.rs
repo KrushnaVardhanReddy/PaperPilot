@@ -345,6 +345,30 @@ pub fn write_split_pages_list(
 ) -> OperationResult<std::path::PathBuf> {
     let out_dir = resolve_split_pages_dir(output, input);
     std::fs::create_dir_all(&out_dir).map_err(paperpilot_core::error::PdfError::IoError)?;
+
+    let manifest_path = out_dir.join(SPLIT_PAGES_MANIFEST);
+    let previous_files: std::collections::HashSet<String> = if manifest_path.is_file() {
+        let content = std::fs::read_to_string(&manifest_path)
+            .map_err(paperpilot_core::error::PdfError::IoError)?;
+        serde_json::from_str::<Vec<String>>(&content)
+            .map(|v| v.into_iter().collect())
+            .unwrap_or_default()
+    } else {
+        std::collections::HashSet::new()
+    };
+
+    for idx in 0..pages.len() {
+        let filename = format!("page_{:03}.md", idx + 1);
+        let target_path = out_dir.join(&filename);
+        if target_path.exists() && !previous_files.contains(&filename) {
+            return Err(paperpilot_core::error::PdfError::InvalidInput(format!(
+                "Refusing to overwrite untracked file '{}': not in {}",
+                target_path.display(),
+                SPLIT_PAGES_MANIFEST
+            )));
+        }
+    }
+
     clean_stale_page_files(&out_dir)?;
 
     let mut written_files = Vec::with_capacity(pages.len());
