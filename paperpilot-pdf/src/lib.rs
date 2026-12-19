@@ -14,6 +14,10 @@ pub use operations::pdf_chunk::{
 pub use operations::pdf_diff::{
     DiffHunk, DiffKind, PageDiff, PdfDiffOptions, PdfDiffResult, pdf_diff_bytes, pdf_diff_paths,
 };
+pub use operations::pdf_fingerprint::{
+    PdfFingerprintOptions, PdfFingerprintPayload, pdf_fingerprint_embed_bytes,
+    pdf_fingerprint_embed_path, pdf_fingerprint_extract_bytes, pdf_fingerprint_extract_path,
+};
 pub use operations::pdf_ua_lint::{
     PdfUaIssue, PdfUaLintResult, PdfUaSeverity, pdf_ua_lint_bytes, pdf_ua_lint_path,
 };
