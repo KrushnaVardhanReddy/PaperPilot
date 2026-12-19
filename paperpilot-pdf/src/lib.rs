@@ -11,6 +11,9 @@ pub use operations::pdf_chunk::{
     ChunkOptions, ChunkResult, DocumentChunk, PdfChunkOperation, chunk_pdf_bytes, chunk_pdf_path,
     chunk_pdf_source, pdf_chunk_bytes,
 };
+pub use operations::pdf_diff::{
+    DiffHunk, DiffKind, PageDiff, PdfDiffOptions, PdfDiffResult, pdf_diff_bytes, pdf_diff_paths,
+};
 pub use operations::repair::RepairOperation;
 pub use paperpilot_core::document_source::{
     DEFAULT_MMAP_THRESHOLD_BYTES, DocumentSource, PageBatchIterator,

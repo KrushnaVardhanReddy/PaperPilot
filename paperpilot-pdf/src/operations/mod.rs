@@ -78,6 +78,7 @@ pub use search::{search_pdf_bytes, search_pdf_path, search_pdf_source};
 pub use table::extract_tables_bytes;
 pub use workflow::run_workflow_bytes;
 pub mod pdf_dedup_streams;
+pub mod pdf_diff;
 pub mod pdf_invert_colors;
 pub mod pdf_merge_alternate;
 pub mod pdf_posterize;
