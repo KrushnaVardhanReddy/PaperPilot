@@ -1647,6 +1647,24 @@ const TOOL_CATALOG: &[ToolCatalogEntry] = &[
         description: "Scaffolded to_tree operation.",
         category: "pdf",
     },
+        ToolCatalogEntry {
+        id: "pdf_diff",
+        name: "pdf_diff",
+        description: "Scaffolded pdf_diff operation.",
+        category: "pdf",
+    },
+        ToolCatalogEntry {
+        id: "pdf_ua_lint",
+        name: "pdf_ua_lint",
+        description: "Scaffolded pdf_ua_lint operation.",
+        category: "pdf",
+    },
+        ToolCatalogEntry {
+        id: "pdf_fingerprint",
+        name: "pdf_fingerprint",
+        description: "Scaffolded pdf_fingerprint operation.",
+        category: "pdf",
+    },
     // PENTA_SCAFFOLD_TOOL_CATALOG_MARKER
 ];
 

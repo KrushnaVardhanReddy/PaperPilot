@@ -274,6 +274,30 @@ pub enum Commands {
         #[arg(long, default_value_t = false)]
         include_bbox: bool,
     },
+    /// Structural PDF Diff: Compare two PDFs structurally at the page and line level
+    #[command(name = "pdf-diff")]
+    PdfDiff {
+        #[arg(long)]
+        input: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+    },
+    /// PDF/UA Accessibility Linter: Audit a PDF against PDF/UA-1 (ISO 14289-1) accessibility requirements
+    #[command(name = "pdf-ua-lint")]
+    PdfUaLint {
+        #[arg(long)]
+        input: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+    },
+    /// PDF Steganographic Fingerprint: Embed or extract an invisible HMAC-SHA256 recipient fingerprint in a PDF
+    #[command(name = "pdf-fingerprint")]
+    PdfFingerprint {
+        #[arg(long)]
+        input: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+    },
     /// Declarative multi-step document workflow execution
     Run {
         /// TOML .ppflow or JSON recipe

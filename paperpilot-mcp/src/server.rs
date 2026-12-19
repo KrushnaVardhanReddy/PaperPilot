@@ -5908,6 +5908,101 @@ impl PaperPilotMcpServer {
                     })
                 }
             }
+            "pdf_diff" => {
+                let input = get_string("input")?;
+                let right = args
+                    .get("right")
+                    .or_else(|| args.get("input_b"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string())
+                    .unwrap_or_else(|| input.clone());
+                let output = get_string("output")?;
+                ensure_parent_dir(&output)?;
+
+                let input_bytes = std::fs::read(&input)
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                let right_bytes = std::fs::read(&right)
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                let options = paperpilot_pdf::operations::pdf_diff::PdfDiffOptions::default();
+                let result = paperpilot_pdf::operations::pdf_diff::pdf_diff_bytes(&input_bytes, &right_bytes, &options)
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                let json_bytes = serde_json::to_vec_pretty(&result)
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+
+                std::fs::write(&output, json_bytes)
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+
+                Ok(OperationResult {
+                    data: Some(serde_json::json!({ "output_path": output, "result": result })),
+                    success: true,
+                    message: "Structural PDF Diff executed successfully".to_string(),
+                    output_path: Some(output),
+                    diff_detected: None,
+                })
+            }
+            "pdf_ua_lint" => {
+                let input = get_string("input")?;
+                let output = get_string("output")?;
+                ensure_parent_dir(&output)?;
+
+                let input_bytes = std::fs::read(&input)
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                let result = paperpilot_pdf::operations::pdf_ua_lint::pdf_ua_lint_bytes(&input_bytes)
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                let json_bytes = serde_json::to_vec_pretty(&result)
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+
+                std::fs::write(&output, json_bytes)
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+
+                Ok(OperationResult {
+                    data: Some(serde_json::json!({ "output_path": output, "result": result })),
+                    success: true,
+                    message: "PDF/UA Accessibility Linter executed successfully".to_string(),
+                    output_path: Some(output),
+                    diff_detected: None,
+                })
+            }
+            "pdf_fingerprint" => {
+                let input = get_string("input")?;
+                let output = get_string("output")?;
+                ensure_parent_dir(&output)?;
+
+                let input_bytes = std::fs::read(&input)
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                let mode = args.get("mode").and_then(|v| v.as_str()).unwrap_or("embed");
+                if mode == "extract" {
+                    let secret = args.get("secret").and_then(|v| v.as_str());
+                    let payload = paperpilot_pdf::operations::pdf_fingerprint::pdf_fingerprint_extract_bytes(&input_bytes, secret)
+                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                    let json_bytes = serde_json::to_vec_pretty(&payload)
+                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                    std::fs::write(&output, json_bytes)
+                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                } else {
+                    let mut options = paperpilot_pdf::operations::pdf_fingerprint::PdfFingerprintOptions::default();
+                    if let Some(recipient_id) = args.get("recipient_id").and_then(|v| v.as_str()) {
+                        options.recipient_id = recipient_id.to_string();
+                    } else if options.recipient_id.is_empty() {
+                        options.recipient_id = "default".to_string();
+                    }
+                    if let Some(secret) = args.get("secret").and_then(|v| v.as_str()) {
+                        options.secret = Some(secret.to_string());
+                    }
+                    let result = paperpilot_pdf::operations::pdf_fingerprint::pdf_fingerprint_embed_bytes(&input_bytes, &options)
+                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                    std::fs::write(&output, result)
+                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                }
+
+                Ok(OperationResult {
+                    data: Some(serde_json::json!({ "output_path": output })),
+                    success: true,
+                    message: "PDF Steganographic Fingerprint executed successfully".to_string(),
+                    output_path: Some(output),
+                    diff_detected: None,
+                })
+            }
             "pdf_sanitize" => {
                 let input = get_string("input")?;
                 let output = get_string("output")?;

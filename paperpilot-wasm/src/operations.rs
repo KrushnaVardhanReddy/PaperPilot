@@ -3052,3 +3052,37 @@ pub fn to_tree(input_bytes: &[u8], options_json: &str) -> OperationResult<Vec<u8
         .map_err(|e| PdfError::InvalidInput(format!("Invalid options: {}", e)))?;
     paperpilot_pdf::operations::to_tree::to_tree_bytes(input_bytes, &options)
 }
+
+pub fn pdf_diff(input_bytes: &[u8], options_json: &str) -> OperationResult<Vec<u8>> {
+    let options: paperpilot_pdf::operations::pdf_diff::PdfDiffOptions = serde_json::from_str(options_json)
+        .map_err(|e| PdfError::InvalidInput(format!("Invalid options: {}", e)))?;
+    let result = paperpilot_pdf::operations::pdf_diff::pdf_diff_bytes(input_bytes, input_bytes, &options)?;
+    serde_json::to_vec(&result)
+        .map_err(|e| PdfError::Other(format!("Failed to serialize diff result: {}", e)))
+}
+
+pub fn pdf_ua_lint(input_bytes: &[u8], _options_json: &str) -> OperationResult<Vec<u8>> {
+    let result = paperpilot_pdf::operations::pdf_ua_lint::pdf_ua_lint_bytes(input_bytes)?;
+    serde_json::to_vec(&result)
+        .map_err(|e| PdfError::Other(format!("Failed to serialize lint result: {}", e)))
+}
+
+pub fn pdf_fingerprint(input_bytes: &[u8], options_json: &str) -> OperationResult<Vec<u8>> {
+    let val: serde_json::Value = if options_json.trim().is_empty() {
+        serde_json::Value::Object(Default::default())
+    } else {
+        serde_json::from_str(options_json)
+            .map_err(|e| PdfError::InvalidInput(format!("Invalid options: {}", e)))?
+    };
+    let mut options = paperpilot_pdf::operations::pdf_fingerprint::PdfFingerprintOptions::default();
+    if let Some(recipient_id) = val.get("recipient_id").and_then(|v| v.as_str()) {
+        options.recipient_id = recipient_id.to_string();
+    }
+    if options.recipient_id.is_empty() {
+        options.recipient_id = "default".to_string();
+    }
+    if let Some(secret) = val.get("secret").and_then(|v| v.as_str()) {
+        options.secret = Some(secret.to_string());
+    }
+    paperpilot_pdf::operations::pdf_fingerprint::pdf_fingerprint_embed_bytes(input_bytes, &options)
+}
