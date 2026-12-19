@@ -699,3 +699,17 @@ BASE ?= main
 HEAD ?= HEAD
 ai-review:
 	python3 scripts/ai_review.py --base $(BASE) --head $(HEAD)
+
+# Run PR-Agent locally against a GitHub PR using Cloudflare Workers AI (OpenAI-compatible API)
+# Usage: make pr-agent-review PR_URL=https://github.com/KrushnaVardhanReddy/PaperPilot/pull/423
+pr-agent-review:
+	@python3 -c "import os, subprocess, sys; \
+		from pathlib import Path; \
+		[os.environ.setdefault(k.strip(), v.strip().strip('\"').strip(\"'\")) for n in ('.env', '.env.local') if Path(n).is_file() for l in Path(n).read_text().splitlines() if l.strip() and not l.strip().startswith('#') and '=' in l for k, v in [l.split('=', 1)]]; \
+		acct = os.environ.get('CLOUDFLARE_ACCOUNT_ID') or os.environ.get('CF_ACCOUNT_ID', ''); \
+		tok = os.environ.get('CLOUDFLARE_API_TOKEN') or os.environ.get('CF_API_TOKEN', ''); \
+		pr = os.environ.get('PR_URL', ''); \
+		assert acct and tok, 'Missing CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN in .env'; \
+		assert pr, 'Pass PR_URL=https://github.com/.../pull/123'; \
+		env = {**os.environ, 'OPENAI__API_BASE': f'https://api.cloudflare.com/client/v4/accounts/{acct}/ai/v1', 'OPENAI__KEY': tok, 'CONFIG__MODEL': 'openai/@cf/qwen/qwen2.5-coder-32b-instruct'}; \
+		sys.exit(subprocess.call(['pr-agent', '--pr_url', pr, 'review'], env=env))"
