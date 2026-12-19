@@ -1538,6 +1538,8 @@ impl PdfOperation for PdfToMarkdownOperation {
             extracted_pages_vec = page_blocks;
         }
 
+        let stitched_md = stitch_multipage_markdown_tables(&extracted_pages_vec);
+
         if let Ok(mut lock) = self.extracted_pages.lock() {
             *lock = Some(extracted_pages_vec);
         } else {
@@ -1545,13 +1547,122 @@ impl PdfOperation for PdfToMarkdownOperation {
         }
 
         if let Ok(mut lock) = self.extracted_markdown.lock() {
-            *lock = Some(md);
+            *lock = Some(stitched_md);
         } else {
             return Err(PdfError::Other("Failed to acquire mutex lock".to_string()));
         }
 
         Ok(())
     }
+}
+
+fn is_markdown_table_row(line: &str) -> bool {
+    let trimmed = line.trim();
+    trimmed.starts_with('|') && trimmed.len() > 1
+}
+
+fn parse_markdown_table_cells(line: &str) -> Vec<String> {
+    let trimmed = line.trim();
+    let inner = trimmed.strip_prefix('|').unwrap_or(trimmed);
+    let inner = inner.strip_suffix('|').unwrap_or(inner);
+    inner
+        .split('|')
+        .map(|cell| cell.trim().to_string())
+        .collect()
+}
+
+fn is_markdown_separator_row(line: &str) -> bool {
+    if !is_markdown_table_row(line) {
+        return false;
+    }
+    let cells = parse_markdown_table_cells(line);
+    !cells.is_empty()
+        && cells
+            .iter()
+            .all(|c| !c.is_empty() && c.chars().all(|ch| ch == '-' || ch == ':'))
+}
+
+/// Stitch Markdown tables that split across consecutive page breaks.
+///
+/// If page `N` ends with a Markdown table and page `N+1` starts with a Markdown table
+/// having the same column count, they are merged into one table. Repeated header + separator
+/// rows at the start of page `N+1`'s table are deduplicated.
+pub fn stitch_multipage_markdown_tables(pages_md: &[String]) -> String {
+    if pages_md.is_empty() {
+        return String::new();
+    }
+
+    let mut acc_lines: Vec<String> = pages_md[0].lines().map(String::from).collect();
+    let mut ends_with_newline = pages_md[0].ends_with('\n');
+
+    for page in &pages_md[1..] {
+        let page_lines: Vec<&str> = page.lines().collect();
+        let next_ends_with_newline = page.ends_with('\n');
+
+        let prev_table = {
+            let mut end = acc_lines.len();
+            while end > 0 && acc_lines[end - 1].trim().is_empty() {
+                end -= 1;
+            }
+            if end > 0 && is_markdown_table_row(&acc_lines[end - 1]) {
+                let mut start = end - 1;
+                while start > 0 && is_markdown_table_row(&acc_lines[start - 1]) {
+                    start -= 1;
+                }
+                let header_cells = parse_markdown_table_cells(&acc_lines[start]);
+                Some((end, header_cells))
+            } else {
+                None
+            }
+        };
+
+        let next_table = {
+            let mut start = 0;
+            while start < page_lines.len() && page_lines[start].trim().is_empty() {
+                start += 1;
+            }
+            if start < page_lines.len() && is_markdown_table_row(page_lines[start]) {
+                let mut end = start;
+                while end + 1 < page_lines.len() && is_markdown_table_row(page_lines[end + 1]) {
+                    end += 1;
+                }
+                let header_cells = parse_markdown_table_cells(page_lines[start]);
+                Some((start, end, header_cells))
+            } else {
+                None
+            }
+        };
+
+        if let (Some((prev_end, prev_header)), Some((next_start, next_end, next_header))) =
+            (prev_table, next_table)
+            && !prev_header.is_empty()
+            && prev_header.len() == next_header.len()
+        {
+            acc_lines.truncate(prev_end);
+            let mut skip_until = next_start;
+            if next_header == prev_header {
+                skip_until += 1;
+                if skip_until <= next_end && is_markdown_separator_row(page_lines[skip_until]) {
+                    skip_until += 1;
+                }
+            }
+            for line in &page_lines[skip_until..] {
+                acc_lines.push((*line).to_string());
+            }
+        } else {
+            for line in &page_lines {
+                acc_lines.push((*line).to_string());
+            }
+        }
+
+        ends_with_newline = next_ends_with_newline;
+    }
+
+    let mut out = acc_lines.join("\n");
+    if ends_with_newline && !out.ends_with('\n') {
+        out.push('\n');
+    }
+    out
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -3426,5 +3537,38 @@ mod tests {
         doc.inner.save_to(&mut bytes).unwrap();
         assert!(!bytes.is_empty());
         assert!(bytes.starts_with(b"%PDF-"));
+    }
+
+    #[test]
+    fn test_stitch_multipage_tables_with_repeated_header() {
+        let p1 = "# Page 1\n\n| Name | Role | Score |\n| --- | --- | --- |\n| Alice | Eng | 95 |\n\n".to_string();
+        let p2 = "| Name | Role | Score |\n| --- | --- | --- |\n| Bob | PM | 88 |\n\n".to_string();
+        let merged = super::stitch_multipage_markdown_tables(&[p1, p2]);
+        let expected = "# Page 1\n\n| Name | Role | Score |\n| --- | --- | --- |\n| Alice | Eng | 95 |\n| Bob | PM | 88 |\n";
+        assert_eq!(merged, expected);
+    }
+
+    #[test]
+    fn test_stitch_multipage_tables_without_repeated_header() {
+        let p1 = "| Name | Role | Score |\n| --- | --- | --- |\n| Alice | Eng | 95 |\n\n".to_string();
+        let p2 = "| Bob | PM | 88 |\n| Carol | QA | 92 |\n\n".to_string();
+        let merged = super::stitch_multipage_markdown_tables(&[p1, p2]);
+        let expected = "| Name | Role | Score |\n| --- | --- | --- |\n| Alice | Eng | 95 |\n| Bob | PM | 88 |\n| Carol | QA | 92 |\n";
+        assert_eq!(merged, expected);
+    }
+
+    #[test]
+    fn test_stitch_multipage_tables_different_cols_or_prose_not_merged() {
+        // Different column count
+        let p1 = "| A | B |\n| --- | --- |\n| 1 | 2 |\n\n".to_string();
+        let p2 = "| X | Y | Z |\n| --- | --- | --- |\n| 3 | 4 | 5 |\n\n".to_string();
+        let diff_cols = super::stitch_multipage_markdown_tables(&[p1.clone(), p2]);
+        assert!(diff_cols.contains("| 1 | 2 |\n\n| X | Y | Z |"));
+
+        // Intervening prose on page 2
+        let p2_prose = "Some intervening paragraph.\n\n| A | B |\n| --- | --- |\n| 3 | 4 |\n\n".to_string();
+        let with_prose = super::stitch_multipage_markdown_tables(&[p1, p2_prose]);
+        assert!(with_prose.contains("Some intervening paragraph."));
+        assert_eq!(with_prose.matches("| --- | --- |").count(), 2);
     }
 }
