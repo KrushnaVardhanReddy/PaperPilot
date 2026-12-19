@@ -588,6 +588,11 @@
         "description": "Trigger hard boundary splits on # / ## headings (default: true).",
         "type": "boolean"
       },
+      "include_bbox": {
+        "default": false,
+        "description": "Include bounding-box citation coordinates on each chunk (default: false).",
+        "type": "boolean"
+      },
       "input": {
         "description": "Path to the input PDF file.",
         "type": "string"
@@ -1063,6 +1068,11 @@
           "csv"
         ],
         "type": "string"
+      },
+      "include_bbox": {
+        "default": false,
+        "description": "Include bounding-box citation coordinates on each table (default: false).",
+        "type": "boolean"
       },
       "input": {
         "description": "Path to the input PDF file.",
@@ -2182,13 +2192,25 @@
   "pdf_to_markdown": {
     "additionalProperties": false,
     "properties": {
+      "format": {
+        "description": "Optional input format hint (e.g. pdf, docx, html, txt, md, csv, json).",
+        "type": "string"
+      },
       "input": {
         "description": "Path to the input PDF file.",
         "type": "string"
       },
       "output": {
-        "description": "Destination path for the output .md file.",
+        "description": "Destination path for the output .md file (or directory when split_pages is true).",
         "type": "string"
+      },
+      "pages": {
+        "description": "Optional 1-based inclusive page numbers or ranges (e.g. '3' or '1-5,10') for PDF inputs.",
+        "type": "string"
+      },
+      "split_pages": {
+        "description": "When true, write per-page Markdown files (page_001.md, page_002.md, ...) into the output directory (or <stem>_pages/ if output is a file).",
+        "type": "boolean"
       }
     },
     "required": [

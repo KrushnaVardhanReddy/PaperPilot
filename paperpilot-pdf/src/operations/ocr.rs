@@ -38,10 +38,12 @@ pub trait OcrBackend: Send + Sync {
     fn recognize_image(&self, image_bytes: &[u8], options: &OcrOptions) -> OperationResult<OcrResult>;
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub struct OcrsBackend {
     engine: Mutex<rusto::RustO>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl OcrsBackend {
     pub fn new() -> OperationResult<Self> {
         let det_path = find_model("det.rten").or_else(|| find_model("det.onnx"));
@@ -68,6 +70,7 @@ impl OcrsBackend {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl OcrBackend for OcrsBackend {
     fn name(&self) -> &str {
         "ocrs"
@@ -108,8 +111,10 @@ impl OcrBackend for OcrsBackend {
             Ok(rusto::rusto_ocr::DetectTextResult::Structured(results)) => results,
             Ok(_) => Vec::new(),
             Err(err) => {
-                eprintln!("Warning: detect_text error on page: {:?}", err);
-                Vec::new()
+                return Err(paperpilot_core::error::PdfError::Other(format!(
+                    "OCR text detection failed: {:?}",
+                    err
+                )));
             }
         };
 
@@ -303,7 +308,7 @@ pub fn find_model(file_name: &str) -> Option<PathBuf> {
 
 impl PdfOperation for OcrOperationImpl {
     fn execute(&self, document: &mut dyn PdfDocument) -> OperationResult<()> {
-        let start_instant = std::time::Instant::now();
+        let start_instant = web_time::Instant::now();
         let mut executed_ocr = false;
         let mut detected_images_count = 0;
         // Collect words with their vertical coordinate for later sorting and line-breaking
@@ -312,7 +317,15 @@ impl PdfOperation for OcrOperationImpl {
         if let Some(lopdf_doc) = document.as_any_mut().downcast_mut::<LopdfDocument>() {
             let backend: Arc<dyn OcrBackend> = match &self.backend {
                 Some(b) => Arc::clone(b),
+                #[cfg(not(target_arch = "wasm32"))]
                 None => Arc::new(OcrsBackend::new()?),
+                #[cfg(target_arch = "wasm32")]
+                None => {
+                    return Err(paperpilot_core::error::PdfError::Other(
+                        "Default OcrsBackend is not available on wasm32; provide a custom OcrBackend"
+                            .to_string(),
+                    ));
+                }
             };
             let ocr_options = OcrOptions {
                 language: self.language.clone(),

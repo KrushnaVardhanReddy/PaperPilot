@@ -1,4 +1,4 @@
-# Spec 190: v0.1.2 Self-Contained Google Colab Notebook Suite
+# Spec 190: v0.12.0 Self-Contained Google Colab Notebook Suite
 
 ## Overview
 Provide a suite of 7 self-contained Google Colab notebooks in `paperpilot-py/examples/` that demonstrate PaperPilot's core capabilities and AI framework integrations without requiring any local repository files or manual setup.

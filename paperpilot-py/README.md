@@ -23,6 +23,8 @@ with open("document.pdf", "rb") as f:
 
 # Convert PDF to clean Markdown for LLM context
 markdown = paperpilot.to_markdown(pdf)
+pages = paperpilot.to_markdown(pdf, split_pages=True)  # list[str], one per page
+subset = paperpilot.to_markdown(pdf, pages="1-3,5")   # 1-based inclusive page selection
 
 # Chunk into token-bounded RAG segments
 chunks = paperpilot.chunk_rag(pdf, max_tokens=512, overlap=50)

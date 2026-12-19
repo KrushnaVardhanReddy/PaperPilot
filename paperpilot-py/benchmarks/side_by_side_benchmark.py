@@ -3,6 +3,10 @@
 
 Usage:
     python3 paperpilot-py/benchmarks/side_by_side_benchmark.py
+
+Optional fixtures:
+    - QPDF corpus: `paperpilot-pdf/tests/fixtures/qpdf/*.pdf` (see `scripts/` or QPDF repo)
+    - Attention paper: `curl -L -o /tmp/1706.03762.pdf https://arxiv.org/pdf/1706.03762`
 """
 
 from __future__ import annotations
@@ -20,11 +24,15 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURES_DIR = REPO_ROOT / "paperpilot-pdf" / "tests" / "fixtures"
 
 DEFAULT_PDFS = [
-    FIXTURES_DIR / "qpdf" / "11-pages-with-labels.pdf",
-    FIXTURES_DIR / "qpdf" / "11-pages.pdf",
-    FIXTURES_DIR / "qpdf" / "annotations-rotated-90.pdf",
-    FIXTURES_DIR / "sample.pdf",
-    Path("/tmp/1706.03762.pdf"),
+    p
+    for p in [
+        FIXTURES_DIR / "sample.pdf",
+        FIXTURES_DIR / "qpdf" / "11-pages-with-labels.pdf",
+        FIXTURES_DIR / "qpdf" / "11-pages.pdf",
+        FIXTURES_DIR / "qpdf" / "annotations-rotated-90.pdf",
+        Path("/tmp/1706.03762.pdf"),
+    ]
+    if p.exists()
 ]
 
 WARM_RUNS = 5
@@ -226,6 +234,10 @@ def main() -> None:
         ]
         for name, py_bin in jobs:
             if not Path(py_bin).exists():
+                print(
+                    f"Setup error: interpreter {py_bin!r} for {name!r} not found.",
+                    file=sys.stderr,
+                )
                 continue
             proc = subprocess.run(
                 [py_bin, __file__, "--worker", name, "--pdf", str(pdf)],
@@ -236,6 +248,13 @@ def main() -> None:
             data = json.loads(proc.stdout.strip().splitlines()[-1])
             data["fixture"] = rel_pdf
             all_rows.append(data)
+
+    if not all_rows:
+        print(
+            "Setup error: no benchmark jobs ran (check --pp-python / --bench-python).",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
     print(json.dumps(all_rows, indent=2))
 

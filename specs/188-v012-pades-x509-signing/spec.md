@@ -1,17 +1,17 @@
-# Spec 188: Full PAdES / X.509 Cryptographic Signing & Verification
+# Spec 188: Detached CMS / X.509 Cryptographic Signing & Verification
 
 ## Overview
 Implement real detached PKCS#7 / CMS cryptographic signing and verification in `paperpilot-pdf` (`src/operations/signature.rs` and `verify_signatures`), supporting X.509 certificates and private keys in PEM/DER format over PDF `/ByteRange` bytes.
 
 ## Requirements
 
-### 1. Cryptographic Signing (`sign_pdf_bytes` / `SignatureOperation`)
+### 1. Cryptographic Signing (`sign_pdf_bytes`)
 - **Inputs**:
   - PDF bytes (`&[u8]`)
   - `SigningConfig` (optional X.509 certificate in PEM or DER, optional private key in PEM or DER, optional signer name, reason, location, contact info).
 - **Behavior**:
   - When certificate and private key are provided:
-    - Prepare a PDF signature dictionary (`/Type /Sig`, `/Filter /Adobe.PPKLite`, `/SubFilter /ETSI.CAdES.detached` or `/adbe.pkcs7.detached`, `/ByteRange [0 a b c]`, `/Contents <hex_padded_placeholder>`).
+    - Prepare a PDF signature dictionary (`/Type /Sig`, `/Filter /Adobe.PPKLite`, `/SubFilter /adbe.pkcs7.detached`, `/ByteRange [0 a b c]`, `/Contents <hex_padded_placeholder>`).
     - Attach/update `/AcroForm` with `/SigFlags 3` and `/Fields` containing the signature widget annotation.
     - Serialize the PDF with placeholder `/ByteRange` and `/Contents`.
     - Compute the exact `/ByteRange [0, offset_before_contents, offset_after_contents, remaining_len]` over the serialized PDF bytes.

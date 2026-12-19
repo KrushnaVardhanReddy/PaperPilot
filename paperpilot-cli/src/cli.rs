@@ -693,6 +693,12 @@ pub enum ExtractionCommands {
         css_preset: Option<String>,
         #[arg(long)]
         inline_css: Option<String>,
+        /// Split Markdown output into per-page files (page_001.md, page_002.md, ...)
+        #[arg(long)]
+        split_pages: bool,
+        /// Page selection (1-based inclusive, e.g. "3" or "1-5,10") for PDF-to-Markdown
+        #[arg(long)]
+        pages: Option<String>,
     },
 }
 
@@ -906,6 +912,12 @@ pub enum ExtendedPdfCommands {
         input: PathBuf,
         #[arg(long)]
         output: PathBuf,
+        /// Split Markdown output into per-page files (page_001.md, page_002.md, ...)
+        #[arg(long)]
+        split_pages: bool,
+        /// Page selection (1-based inclusive, e.g. "3" or "1-5,10")
+        #[arg(long)]
+        pages: Option<String>,
     },
     #[command(name = "pdf-to-json")]
     PdfToJson {

@@ -15,6 +15,16 @@
 
 ---
 
+## ✅ Pre-Release Local Checklist (Before Triggering `release.yml`)
+
+Run these locally **before** merging to `main` and triggering `Release Build & Publish`:
+1. **`make review-check`** — runs `clippy`, workspace `cargo check`, `wasm32-unknown-unknown` check, Rust unit tests (`paperpilot-pdf`, `paperpilot-cli`, `paperpilot-mcp`), `mypy`, `apps/web`, and `apps/desktop`.
+2. **`wasm-pack build --target web --release paperpilot-wasm`** — verifies the exact CI WASM release build.
+3. **`make ai-review BASE=main HEAD=HEAD`** — runs the local adversarial diff review (`scripts/ai_review.py`) with 0 rate limits.
+4. **Post-merge sanity check**: after merging `feature/dev` -> `main`, verify `git diff feature/dev main -- paperpilot-pdf/Cargo.toml paperpilot-wasm/Cargo.toml` is empty before triggering `release.yml`.
+
+---
+
 ## 🛠️ Architectural & Operational Rules
 
 1. **System Resource Constraint (`-j 4` is MANDATORY on local machine):**
@@ -83,7 +93,7 @@ graphify-rs build
 
 ## 🚀 What You Should Do Next
 
-1. **Release `usepaperpilot` v0.11.0 (and integrations) via GitHub Actions**: Bump the package version to `0.11.0` in `paperpilot-py/pyproject.toml` and `paperpilot-py/Cargo.toml`, merge `feature/v0.11.0`, and tag/release `v0.11.0`. `.github/workflows/pypi.yml` automatically publishes `usepaperpilot` and then builds and publishes `integrations/langchain-paperpilot`, `integrations/llama-index-readers-paperpilot`, and `integrations/haystack-paperpilot` to PyPI.
+1. **Release `usepaperpilot` v0.12.0 (and integrations) via GitHub Actions**: Bump the package version to `0.12.0` in `paperpilot-py/pyproject.toml` and `paperpilot-py/Cargo.toml`, merge `feature/v0.12.0`, and tag/release `v0.12.0`. `.github/workflows/pypi.yml` automatically publishes `usepaperpilot` and then builds and publishes `integrations/langchain-paperpilot`, `integrations/llama-index-readers-paperpilot`, and `integrations/haystack-paperpilot` to PyPI.
 2. **Open a PR to `github.com/langchain-ai/docs`**:
    - From `KrushnaVardhanReddy/LangChaindDocs:feat/paperpilot-document-loader` → `langchain-ai/docs:main`.
 3. **Publish Showcase Posts**:

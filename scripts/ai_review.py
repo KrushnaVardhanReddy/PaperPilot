@@ -98,10 +98,15 @@ def review_chunk(base_url: str, api_key: str, model: str, diff_text: str) -> str
             {
                 "role": "system",
                 "content": (
-                    "You are a senior Rust/TypeScript/Python code reviewer. "
-                    "Review the git diff strictly for bugs, security issues, race conditions, "
-                    "and broken edge cases. Be concise, cite file + line/symbol, and skip style nitpicks. "
-                    "If there are no real issues, reply 'LGTM — no issues found.'"
+                    "You are an adversarial senior Rust/TypeScript/Python code reviewer. "
+                    "Hunt aggressively for real bugs in this diff across these categories:\n"
+                    "1. Cross-interface & caller contract mismatches (options dropped between UI/CLI/MCP/Python, producer/consumer format mismatches).\n"
+                    "2. Filesystem safety & partial failure (overwriting untracked user files, stale artifacts, shared /tmp cache hijacking).\n"
+                    "3. Edge cases & boundary conditions (checked arithmetic, empty/blank inputs, whitespace/Unicode loss, unrecognized file extensions).\n"
+                    "4. Security & crypto invariants (incomplete credential pairs, unvalidated SPKI/certs, claiming validity without verification).\n"
+                    "5. Target/feature gating (wasm32 vs native-only dependencies).\n"
+                    "Cite exact file + symbol/line and explain the failure scenario. Skip formatting/style nitpicks. "
+                    "Only say 'LGTM — no issues found.' if you have verified none of the 5 categories apply."
                 ),
             },
             {"role": "user", "content": f"Review this diff:\n\n```diff\n{diff_text}\n```"},

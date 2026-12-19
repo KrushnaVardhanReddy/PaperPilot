@@ -40,7 +40,6 @@ pub struct SignatureVerificationResult {
 }
 
 pub struct SignatureOperation {
-    #[allow(dead_code)]
     config: SigningConfig,
 }
 
@@ -64,6 +63,12 @@ impl Default for SignatureOperation {
 
 impl PdfOperation for SignatureOperation {
     fn execute(&self, document: &mut dyn PdfDocument) -> OperationResult<()> {
+        if self.config.cert_bytes.is_some() || self.config.key_bytes.is_some() {
+            return Err(PdfError::UnsupportedOperation(
+                "Credentialed signing requires sign_pdf_bytes".into(),
+            ));
+        }
+
         let lopdf_doc = document
             .as_any_mut()
             .downcast_mut::<LopdfDocument>()
@@ -189,7 +194,9 @@ fn build_cms_detached_signature(
             use rsa::pkcs1v15::SigningKey;
             use rsa::signature::SignatureEncoding;
             let signing_key = SigningKey::<rsa::sha2::Sha256>::new(rsa_key.clone());
-            let sig = signing_key.sign(data_to_sign);
+            let sig = signing_key
+                .try_sign(data_to_sign)
+                .map_err(|e| PdfError::Other(format!("RSA signing failed: {}", e)))?;
             (sig.to_vec(), SHA_256_WITH_RSA_ENCRYPTION)
         }
     };
@@ -268,7 +275,151 @@ fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|w| w == needle)
 }
 
+fn verify_key_matches_cert(cert: &Certificate, key: &ParsedPrivateKey) -> OperationResult<()> {
+    use pkcs8::DecodePublicKey;
+
+    let spki = &cert.tbs_certificate.subject_public_key_info;
+    let matches = match key {
+        ParsedPrivateKey::EcdsaP256(signing_key) => {
+            let cert_spki_der = spki
+                .to_der()
+                .map_err(|e| PdfError::Other(format!("Failed to encode certificate SPKI: {}", e)))?;
+            let cert_pub = p256::PublicKey::from_public_key_der(&cert_spki_der).map_err(|e| {
+                PdfError::Other(format!("Failed to decode certificate ECDSA public key: {}", e))
+            })?;
+            let key_pub: p256::PublicKey = signing_key.verifying_key().into();
+            cert_pub == key_pub
+        }
+        ParsedPrivateKey::Rsa(rsa_key) => {
+            let cert_spki_der = spki
+                .to_der()
+                .map_err(|e| PdfError::Other(format!("Failed to encode certificate SPKI: {}", e)))?;
+            let cert_pub = rsa::RsaPublicKey::from_public_key_der(&cert_spki_der).map_err(|e| {
+                PdfError::Other(format!("Failed to decode certificate RSA public key: {}", e))
+            })?;
+            let key_pub = rsa_key.to_public_key();
+            cert_pub == key_pub
+        }
+    };
+
+    if !matches {
+        return Err(PdfError::Other(
+            "Certificate public key does not match private key".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn attach_widget_to_acroform(
+    inner: &mut lopdf::Document,
+    widget_id: lopdf::ObjectId,
+) -> OperationResult<()> {
+    let catalog_ref = inner
+        .trailer
+        .get(b"Root")
+        .and_then(|r| r.as_reference())
+        .map_err(|e| PdfError::Other(format!("Missing Root reference: {:?}", e)))?;
+
+    let af_ref_opt = inner
+        .get_object(catalog_ref)
+        .and_then(|o| o.as_dict())
+        .ok()
+        .and_then(|cat| cat.get(b"AcroForm").ok())
+        .and_then(|af| af.as_reference().ok());
+
+    let fields_ref_opt = if let Some(af_ref) = af_ref_opt {
+        let af_dict = inner
+            .get_object(af_ref)
+            .and_then(|o| o.as_dict())
+            .map_err(|e| PdfError::Other(format!("Invalid /AcroForm object: {:?}", e)))?;
+        af_dict.get(b"Fields").ok().and_then(|f| f.as_reference().ok())
+    } else {
+        let catalog = inner
+            .get_object(catalog_ref)
+            .and_then(|o| o.as_dict())
+            .map_err(|e| PdfError::Other(format!("Invalid Catalog object: {:?}", e)))?;
+        let af_dict = catalog
+            .get(b"AcroForm")
+            .and_then(|af| af.as_dict())
+            .map_err(|e| PdfError::Other(format!("Missing or invalid /AcroForm: {:?}", e)))?;
+        af_dict.get(b"Fields").ok().and_then(|f| f.as_reference().ok())
+    };
+
+    if let Some(fields_ref) = fields_ref_opt {
+        let fields_arr = inner
+            .get_object_mut(fields_ref)
+            .and_then(|o| o.as_array_mut())
+            .map_err(|e| PdfError::Other(format!("Invalid /AcroForm /Fields array: {:?}", e)))?;
+        fields_arr.push(lopdf::Object::Reference(widget_id));
+        return Ok(());
+    }
+
+    let af_dict = if let Some(af_ref) = af_ref_opt {
+        inner
+            .get_object_mut(af_ref)
+            .and_then(|o| o.as_dict_mut())
+            .map_err(|e| PdfError::Other(format!("Invalid /AcroForm dict: {:?}", e)))?
+    } else {
+        inner
+            .get_object_mut(catalog_ref)
+            .and_then(|o| o.as_dict_mut())
+            .and_then(|cat| cat.get_mut(b"AcroForm"))
+            .and_then(|af| af.as_dict_mut())
+            .map_err(|e| PdfError::Other(format!("Missing or invalid inline /AcroForm: {:?}", e)))?
+    };
+
+    if af_dict.has(b"Fields") {
+        let fields_arr = af_dict
+            .get_mut(b"Fields")
+            .and_then(|f| f.as_array_mut())
+            .map_err(|e| PdfError::Other(format!("Invalid /AcroForm /Fields entry: {:?}", e)))?;
+        fields_arr.push(lopdf::Object::Reference(widget_id));
+    } else {
+        af_dict.set(
+            "Fields",
+            lopdf::Object::Array(vec![lopdf::Object::Reference(widget_id)]),
+        );
+    }
+
+    Ok(())
+}
+
 pub fn sign_pdf_bytes(input_bytes: &[u8], config: &SigningConfig) -> OperationResult<Vec<u8>> {
+    if verify_signatures(input_bytes)?
+        .iter()
+        .any(|sig| !sig.is_structural_only)
+    {
+        return Err(PdfError::UnsupportedOperation(
+            "Incremental signing of already-signed PDFs is not supported".into(),
+        ));
+    }
+
+    let (cert_bytes, key_bytes) = match (&config.cert_bytes, &config.key_bytes) {
+        (None, None) => {
+            let mut inner = lopdf::Document::load_mem(input_bytes)
+                .map_err(|e| PdfError::ParseError(e.to_string()))?;
+            let mut doc = LopdfDocument {
+                inner,
+                original_bytes: None,
+                source: None,
+            };
+            SignatureOperation::new().execute(&mut doc)?;
+            inner = doc.inner;
+            let mut out = Vec::new();
+            inner
+                .save_to(&mut out)
+                .map_err(|e| PdfError::Other(format!("Failed to save PDF: {}", e)))?;
+            return Ok(out);
+        }
+        (Some(_), None) | (None, Some(_)) => {
+            return Err(PdfError::InvalidInput(
+                "Both certificate and private key must be provided for cryptographic signing"
+                    .into(),
+            ));
+        }
+        (Some(cert), Some(key)) => (cert, key),
+    };
+
     let mut inner =
         lopdf::Document::load_mem(input_bytes).map_err(|e| PdfError::ParseError(e.to_string()))?;
 
@@ -280,23 +431,16 @@ pub fn sign_pdf_bytes(input_bytes: &[u8], config: &SigningConfig) -> OperationRe
     SignatureOperation::new().execute(&mut doc)?;
     inner = doc.inner;
 
-    let (Some(cert_bytes), Some(key_bytes)) = (&config.cert_bytes, &config.key_bytes) else {
-        let mut out = Vec::new();
-        inner
-            .save_to(&mut out)
-            .map_err(|e| PdfError::Other(format!("Failed to save PDF: {}", e)))?;
-        return Ok(out);
-    };
-
     let cert = parse_certificate(cert_bytes)?;
     let key = parse_private_key(key_bytes)?;
+    verify_key_matches_cert(&cert, &key)?;
 
     let mut sig_dict = lopdf::Dictionary::new();
     sig_dict.set("Type", lopdf::Object::Name(b"Sig".to_vec()));
     sig_dict.set("Filter", lopdf::Object::Name(b"Adobe.PPKLite".to_vec()));
     sig_dict.set(
         "SubFilter",
-        lopdf::Object::Name(b"ETSI.CAdES.detached".to_vec()),
+        lopdf::Object::Name(b"adbe.pkcs7.detached".to_vec()),
     );
     sig_dict.set(
         "ByteRange",
@@ -362,37 +506,36 @@ pub fn sign_pdf_bytes(input_bytes: &[u8], config: &SigningConfig) -> OperationRe
     widget_dict.set("F", lopdf::Object::Integer(4));
     let widget_id = inner.add_object(lopdf::Object::Dictionary(widget_dict));
 
-    if let Ok(catalog_ref) = inner.trailer.get(b"Root").and_then(|r| r.as_reference())
-        && let Ok(catalog) = inner.get_object(catalog_ref).and_then(|o| o.as_dict())
-        && let Ok(af_ref) = catalog.get(b"AcroForm").and_then(|af| af.as_reference())
-        && let Ok(af_dict) = inner.get_object_mut(af_ref).and_then(|o| o.as_dict_mut())
-    {
-        if let Ok(fields) = af_dict.get_mut(b"Fields").and_then(|f| f.as_array_mut()) {
-            fields.push(lopdf::Object::Reference(widget_id));
-        } else {
-            af_dict.set(
-                "Fields",
-                lopdf::Object::Array(vec![lopdf::Object::Reference(widget_id)]),
-            );
-        }
-    }
+    attach_widget_to_acroform(&mut inner, widget_id)?;
 
     let mut pdf_bytes = Vec::new();
     inner
         .save_to(&mut pdf_bytes)
         .map_err(|e| PdfError::Other(format!("Failed to save PDF: {}", e)))?;
 
-    // Locate `/Contents <...>` or `/Contents<...>`
-    let (contents_lt_pos, contents_end) = if let Some(pos) = find_subslice(&pdf_bytes, b"/Contents <")
+    let obj_header = format!("{} {} obj", sig_id.0, sig_id.1).into_bytes();
+    let obj_start = find_subslice(&pdf_bytes, &obj_header).ok_or_else(|| {
+        PdfError::Other(format!(
+            "Could not locate signature object {} {} in serialized PDF",
+            sig_id.0, sig_id.1
+        ))
+    })?;
+    let obj_end_rel = find_subslice(&pdf_bytes[obj_start..], b"endobj").ok_or_else(|| {
+        PdfError::Other("Unterminated signature object in serialized PDF".into())
+    })?;
+    let obj_slice = &pdf_bytes[obj_start..obj_start + obj_end_rel];
+
+    // Locate `/Contents <...>` or `/Contents<...>` within the new sig_id object
+    let (contents_lt_pos, contents_end) = if let Some(pos) = find_subslice(obj_slice, b"/Contents <")
     {
-        let lt_pos = pos + b"/Contents ".len();
+        let lt_pos = obj_start + pos + b"/Contents ".len();
         let gt_rel = pdf_bytes[lt_pos..]
             .iter()
             .position(|&b| b == b'>')
             .ok_or_else(|| PdfError::Other("Unterminated /Contents hex string".into()))?;
         (lt_pos, lt_pos + gt_rel + 1)
-    } else if let Some(pos) = find_subslice(&pdf_bytes, b"/Contents<") {
-        let lt_pos = pos + b"/Contents".len();
+    } else if let Some(pos) = find_subslice(obj_slice, b"/Contents<") {
+        let lt_pos = obj_start + pos + b"/Contents".len();
         let gt_rel = pdf_bytes[lt_pos..]
             .iter()
             .position(|&b| b == b'>')
@@ -400,9 +543,18 @@ pub fn sign_pdf_bytes(input_bytes: &[u8], config: &SigningConfig) -> OperationRe
         (lt_pos, lt_pos + gt_rel + 1)
     } else {
         return Err(PdfError::Other(
-            "Could not locate /Contents <...> in PDF".into(),
+            "Could not locate /Contents <...> in signature object".into(),
         ));
     };
+
+    let hex_capacity = contents_end - contents_lt_pos - 2;
+    if hex_capacity < RESERVED_CONTENTS_BYTES * 2 {
+        return Err(PdfError::Other(format!(
+            "Reserved /Contents capacity ({}) is smaller than expected ({})",
+            hex_capacity,
+            RESERVED_CONTENTS_BYTES * 2
+        )));
+    }
 
     let br = [
         0usize,
@@ -410,24 +562,26 @@ pub fn sign_pdf_bytes(input_bytes: &[u8], config: &SigningConfig) -> OperationRe
         contents_end,
         pdf_bytes.len() - contents_end,
     ];
-    let (br_pos, br_formatted) = if let Some(pos) = find_subslice(&pdf_bytes, b"/ByteRange [") {
+    let (br_pos, br_formatted) = if let Some(pos) = find_subslice(obj_slice, b"/ByteRange [") {
         (
-            pos,
+            obj_start + pos,
             format!(
                 "/ByteRange [{:010} {:010} {:010} {:010}]",
                 br[0], br[1], br[2], br[3]
             ),
         )
-    } else if let Some(pos) = find_subslice(&pdf_bytes, b"/ByteRange[") {
+    } else if let Some(pos) = find_subslice(obj_slice, b"/ByteRange[") {
         (
-            pos,
+            obj_start + pos,
             format!(
                 "/ByteRange[{:010} {:010} {:010} {:010}]",
                 br[0], br[1], br[2], br[3]
             ),
         )
     } else {
-        return Err(PdfError::Other("Could not locate /ByteRange in PDF".into()));
+        return Err(PdfError::Other(
+            "Could not locate /ByteRange in signature object".into(),
+        ));
     };
     let br_end_rel = pdf_bytes[br_pos..]
         .iter()
@@ -493,11 +647,38 @@ fn verify_cms_signature(
         .as_ref()
         .and_then(|cs| {
             cs.0.iter().find_map(|c| match c {
-                CertificateChoices::Certificate(cert) => Some(cert.clone()),
+                CertificateChoices::Certificate(cert) => {
+                    let matches = match &signer_info.sid {
+                        SignerIdentifier::IssuerAndSerialNumber(ias) => {
+                            cert.tbs_certificate.issuer == ias.issuer
+                                && cert.tbs_certificate.serial_number == ias.serial_number
+                        }
+                        SignerIdentifier::SubjectKeyIdentifier(ski) => cert
+                            .tbs_certificate
+                            .extensions
+                            .as_ref()
+                            .map(|exts| {
+                                exts.iter().any(|ext| {
+                                    ext.extn_id == const_oid::db::rfc5280::ID_CE_SUBJECT_KEY_IDENTIFIER
+                                        && OctetString::from_der(ext.extn_value.as_bytes())
+                                            .map(|os| os.as_bytes() == ski.0.as_bytes())
+                                            .unwrap_or(false)
+                                })
+                            })
+                            .unwrap_or(false),
+                    };
+                    if matches {
+                        Some(cert.clone())
+                    } else {
+                        None
+                    }
+                }
                 _ => None,
             })
         })
-        .ok_or_else(|| "No X.509 certificate in SignedData".to_string())?;
+        .ok_or_else(|| {
+            "No X.509 certificate matching SignerInfo.sid in SignedData".to_string()
+        })?;
 
     let signer_name = Some(cert.tbs_certificate.subject.to_string());
 
@@ -516,7 +697,7 @@ fn verify_cms_signature(
             }
         }
         if !attr_digest_ok {
-            return Ok((signer_name, false, true));
+            return Ok((signer_name, false, false));
         }
         signed_attrs
             .to_der()
@@ -554,7 +735,132 @@ fn verify_cms_signature(
         return Err(format!("Unsupported signature algorithm OID: {}", sig_oid));
     };
 
-    Ok((signer_name, sig_valid, true))
+    Ok((signer_name, sig_valid, false))
+}
+
+fn verify_sig_dict(
+    dict: &lopdf::Dictionary,
+    field_name: String,
+    input_bytes: &[u8],
+) -> SignatureVerificationResult {
+    let sub_filter = dict
+        .get(b"SubFilter")
+        .and_then(|o| o.as_name())
+        .ok()
+        .map(|n| String::from_utf8_lossy(n).to_string());
+
+    let byte_range = dict
+        .get(b"ByteRange")
+        .and_then(|o| o.as_array())
+        .ok()
+        .and_then(|arr| {
+            if arr.len() == 4 {
+                let v0 = usize::try_from(arr[0].as_i64().ok()?).ok()?;
+                let v1 = usize::try_from(arr[1].as_i64().ok()?).ok()?;
+                let v2 = usize::try_from(arr[2].as_i64().ok()?).ok()?;
+                let v3 = usize::try_from(arr[3].as_i64().ok()?).ok()?;
+                Some([v0, v1, v2, v3])
+            } else {
+                None
+            }
+        });
+
+    let contents_bytes = dict
+        .get(b"Contents")
+        .and_then(|o| o.as_str())
+        .ok()
+        .map(|b| b.to_vec())
+        .unwrap_or_default();
+
+    if contents_bytes.is_empty() || contents_bytes.iter().all(|&b| b == 0) {
+        return SignatureVerificationResult {
+            field_name,
+            signer_name: None,
+            sub_filter,
+            byte_range,
+            byte_range_valid: false,
+            signature_valid: false,
+            certificate_valid: false,
+            is_structural_only: true,
+            error: Some("Empty or placeholder /Contents".to_string()),
+        };
+    }
+
+    let Some(br) = byte_range else {
+        return SignatureVerificationResult {
+            field_name,
+            signer_name: None,
+            sub_filter,
+            byte_range: None,
+            byte_range_valid: false,
+            signature_valid: false,
+            certificate_valid: false,
+            is_structural_only: false,
+            error: Some("Missing or invalid /ByteRange".to_string()),
+        };
+    };
+
+    let end1 = br[0].checked_add(br[1]);
+    let end2 = br[2].checked_add(br[3]);
+    let br_valid = match (end1, end2) {
+        (Some(e1), Some(e2)) => {
+            br[0] == 0 && br[1] > 0 && br[2] > e1 && e2 <= input_bytes.len()
+        }
+        _ => false,
+    };
+
+    if !br_valid {
+        return SignatureVerificationResult {
+            field_name,
+            signer_name: None,
+            sub_filter,
+            byte_range: Some(br),
+            byte_range_valid: false,
+            signature_valid: false,
+            certificate_valid: false,
+            is_structural_only: false,
+            error: Some("ByteRange out of bounds or invalid".to_string()),
+        };
+    }
+
+    let covers_full_doc = br[2] + br[3] == input_bytes.len();
+    let mut signed_payload = Vec::with_capacity(br[1] + br[3]);
+    signed_payload.extend_from_slice(&input_bytes[br[0]..br[0] + br[1]]);
+    signed_payload.extend_from_slice(&input_bytes[br[2]..br[2] + br[3]]);
+
+    match verify_cms_signature(&signed_payload, &contents_bytes) {
+        Ok((signer_name, sig_valid, cert_valid)) => {
+            let error = if !sig_valid {
+                Some("Cryptographic signature verification failed".to_string())
+            } else if !covers_full_doc {
+                Some("Signature covers an earlier revision, not the full document".to_string())
+            } else {
+                None
+            };
+            SignatureVerificationResult {
+                field_name,
+                signer_name,
+                sub_filter,
+                byte_range: Some(br),
+                byte_range_valid: true,
+                signature_valid: sig_valid,
+                certificate_valid: cert_valid,
+                is_structural_only: false,
+                error,
+            }
+        }
+        Err(err) => SignatureVerificationResult {
+            field_name,
+            signer_name: None,
+            sub_filter,
+            byte_range: Some(br),
+            byte_range_valid: true,
+            signature_valid: false,
+            certificate_valid: false,
+            is_structural_only: false,
+            error: Some(err),
+        },
+    }
 }
 
 pub fn verify_signatures(input_bytes: &[u8]) -> OperationResult<Vec<SignatureVerificationResult>> {
@@ -562,8 +868,71 @@ pub fn verify_signatures(input_bytes: &[u8]) -> OperationResult<Vec<SignatureVer
         lopdf::Document::load_mem(input_bytes).map_err(|e| PdfError::ParseError(e.to_string()))?;
 
     let mut results = Vec::new();
+    let mut seen_sig_ids = std::collections::HashSet::new();
 
+    // 1. Discover signature fields via /FT /Sig -> /V
     for (_id, obj) in &doc.objects {
+        let Ok(field_dict) = obj.as_dict() else {
+            continue;
+        };
+        let is_sig_field = field_dict
+            .get(b"FT")
+            .and_then(|o| o.as_name())
+            .map(|n| n == b"Sig")
+            .unwrap_or(false);
+        if !is_sig_field {
+            continue;
+        }
+
+        let field_name = field_dict
+            .get(b"T")
+            .and_then(|o| o.as_str())
+            .map(|b| String::from_utf8_lossy(b).to_string())
+            .unwrap_or_else(|_| "Signature".to_string());
+
+        match field_dict.get(b"V") {
+            Ok(lopdf::Object::Reference(sig_id)) => {
+                seen_sig_ids.insert(*sig_id);
+                if let Ok(sig_dict) = doc.get_object(*sig_id).and_then(|o| o.as_dict()) {
+                    results.push(verify_sig_dict(sig_dict, field_name, input_bytes));
+                } else {
+                    results.push(SignatureVerificationResult {
+                        field_name,
+                        signer_name: None,
+                        sub_filter: None,
+                        byte_range: None,
+                        byte_range_valid: false,
+                        signature_valid: false,
+                        certificate_valid: false,
+                        is_structural_only: true,
+                        error: Some("Signature field /V reference is missing".to_string()),
+                    });
+                }
+            }
+            Ok(lopdf::Object::Dictionary(sig_dict)) => {
+                results.push(verify_sig_dict(sig_dict, field_name, input_bytes));
+            }
+            _ => {
+                results.push(SignatureVerificationResult {
+                    field_name,
+                    signer_name: None,
+                    sub_filter: None,
+                    byte_range: None,
+                    byte_range_valid: false,
+                    signature_valid: false,
+                    certificate_valid: false,
+                    is_structural_only: true,
+                    error: Some("Signature field has no /V value".to_string()),
+                });
+            }
+        }
+    }
+
+    // 2. Fallback scan for /Type /Sig dictionaries not referenced by any /FT /Sig field
+    for (id, obj) in &doc.objects {
+        if seen_sig_ids.contains(id) {
+            continue;
+        }
         let Ok(dict) = obj.as_dict() else {
             continue;
         };
@@ -582,121 +951,7 @@ pub fn verify_signatures(input_bytes: &[u8]) -> OperationResult<Vec<SignatureVer
             .map(|b| String::from_utf8_lossy(b).to_string())
             .unwrap_or_else(|_| "Signature".to_string());
 
-        let sub_filter = dict
-            .get(b"SubFilter")
-            .and_then(|o| o.as_name())
-            .ok()
-            .map(|n| String::from_utf8_lossy(n).to_string());
-
-        let byte_range = dict
-            .get(b"ByteRange")
-            .and_then(|o| o.as_array())
-            .ok()
-            .and_then(|arr| {
-                if arr.len() == 4 {
-                    let v0 = arr[0].as_i64().ok()? as usize;
-                    let v1 = arr[1].as_i64().ok()? as usize;
-                    let v2 = arr[2].as_i64().ok()? as usize;
-                    let v3 = arr[3].as_i64().ok()? as usize;
-                    Some([v0, v1, v2, v3])
-                } else {
-                    None
-                }
-            });
-
-        let contents_bytes = dict
-            .get(b"Contents")
-            .and_then(|o| o.as_str())
-            .ok()
-            .map(|b| b.to_vec())
-            .unwrap_or_default();
-
-        if contents_bytes.is_empty() || contents_bytes.iter().all(|&b| b == 0) {
-            results.push(SignatureVerificationResult {
-                field_name,
-                signer_name: None,
-                sub_filter,
-                byte_range,
-                byte_range_valid: false,
-                signature_valid: false,
-                certificate_valid: false,
-                is_structural_only: true,
-                error: Some("Empty or placeholder /Contents".to_string()),
-            });
-            continue;
-        }
-
-        let Some(br) = byte_range else {
-            results.push(SignatureVerificationResult {
-                field_name,
-                signer_name: None,
-                sub_filter,
-                byte_range: None,
-                byte_range_valid: false,
-                signature_valid: false,
-                certificate_valid: false,
-                is_structural_only: false,
-                error: Some("Missing or invalid /ByteRange".to_string()),
-            });
-            continue;
-        };
-
-        let br_valid = br[0] + br[1] <= input_bytes.len()
-            && br[2] + br[3] <= input_bytes.len()
-            && br[1] > 0
-            && br[2] >= br[0] + br[1];
-
-        if !br_valid {
-            results.push(SignatureVerificationResult {
-                field_name,
-                signer_name: None,
-                sub_filter,
-                byte_range: Some(br),
-                byte_range_valid: false,
-                signature_valid: false,
-                certificate_valid: false,
-                is_structural_only: false,
-                error: Some("ByteRange out of bounds".to_string()),
-            });
-            continue;
-        }
-
-        let mut signed_payload = Vec::with_capacity(br[1] + br[3]);
-        signed_payload.extend_from_slice(&input_bytes[br[0]..br[0] + br[1]]);
-        signed_payload.extend_from_slice(&input_bytes[br[2]..br[2] + br[3]]);
-
-        match verify_cms_signature(&signed_payload, &contents_bytes) {
-            Ok((signer_name, sig_valid, cert_valid)) => {
-                results.push(SignatureVerificationResult {
-                    field_name,
-                    signer_name,
-                    sub_filter,
-                    byte_range: Some(br),
-                    byte_range_valid: true,
-                    signature_valid: sig_valid,
-                    certificate_valid: cert_valid,
-                    is_structural_only: false,
-                    error: if sig_valid {
-                        None
-                    } else {
-                        Some("Cryptographic signature verification failed".to_string())
-                    },
-                });
-            }
-            Err(err) => {
-                results.push(SignatureVerificationResult {
-                    field_name,
-                    signer_name: None,
-                    sub_filter,
-                    byte_range: Some(br),
-                    byte_range_valid: true,
-                    signature_valid: false,
-                    certificate_valid: false,
-                    is_structural_only: false,
-                    error: Some(err),
-                });
-            }
-        }
+        results.push(verify_sig_dict(dict, field_name, input_bytes));
     }
 
     Ok(results)
@@ -789,7 +1044,7 @@ mod tests {
         let res = &results[0];
         assert!(res.byte_range_valid, "ByteRange should be valid: {:?}", res.error);
         assert!(res.signature_valid, "Signature should be valid: {:?}", res.error);
-        assert!(res.certificate_valid, "Certificate should be valid: {:?}", res.error);
+        assert!(!res.certificate_valid, "Certificate chain/trust validation is not performed");
         assert!(!res.is_structural_only);
     }
 
@@ -830,5 +1085,42 @@ mod tests {
 
         let results = verify_signatures(&pdf_bytes).expect("verify_signatures");
         assert!(results.is_empty());
+    }
+
+    #[test]
+    fn test_verify_structural_only_empty_contents() {
+        let mut doc = create_test_document();
+        let mut sig_dict = lopdf::Dictionary::new();
+        sig_dict.set("Type", lopdf::Object::Name(b"Sig".to_vec()));
+        sig_dict.set("Filter", lopdf::Object::Name(b"Adobe.PPKLite".to_vec()));
+        sig_dict.set(
+            "SubFilter",
+            lopdf::Object::Name(b"adbe.pkcs7.detached".to_vec()),
+        );
+        sig_dict.set(
+            "Contents",
+            lopdf::Object::String(vec![0u8; 64], lopdf::StringFormat::Hexadecimal),
+        );
+        let sig_id = doc.inner.add_object(lopdf::Object::Dictionary(sig_dict));
+
+        let mut widget_dict = lopdf::Dictionary::new();
+        widget_dict.set("Type", lopdf::Object::Name(b"Annot".to_vec()));
+        widget_dict.set("Subtype", lopdf::Object::Name(b"Widget".to_vec()));
+        widget_dict.set("FT", lopdf::Object::Name(b"Sig".to_vec()));
+        widget_dict.set(
+            "T",
+            lopdf::Object::String(b"Signature1".to_vec(), lopdf::StringFormat::Literal),
+        );
+        widget_dict.set("V", lopdf::Object::Reference(sig_id));
+        doc.inner.add_object(lopdf::Object::Dictionary(widget_dict));
+
+        let mut pdf_bytes = Vec::new();
+        doc.inner.save_to(&mut pdf_bytes).expect("save test pdf");
+
+        let results = verify_signatures(&pdf_bytes).expect("verify_signatures");
+        assert_eq!(results.len(), 1);
+        assert!(results[0].is_structural_only);
+        assert!(!results[0].signature_valid);
+        assert_eq!(results[0].field_name, "Signature1");
     }
 }
