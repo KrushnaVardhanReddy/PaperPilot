@@ -23,6 +23,16 @@ struct TextLine {
 /// Orders page spans using recursive XY-cut column detection and separates
 /// page-bottom footnotes, returning clean Markdown text for the page.
 pub(crate) fn order_page_spans_to_markdown(spans: &[LayoutSpan], page_height: f32) -> String {
+    order_page_spans_to_markdown_with_repeating(spans, page_height, &std::collections::HashSet::new())
+}
+
+/// Orders page spans using recursive XY-cut column detection, stripping both
+/// single-page running headers/footers and document-wide repeating margin patterns.
+pub(crate) fn order_page_spans_to_markdown_with_repeating(
+    spans: &[LayoutSpan],
+    page_height: f32,
+    repeating_margin_patterns: &std::collections::HashSet<String>,
+) -> String {
     let lines = group_spans_into_lines(spans);
     if lines.is_empty() {
         return String::new();
@@ -38,7 +48,20 @@ pub(crate) fn order_page_spans_to_markdown(spans: &[LayoutSpan], page_height: f3
 
     let filtered_lines: Vec<TextLine> = lines
         .into_iter()
-        .filter(|line| !is_running_header_or_footer(line, page_height))
+        .filter(|line| {
+            if is_running_header_or_footer(line, page_height) {
+                return false;
+            }
+            if !repeating_margin_patterns.is_empty() && page_height > 0.0 {
+                let in_margin = line.y0 > page_height * 0.92 || line.y1 < page_height * 0.08;
+                if in_margin
+                    && repeating_margin_patterns.contains(&normalize_digits(line.text.trim()))
+                {
+                    return false;
+                }
+            }
+            true
+        })
         .collect();
 
     let mut body_lines = Vec::new();
@@ -177,9 +200,64 @@ fn median_line_height(lines: &[TextLine]) -> f32 {
     if lines.is_empty() {
         return 12.0;
     }
-    let mut heights: Vec<f32> = lines.iter().map(|l| (l.y1 - l.y0).max(8.0)).collect();
+    let heights: Vec<f32> = lines.iter().map(|l| (l.y1 - l.y0).max(8.0)).collect();
+    let mut heights = heights;
     heights.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     heights[heights.len() / 2]
+}
+
+/// Normalizes contiguous ASCII digit runs (`\d+`) to `#` and trims whitespace.
+pub(crate) fn normalize_digits(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut in_digits = false;
+    for ch in s.trim().chars() {
+        if ch.is_ascii_digit() {
+            if !in_digits {
+                out.push('#');
+                in_digits = true;
+            }
+        } else {
+            in_digits = false;
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// Detects digit-normalized top/bottom-margin lines that repeat across `>= 3` distinct pages.
+pub(crate) fn detect_repeating_margin_headers_footers(
+    pages_spans: &[(Vec<LayoutSpan>, f32)],
+) -> std::collections::HashSet<String> {
+    if pages_spans.len() < 3 {
+        return std::collections::HashSet::new();
+    }
+
+    let mut pattern_pages: std::collections::HashMap<String, std::collections::HashSet<usize>> =
+        std::collections::HashMap::new();
+
+    for (page_idx, (spans, page_height)) in pages_spans.iter().enumerate() {
+        if *page_height <= 0.0 {
+            continue;
+        }
+        let lines = group_spans_into_lines(spans);
+        for line in lines {
+            let in_top_margin = line.y0 > page_height * 0.92;
+            let in_bottom_margin = line.y1 < page_height * 0.08;
+            if !in_top_margin && !in_bottom_margin {
+                continue;
+            }
+            let norm = normalize_digits(&line.text);
+            if !norm.is_empty() {
+                pattern_pages.entry(norm).or_default().insert(page_idx);
+            }
+        }
+    }
+
+    pattern_pages
+        .into_iter()
+        .filter(|(_, pages)| pages.len() >= 3)
+        .map(|(pattern, _)| pattern)
+        .collect()
 }
 
 fn is_running_header_or_footer(line: &TextLine, page_height: f32) -> bool {
@@ -664,5 +742,66 @@ mod tests {
             "Expected left column completely before right column, got:\n{}",
             md
         );
+    }
+
+    #[test]
+    fn test_cross_page_repeating_single_space_verso_recto_headers_stripped() {
+        let page_height = 792.0;
+        // 6 pages: even pages (0, 2, 4) have single-space verso header "12 Magazine Title",
+        // odd pages (1, 3, 5) have single-space recto header "Chapter 3 13".
+        // Each normalized pattern appears on 3 distinct pages -> both should be stripped,
+        // while body and footnote lines are preserved.
+        let mut pages = Vec::new();
+        let footnote_words = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta"];
+        for i in 0..6 {
+            let header_text = if i % 2 == 0 {
+                format!("{} Magazine Title", 10 + i)
+            } else {
+                format!("Chapter {} {}", i, 10 + i)
+            };
+            let spans = vec![
+                span(72.0, 750.0, 180.0, 10.0, 10.0, &header_text),
+                span(72.0, 680.0, 300.0, 12.0, 12.0, &format!("Body content on page {}.", i + 1)),
+                span(72.0, 40.0, 260.0, 9.0, 9.0, &format!("{} {} footnote.", i + 1, footnote_words[i])),
+            ];
+            pages.push((spans, page_height));
+        }
+
+        let repeating = detect_repeating_margin_headers_footers(&pages);
+        assert!(repeating.contains("# Magazine Title"));
+        assert!(repeating.contains("Chapter # #"));
+
+        for (i, (spans, h)) in pages.iter().enumerate() {
+            let md = order_page_spans_to_markdown_with_repeating(spans, *h, &repeating);
+            assert!(
+                !md.contains("Magazine Title") && !md.contains("Chapter "),
+                "Page {} running header should be stripped, got:\n{}",
+                i,
+                md
+            );
+            assert!(
+                md.contains(&format!("Body content on page {}.", i + 1)),
+                "Page {} body should be preserved, got:\n{}",
+                i,
+                md
+            );
+            assert!(
+                md.contains(&format!("{} footnote.", footnote_words[i])),
+                "Page {} footnote should be preserved, got:\n{}",
+                i,
+                md
+            );
+        }
+    }
+
+    #[test]
+    fn test_cross_page_skips_short_documents() {
+        let page_height = 792.0;
+        let pages = vec![
+            (vec![span(72.0, 750.0, 180.0, 10.0, 10.0, "12 Magazine Title")], page_height),
+            (vec![span(72.0, 750.0, 180.0, 10.0, 10.0, "14 Magazine Title")], page_height),
+        ];
+        let repeating = detect_repeating_margin_headers_footers(&pages);
+        assert!(repeating.is_empty(), "Documents with < 3 pages should not trigger cross-page stripping");
     }
 }

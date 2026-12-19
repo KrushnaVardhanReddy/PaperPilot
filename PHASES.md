@@ -88,5 +88,15 @@
   - **P2**: Batch directory watch mode & pipeline presets with progress callbacks in CLI and `paperpilot-py`.
   *(Note: Unified multi-format ingestion `document_to_markdown`, `page_chunks`, and `extract_tables`/LaTeX reconstruction are already implemented in `v0.11.0`.)*
 
+- **Phase 6.5 (`v0.13.0` — Open-Core Layout Intelligence, AI Ergonomics & Pure-Rust Security)**:
+  - **Layout & Extraction**:
+    - Cross-page running header/footer frequency pass (digit-normalized `\d+` → `#` across pages) to strip alternating verso/recto headers even with single-space formatting.
+    - Multi-page table stitching (merge tables split across page breaks into one Markdown table).
+  - **AI-Agent & Developer Ergonomics**:
+    - Structural PDF diff (`pdf_diff`) for section/paragraph-level comparison in CLI and MCP.
+    - PDF/UA accessibility linter for screen-reader compliance.
+  - **Pure-Rust Security**:
+    - Steganographic PDF fingerprinting (`pdf_fingerprint`, 0 external deps) for leak-tracing watermarks.
+
 For session handoff, checklist, and developer guides, see [`HANDOFF.md`](file:///home/krushna/Project/PaperPilot/HANDOFF.md).
 
