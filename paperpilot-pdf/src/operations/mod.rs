@@ -64,6 +64,7 @@ pub mod split;
 pub mod table;
 pub mod validate;
 pub mod watermark;
+pub(crate) mod xycut;
 pub mod workflow;
 
 pub use docast::{DocAst, DocElement, LayoutExtractor};

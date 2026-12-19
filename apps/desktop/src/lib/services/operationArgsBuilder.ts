@@ -12,6 +12,8 @@ export interface OperationContext {
 
     // UI control values
     splitPoints: string;
+    splitPages?: boolean;
+    markdownPages?: string;
     deletePages?: string;
     extractPages?: string;
     tableFormat?: string;
@@ -208,7 +210,7 @@ export interface OperationContext {
 export async function buildOperationArgs(toolId: string, context: OperationContext): Promise<Record<string, any> | null> {
     const {
         docName, docPath, getOutputPath, customOutputPath,
-        splitPoints, deletePages, extractPages, rotateAngle, watermarkText, watermarkOrientation, watermarkOpacity, watermarkColor,
+        splitPoints, splitPages, deletePages, extractPages, rotateAngle, watermarkText, watermarkOrientation, watermarkOpacity, watermarkColor,
         password, batesPrefix, batesStart, batesPadding, ocrOutputFormat, cropBox,
         convertPreset, convertOrientation, reorderList, signCertPath, headerText, footerText, metadataTitle, compressQuality,
         blankSensitivity, searchQuery
@@ -870,7 +872,11 @@ export async function buildOperationArgs(toolId: string, context: OperationConte
         case 'pdf_convert_markdown':
             args = {
                 input: docPath,
-                output: customOutputPath || getOutputPath(`${docName.replace(/\.pdf$/i, '')}.md`)
+                output: customOutputPath || getOutputPath(`${docName.replace(/\.pdf$/i, '')}.md`),
+                ...(splitPages ? { split_pages: true } : {}),
+                ...(context.markdownPages && context.markdownPages.trim() !== ''
+                    ? { pages: context.markdownPages.trim() }
+                    : {})
             };
             break;
         case 'pdf_to_html':

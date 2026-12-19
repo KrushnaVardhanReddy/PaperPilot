@@ -286,3 +286,161 @@ pub fn handle_classify(input: &Path, output: Option<&Path>) -> OperationResult<(
 
     Ok(())
 }
+
+/// Resolve the output directory for `--split-pages` Markdown output.
+pub fn resolve_split_pages_dir(output: Option<&Path>, input: &Path) -> std::path::PathBuf {
+    match output {
+        None => {
+            let stem = input
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("output");
+            std::path::PathBuf::from(format!("{stem}_pages"))
+        }
+        Some(path) if path.is_dir() || path.extension().is_none() => path.to_path_buf(),
+        Some(path) => {
+            let stem = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("output");
+            let dir_name = format!("{stem}_pages");
+            match path.parent() {
+                Some(parent) if !parent.as_os_str().is_empty() => parent.join(dir_name),
+                _ => std::path::PathBuf::from(dir_name),
+            }
+        }
+    }
+}
+
+const SPLIT_PAGES_MANIFEST: &str = ".paperpilot-pages.json";
+
+fn clean_stale_page_files(out_dir: &Path) -> OperationResult<()> {
+    let manifest_path = out_dir.join(SPLIT_PAGES_MANIFEST);
+    if !manifest_path.is_file() {
+        return Ok(());
+    }
+    let content =
+        std::fs::read_to_string(&manifest_path).map_err(paperpilot_core::error::PdfError::IoError)?;
+    let tracked: Vec<String> = serde_json::from_str(&content).unwrap_or_default();
+    for filename in tracked {
+        let is_page_file = filename
+            .strip_prefix("page_")
+            .and_then(|s| s.strip_suffix(".md"))
+            .is_some_and(|stem| !stem.is_empty() && stem.bytes().all(|b| b.is_ascii_digit()));
+        if is_page_file {
+            let path = out_dir.join(&filename);
+            if path.is_file() {
+                std::fs::remove_file(&path).map_err(paperpilot_core::error::PdfError::IoError)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Write explicit per-page Markdown strings to `page_001.md`, `page_002.md`, ...
+pub fn write_split_pages_list(
+    output: Option<&Path>,
+    input: &Path,
+    pages: &[String],
+) -> OperationResult<std::path::PathBuf> {
+    let out_dir = resolve_split_pages_dir(output, input);
+    std::fs::create_dir_all(&out_dir).map_err(paperpilot_core::error::PdfError::IoError)?;
+
+    let manifest_path = out_dir.join(SPLIT_PAGES_MANIFEST);
+    let previous_files: std::collections::HashSet<String> = if manifest_path.is_file() {
+        let content = std::fs::read_to_string(&manifest_path)
+            .map_err(paperpilot_core::error::PdfError::IoError)?;
+        serde_json::from_str::<Vec<String>>(&content)
+            .map(|v| v.into_iter().collect())
+            .unwrap_or_default()
+    } else {
+        std::collections::HashSet::new()
+    };
+
+    for idx in 0..pages.len() {
+        let filename = format!("page_{:03}.md", idx + 1);
+        let target_path = out_dir.join(&filename);
+        if target_path.exists() && !previous_files.contains(&filename) {
+            return Err(paperpilot_core::error::PdfError::InvalidInput(format!(
+                "Refusing to overwrite untracked file '{}': not in {}",
+                target_path.display(),
+                SPLIT_PAGES_MANIFEST
+            )));
+        }
+    }
+
+    clean_stale_page_files(&out_dir)?;
+
+    let mut written_files = Vec::with_capacity(pages.len());
+    for (idx, page_content) in pages.iter().enumerate() {
+        let filename = format!("page_{:03}.md", idx + 1);
+        if let Err(e) = std::fs::write(out_dir.join(&filename), page_content) {
+            for written in &written_files {
+                let _ = std::fs::remove_file(out_dir.join(written));
+            }
+            return Err(paperpilot_core::error::PdfError::IoError(e));
+        }
+        written_files.push(filename);
+    }
+    let manifest_json = serde_json::to_string_pretty(&written_files)
+        .map_err(|e| paperpilot_core::error::PdfError::Other(e.to_string()))?;
+    std::fs::write(out_dir.join(SPLIT_PAGES_MANIFEST), manifest_json)
+        .map_err(paperpilot_core::error::PdfError::IoError)?;
+
+    Ok(out_dir)
+}
+
+/// Split Markdown on page boundaries (`\n\n---\n\n`) and write `page_001.md`, `page_002.md`, ...
+pub fn write_split_pages_markdown(
+    output: Option<&Path>,
+    input: &Path,
+    markdown: &str,
+) -> OperationResult<std::path::PathBuf> {
+    let pages: Vec<String> = paperpilot_pdf::operations::multiformat::split_markdown_pages(markdown)
+        .into_iter()
+        .map(String::from)
+        .collect();
+    write_split_pages_list(output, input, &pages)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    #[test]
+    fn test_resolve_split_pages_dir_omitted_output() {
+        let dir = resolve_split_pages_dir(None, Path::new("report.pdf"));
+        assert_eq!(dir, PathBuf::from("report_pages"));
+    }
+
+    #[test]
+    fn test_resolve_split_pages_dir_file_output() {
+        let dir = resolve_split_pages_dir(Some(Path::new("/tmp/out.md")), Path::new("report.pdf"));
+        assert_eq!(dir, PathBuf::from("/tmp/out_pages"));
+    }
+
+    #[test]
+    fn test_resolve_split_pages_dir_directory_output() {
+        let dir = resolve_split_pages_dir(Some(Path::new("/tmp/my_pages")), Path::new("report.pdf"));
+        assert_eq!(dir, PathBuf::from("/tmp/my_pages"));
+    }
+
+    #[test]
+    fn test_write_split_pages_markdown_creates_numbered_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let out_dir = tmp.path().join("pages");
+        let md = "# Page 1\n\nHello\n\n---\n\n# Page 2\n\nWorld";
+        let written_dir =
+            write_split_pages_markdown(Some(&out_dir), Path::new("doc.pdf"), md).unwrap();
+        assert_eq!(written_dir, out_dir);
+        assert_eq!(
+            std::fs::read_to_string(out_dir.join("page_001.md")).unwrap(),
+            "# Page 1\n\nHello"
+        );
+        assert_eq!(
+            std::fs::read_to_string(out_dir.join("page_002.md")).unwrap(),
+            "# Page 2\n\nWorld"
+        );
+    }
+}

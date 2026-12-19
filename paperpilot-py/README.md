@@ -23,6 +23,8 @@ with open("document.pdf", "rb") as f:
 
 # Convert PDF to clean Markdown for LLM context
 markdown = paperpilot.to_markdown(pdf)
+pages = paperpilot.to_markdown(pdf, split_pages=True)  # list[str], one per page
+subset = paperpilot.to_markdown(pdf, pages="1-3,5")   # 1-based inclusive page selection
 
 # Chunk into token-bounded RAG segments
 chunks = paperpilot.chunk_rag(pdf, max_tokens=512, overlap=50)
@@ -93,3 +95,15 @@ lc_docs = loader.load()
 reader = PaperPilotPDFReader(mode="markdown")
 li_docs = reader.load_data("document.pdf", extra_info={"corpus": "papers"})
 ```
+
+## Google Colab Notebooks
+
+| Notebook | Description | Open in Colab |
+| :--- | :--- | :--- |
+| `paperpilot_edge_cases.ipynb` | Edge cases & stress tests | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_edge_cases.ipynb) |
+| `paperpilot_benchmarks.ipynb` | Performance benchmarks | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_benchmarks.ipynb) |
+| `paperpilot_tree_rag.ipynb` | Vectorless Tree-Traversal RAG (`to_tree`) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_tree_rag.ipynb) |
+| `paperpilot_ai_frameworks.ipynb` | LangChain, LlamaIndex & Haystack integrations | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_ai_frameworks.ipynb) |
+| `paperpilot_tables.ipynb` | Complex table extraction (`extract_tables`) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_tables.ipynb) |
+| `paperpilot_pii_redaction.ipynb` | Deterministic PII scanning & redaction | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_pii_redaction.ipynb) |
+| `paperpilot_streaming_chunks.ipynb` | Large-document `page_chunks` & `chunk_rag` streaming | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_streaming_chunks.ipynb) |

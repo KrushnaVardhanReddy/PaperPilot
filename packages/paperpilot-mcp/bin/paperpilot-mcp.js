@@ -83,19 +83,24 @@ function safeJoin(baseDir, ...segments) {
   return resolvedTarget;
 }
 
+function getPackageVersion() {
+  return require('../package.json').version || '0.7.0';
+}
+
 // Determine writeable cache directory
 function getCacheDir() {
+  const pkgVersion = getPackageVersion();
   if (process.env.PAPERPILOT_CACHE_DIR) {
-    return process.env.PAPERPILOT_CACHE_DIR;
+    return safeJoin(process.env.PAPERPILOT_CACHE_DIR, pkgVersion);
   }
   const homeDir = os.homedir();
-  const primaryCache = safeJoin(homeDir, '.paperpilot', 'bin');
+  const primaryCache = safeJoin(homeDir, '.paperpilot', 'bin', pkgVersion);
   try {
     fs.mkdirSync(primaryCache, { recursive: true });
     return primaryCache;
   } catch (_) {
     // If ~/.paperpilot is read-only (e.g. sandbox or restricted environment), fallback to temp directory
-    const fallbackCache = safeJoin(os.tmpdir(), '.paperpilot', 'bin');
+    const fallbackCache = safeJoin(os.tmpdir(), '.paperpilot', 'bin', pkgVersion);
     try {
       fs.mkdirSync(fallbackCache, { recursive: true });
     } catch (_) {}
@@ -112,16 +117,24 @@ function getBinaryPath(info) {
     return process.env.PAPERPILOT_MCP_PATH;
   }
 
-  // 2. Check user cache directory (~/.paperpilot/bin or temp fallback)
-  const homeDir = os.homedir();
-  const primaryCachedBinary = safeJoin(homeDir, '.paperpilot', 'bin', binaryName);
-  if (fs.existsSync(primaryCachedBinary)) {
-    return primaryCachedBinary;
+  // 2. Check custom cache directory (versioned and unversioned) if PAPERPILOT_CACHE_DIR is set
+  const pkgVersion = getPackageVersion();
+  if (process.env.PAPERPILOT_CACHE_DIR) {
+    const customVersionedBinary = safeJoin(process.env.PAPERPILOT_CACHE_DIR, pkgVersion, binaryName);
+    if (fs.existsSync(customVersionedBinary)) {
+      return customVersionedBinary;
+    }
+    const customUnversionedBinary = safeJoin(process.env.PAPERPILOT_CACHE_DIR, binaryName);
+    if (fs.existsSync(customUnversionedBinary)) {
+      return customUnversionedBinary;
+    }
   }
 
-  const fallbackCachedBinary = safeJoin(os.tmpdir(), '.paperpilot', 'bin', binaryName);
-  if (fs.existsSync(fallbackCachedBinary)) {
-    return fallbackCachedBinary;
+  // 3. Check user cache directory (~/.paperpilot/bin/<version>)
+  const homeDir = os.homedir();
+  const primaryCachedBinary = safeJoin(homeDir, '.paperpilot', 'bin', pkgVersion, binaryName);
+  if (fs.existsSync(primaryCachedBinary)) {
+    return primaryCachedBinary;
   }
 
   // 3. Check workspace / target builds if running inside repo or nearby

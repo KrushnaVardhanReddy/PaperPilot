@@ -1,0 +1,21 @@
+Most PDF-to-Markdown parsers look great on single-column demos—until you feed them a real 2-column arXiv paper or legal filing. 🛑
+
+That's when the real headaches start:
+• Left & right columns get interleaved mid-sentence
+• Page-bottom footnotes get spliced into the middle of the next paragraph
+• Running headers, footers, and "Page 3 of 12" pollute your RAG chunks
+• Wide spanning tables get split down the middle
+
+Thanks to sharp community feedback this week, we just shipped **XY-cut multi-column reading order + page-bottom footnote separation** in PaperPilot's pure-Rust engine:
+
+✅ Recursive XY-cut column detection (2-column, 3-column, and mixed full-width + multi-column layouts)
+✅ Page-bottom footnote separation (keeps `1.`, `[1]`, `*`, `†` & wrapped footnotes out of the body stream)
+✅ Running header/footer & page-number filtering (reduces boilerplate noise)
+✅ Improved handling of wide spanning tables across multi-column layouts
+
+Try it yourself right now in Google Colab on a real 2-column arXiv paper (no setup, runs in-process):
+🔗 https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_edge_cases.ipynb
+
+What's the nastiest PDF layout edge case you've run into? 👇
+
+#RAG #AI #Rust #Python #PDF #LLM #OpenSource #PaperPilot
