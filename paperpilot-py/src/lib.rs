@@ -1728,6 +1728,103 @@ fn run_tool_impl(tool_id: &str, params_json: &str) -> Result<String, PdfError> {
             serde_json::to_string(&serde_json::json!({ "text": text }))
                 .map_err(|e| PdfError::InvalidInput(format!("Serialization error: {e}")))
         }
+        "pdf_diff" => {
+            let left_path = params
+                .get("left_path")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| PdfError::InvalidInput("Missing 'left_path' string".to_string()))?;
+            let right_path = params
+                .get("right_path")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| PdfError::InvalidInput("Missing 'right_path' string".to_string()))?;
+            let left_bytes = std::fs::read(left_path)
+                .map_err(|e| PdfError::InvalidInput(format!("Failed to read {left_path}: {e}")))?;
+            let right_bytes = std::fs::read(right_path)
+                .map_err(|e| PdfError::InvalidInput(format!("Failed to read {right_path}: {e}")))?;
+            let options_val = params.get("options").unwrap_or(&params);
+            let opts = paperpilot_pdf::PdfDiffOptions {
+                ignore_whitespace: options_val
+                    .get("ignore_whitespace")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false),
+                ignore_case: options_val
+                    .get("ignore_case")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false),
+                context_lines: options_val
+                    .get("context_lines")
+                    .and_then(|v| v.as_u64())
+                    .map(|n| n as usize)
+                    .unwrap_or(3),
+            };
+            let result = paperpilot_pdf::pdf_diff_bytes(&left_bytes, &right_bytes, &opts)?;
+            serde_json::to_string(&result)
+                .map_err(|e| PdfError::InvalidInput(format!("Serialization error: {e}")))
+        }
+        "pdf_ua_lint" => {
+            let path = params
+                .get("input_path")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| PdfError::InvalidInput("Missing 'input_path' string".to_string()))?;
+            let bytes = std::fs::read(path)
+                .map_err(|e| PdfError::InvalidInput(format!("Failed to read {path}: {e}")))?;
+            let result = paperpilot_pdf::pdf_ua_lint_bytes(&bytes)?;
+            serde_json::to_string(&result)
+                .map_err(|e| PdfError::InvalidInput(format!("Serialization error: {e}")))
+        }
+        "pdf_fingerprint" => {
+            let path = params
+                .get("input_path")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| PdfError::InvalidInput("Missing 'input_path' string".to_string()))?;
+            let bytes = std::fs::read(path)
+                .map_err(|e| PdfError::InvalidInput(format!("Failed to read {path}: {e}")))?;
+            let options_val = params.get("options").unwrap_or(&params);
+            let mode = options_val
+                .get("mode")
+                .and_then(|v| v.as_str())
+                .unwrap_or("embed");
+            if mode == "extract" {
+                let secret = options_val.get("secret").and_then(|v| v.as_str());
+                let payload = paperpilot_pdf::pdf_fingerprint_extract_bytes(&bytes, secret)?;
+                serde_json::to_string(&payload)
+                    .map_err(|e| PdfError::InvalidInput(format!("Serialization error: {e}")))
+            } else {
+                let recipient_id = options_val
+                    .get("recipient_id")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| {
+                        PdfError::InvalidInput("Missing 'recipient_id' string".to_string())
+                    })?
+                    .to_string();
+                let opts = paperpilot_pdf::PdfFingerprintOptions {
+                    recipient_id,
+                    secret: options_val
+                        .get("secret")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string),
+                    issued_at: options_val
+                        .get("issued_at")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string),
+                    metadata: options_val
+                        .get("metadata")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string),
+                };
+                let out = paperpilot_pdf::pdf_fingerprint_embed_bytes(&bytes, &opts)?;
+                if let Some(out_path) = params.get("output_path").and_then(|v| v.as_str()) {
+                    std::fs::write(out_path, &out).map_err(|e| {
+                        PdfError::InvalidInput(format!("Failed to write {out_path}: {e}"))
+                    })?;
+                }
+                serde_json::to_string(&serde_json::json!({
+                    "embedded": true,
+                    "bytes_len": out.len(),
+                }))
+                .map_err(|e| PdfError::InvalidInput(format!("Serialization error: {e}")))
+            }
+        }
         _ => {
             if TOOL_CATALOG.iter().any(|t| t.id == tool_id) {
                 Err(PdfError::InvalidInput(format!(
@@ -1763,6 +1860,77 @@ fn list_tools(py: Python<'_>) -> PyResult<Py<PyList>> {
 fn run_tool(py: Python<'_>, tool_id: &str, params_json: &str) -> PyResult<String> {
     py.allow_threads(|| run_tool_impl(tool_id, params_json))
         .map_err(map_pdf_err)
+}
+
+/// Lint PDF bytes against PDF/UA-1 accessibility requirements, returning JSON.
+#[pyfunction]
+fn pdf_ua_lint_bytes(py: Python<'_>, pdf: Vec<u8>) -> PyResult<String> {
+    let result = py
+        .allow_threads(|| paperpilot_pdf::pdf_ua_lint_bytes(&pdf))
+        .map_err(map_pdf_err)?;
+    serde_json::to_string(&result)
+        .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+}
+
+/// Embed a steganographic fingerprint into PDF bytes.
+#[pyfunction]
+#[pyo3(signature = (pdf, recipient_id, secret = None, issued_at = None, metadata = None))]
+fn pdf_fingerprint_embed_bytes(
+    py: Python<'_>,
+    pdf: Vec<u8>,
+    recipient_id: String,
+    secret: Option<String>,
+    issued_at: Option<String>,
+    metadata: Option<String>,
+) -> PyResult<Py<PyBytes>> {
+    let opts = paperpilot_pdf::PdfFingerprintOptions {
+        recipient_id,
+        secret,
+        issued_at,
+        metadata,
+    };
+    let out = py
+        .allow_threads(|| paperpilot_pdf::pdf_fingerprint_embed_bytes(&pdf, &opts))
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &out).unbind())
+}
+
+/// Extract and verify a steganographic fingerprint from PDF bytes, returning JSON.
+#[pyfunction]
+#[pyo3(signature = (pdf, secret = None))]
+fn pdf_fingerprint_extract_bytes(
+    py: Python<'_>,
+    pdf: Vec<u8>,
+    secret: Option<String>,
+) -> PyResult<String> {
+    let result = py
+        .allow_threads(|| paperpilot_pdf::pdf_fingerprint_extract_bytes(&pdf, secret.as_deref()))
+        .map_err(map_pdf_err)?;
+    serde_json::to_string(&result)
+        .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+}
+
+/// Compare two PDFs from in-memory byte slices at the page and line level, returning JSON.
+#[pyfunction]
+#[pyo3(signature = (left, right, ignore_whitespace = false, ignore_case = false, context_lines = 3))]
+fn pdf_diff_bytes(
+    py: Python<'_>,
+    left: Vec<u8>,
+    right: Vec<u8>,
+    ignore_whitespace: bool,
+    ignore_case: bool,
+    context_lines: usize,
+) -> PyResult<String> {
+    let opts = paperpilot_pdf::PdfDiffOptions {
+        ignore_whitespace,
+        ignore_case,
+        context_lines,
+    };
+    let result = py
+        .allow_threads(|| paperpilot_pdf::pdf_diff_bytes(&left, &right, &opts))
+        .map_err(map_pdf_err)?;
+    serde_json::to_string(&result)
+        .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
 }
 
 /// Native Python bindings for PaperPilot.
@@ -1856,6 +2024,10 @@ fn _paperpilot(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(to_tree_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(ocr_image, m)?)?;
     m.add_function(wrap_pyfunction!(to_pdfa, m)?)?;
+    m.add_function(wrap_pyfunction!(pdf_ua_lint_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(pdf_fingerprint_embed_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(pdf_fingerprint_extract_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(pdf_diff_bytes, m)?)?;
     Ok(())
 }
 
@@ -2055,5 +2227,48 @@ mod tests {
         assert!(text_out.contains("RunTool Rust Test"));
 
         assert!(run_tool_impl("nonexistent_tool", "{}").is_err());
+    }
+
+    #[test]
+    fn test_pdf_ua_lint_and_fingerprint_roundtrip() {
+        let pdf = make_minimal_pdf("Fingerprint & UA Lint Test");
+        let tmp_in = tempfile::NamedTempFile::new().unwrap();
+        let tmp_out = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(tmp_in.path(), &pdf).unwrap();
+
+        // pdf_ua_lint via run_tool_impl
+        let lint_params = serde_json::json!({
+            "input_path": tmp_in.path().to_string_lossy()
+        })
+        .to_string();
+        let lint_out = run_tool_impl("pdf_ua_lint", &lint_params).unwrap();
+        assert!(lint_out.contains("\"compliant\""));
+        assert!(lint_out.contains("\"score\""));
+
+        // pdf_fingerprint embed via run_tool_impl
+        let embed_params = serde_json::json!({
+            "input_path": tmp_in.path().to_string_lossy(),
+            "output_path": tmp_out.path().to_string_lossy(),
+            "options": {
+                "recipient_id": "user-42",
+                "secret": "top-secret"
+            }
+        })
+        .to_string();
+        let embed_out = run_tool_impl("pdf_fingerprint", &embed_params).unwrap();
+        assert!(embed_out.contains("\"embedded\":true"));
+
+        // pdf_fingerprint extract via run_tool_impl
+        let extract_params = serde_json::json!({
+            "input_path": tmp_out.path().to_string_lossy(),
+            "options": {
+                "mode": "extract",
+                "secret": "top-secret"
+            }
+        })
+        .to_string();
+        let extract_out = run_tool_impl("pdf_fingerprint", &extract_params).unwrap();
+        assert!(extract_out.contains("\"recipient_id\":\"user-42\""));
+        assert!(extract_out.contains("\"valid\":true"));
     }
 }

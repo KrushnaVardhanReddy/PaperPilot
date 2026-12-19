@@ -193,3 +193,22 @@ def document_to_markdown_bytes(
     data: bytes,
     format: str | None = None,
 ) -> str: ...
+def pdf_ua_lint_bytes(pdf: bytes) -> str: ...
+def pdf_fingerprint_embed_bytes(
+    pdf: bytes,
+    recipient_id: str,
+    secret: str | None = None,
+    issued_at: str | None = None,
+    metadata: str | None = None,
+) -> bytes: ...
+def pdf_fingerprint_extract_bytes(
+    pdf: bytes,
+    secret: str | None = None,
+) -> str: ...
+def pdf_diff_bytes(
+    left: bytes,
+    right: bytes,
+    ignore_whitespace: bool = False,
+    ignore_case: bool = False,
+    context_lines: int = 3,
+) -> str: ...
