@@ -84,7 +84,11 @@ pub mod pdf_merge_alternate;
 pub mod pdf_posterize;
 pub mod pdf_split_by_outline;
 pub mod pdf_to_epub;
+pub mod pdf_ua_lint;
 pub use pdf_invert_colors::{InvertColorsOptions, InvertMode, invert_pdf_colors};
+pub use pdf_ua_lint::{
+    PdfUaIssue, PdfUaLintResult, PdfUaSeverity, pdf_ua_lint_bytes, pdf_ua_lint_path,
+};
 
 pub mod images_to_gif;
 pub mod img_convert;
