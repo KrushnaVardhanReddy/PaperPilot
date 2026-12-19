@@ -527,7 +527,7 @@ pub async fn {name_snake}(req: axum::extract::Request) -> impl IntoResponse {{
 }
 
 fn append_python_bindings(args: &ScaffoldArgs, name_snake: &str) -> Result<()> {
-    let pyi_path = "paperpilot-py/paperpilot.pyi";
+    let pyi_path = "paperpilot-py/python/paperpilot/_paperpilot.pyi";
     if Path::new(pyi_path).exists() {
         let mut pyi = fs::read_to_string(pyi_path)?;
         let sig = format!("def {name_snake}(");
