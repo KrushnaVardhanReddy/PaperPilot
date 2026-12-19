@@ -710,7 +710,9 @@ pr-agent-review:
 		tok = os.environ.get('CLOUDFLARE_API_TOKEN') or os.environ.get('CF_API_TOKEN') or os.environ.get('OPENAI_API_KEY', ''); \
 		base = os.environ.get('CLOUDFLARE_AI_BASE_URL') or os.environ.get('OPENAI_BASE_URL') or os.environ.get('LLM_BASE_URL') or (f'https://api.cloudflare.com/client/v4/accounts/{acct}/ai/v1' if acct else ''); \
 		pr = os.environ.get('PR_URL', ''); \
+		gh_tok = os.environ.get('GITHUB__USER_TOKEN') or os.environ.get('GITHUB_TOKEN') or os.environ.get('GH_TOKEN') or (subprocess.check_output(['gh', 'auth', 'token'], text=True).strip() if os.system('command -v gh >/dev/null 2>&1') == 0 else ''); \
 		assert base and tok, 'Missing Cloudflare/OpenAI AI credentials in .env'; \
 		assert pr, 'Pass PR_URL=https://github.com/.../pull/123'; \
-		env = {**os.environ, 'OPENAI__API_BASE': base.rstrip('/'), 'OPENAI__KEY': tok, 'CONFIG__MODEL': 'openai/@cf/qwen/qwen2.5-coder-32b-instruct'}; \
+		assert gh_tok, 'Missing GITHUB_TOKEN / GH_TOKEN in .env (or gh auth login)'; \
+		env = {**os.environ, 'OPENAI__API_BASE': base.rstrip('/'), 'OPENAI__KEY': tok, 'GITHUB__USER_TOKEN': gh_tok, 'CONFIG__MODEL': 'openai/@cf/qwen/qwen2.5-coder-32b-instruct', 'CONFIG__CUSTOM_MODEL_MAX_TOKENS': '32768'}; \
 		sys.exit(subprocess.call(['pr-agent', '--pr_url', pr, 'review'], env=env))"
