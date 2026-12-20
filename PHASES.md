@@ -102,7 +102,7 @@
     - Live click-to-edit text & images on canvas (drag/resize textboxes, images, and signatures).
     - ✅ Interactive pre-download before/after canvas preview for Redact, Watermark, Bates Numbering, and Rotate (Spec 203 — `VisualPreviewCanvas.svelte`).
     - Visual redaction box drawing directly on rendered pages.
-    - Draw/type/upload handwritten signature stamp UI with interactive placement.
+    - ✅ Draw/type/upload handwritten signature stamp UI with interactive placement (already built in Desktop — `Create & Adopt Signature` modal with Type/Draw/Upload, Full Signature/Initials, Ink Color, and 4 cursive styles).
   - **Document AI & Layout (vs Docling, Marker, Unstructured)**:
     - Complex table reconstruction (merged `rowspan`/`colspan`, nested/borderless tables, multi-page header repetition).
     - Formula / math equation OCR to LaTeX for academic PDFs.
