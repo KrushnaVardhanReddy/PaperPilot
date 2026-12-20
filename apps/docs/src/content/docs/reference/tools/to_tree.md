@@ -25,6 +25,7 @@ paperpilot to-tree \
 #### CLI Parameters
 - `--input` *(string, required)*: Path to the input file.
 - `--output` *(string, required)*: Path to the destination output file.
+- `--include-bbox` *(flag, optional)*: *(v0.13.0+, Spec 200)* Include bounding-box citations (`bbox: { page, x, y, w, h }`) in the JSON tree output.
 - `--json` *(flag, optional)*: Emit structured JSON execution result.
 
 ---

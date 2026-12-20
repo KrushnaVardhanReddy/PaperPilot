@@ -13,6 +13,7 @@
 >    - **`compare --mode text`** (`pdf_diff_bytes` unified diff, `Spec 197`).
 >    - **`pdf_ua_lint`** PDF/UA-1 accessibility linter (`Spec 198`).
 >    - **`pdf_fingerprint`** steganographic HMAC-SHA256 fingerprinting (`Spec 199`).
+>    - **`include_bbox` citations in `paperpilot-py`** (`to_markdown`, `document_to_markdown`, `extract_tables`) + `v0.13.0` docs & unit tests (`Spec 200`).
 >    - **Next Up**: Enterprise expansion. See [`ROADMAP.md`](ROADMAP.md) and [`PHASES.md`](PHASES.md).
 > 3. **Active Branch**: `fix/xycut-verso-recto-column-break`.
 
