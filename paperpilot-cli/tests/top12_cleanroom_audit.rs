@@ -112,11 +112,17 @@ fn test_top12_audit() {
                     checks.push("Check 1: File > 0 bytes passed".to_string());
                     if let Ok(doc) = lopdf::Document::load(&output) {
                         let pages = doc.get_pages();
-                        if pages.len() == 2 {
-                            checks.push("Check 2: Exact page count == 2 passed".to_string());
+                        let expected_pages = lopdf::Document::load(&input1)
+                            .map(|d| d.get_pages().len())
+                            .unwrap_or(0)
+                            + lopdf::Document::load(&input2)
+                                .map(|d| d.get_pages().len())
+                                .unwrap_or(0);
+                        if expected_pages > 0 && pages.len() == expected_pages {
+                            checks.push(format!("Check 2: Exact page count == {expected_pages} passed"));
                             status = "PASS";
                         } else {
-                            checks.push(format!("Check 2: Expected 2 pages, got {}", pages.len()));
+                            checks.push(format!("Check 2: Expected {expected_pages} pages, got {}", pages.len()));
                         }
                     } else {
                         checks.push("Check 2: Failed to parse PDF".to_string());
