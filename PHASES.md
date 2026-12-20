@@ -78,12 +78,12 @@
   - Automated `release.yml` (`HOMEBREW_TAP_TOKEN`) and `pypi.yml` (`workflow_dispatch` + tag publish).
   - Added `/tools/<slug>` SEO routes + `apps/web/public/sitemap.xml`.
 
-- **Phase 6.4 (`v0.12.0+` — Planned Competitive & Enterprise Enhancements)**:
-  - **P0**: Bounding-box citations (`bbox` `(page, x, y, w, h)`) in `to_markdown`, `to_tree`, and `extract_tables` for verifiable AI/RAG source highlighting.
+- **Phase 6.4 (`v0.12.0+` — COMPLETE)**:
+  - **P0**: ✅ Bounding-box citations (`bbox` `(page, x, y, w, h)`) in `to_markdown`, `to_tree`, and `extract_tables` (Spec 200; CLI `pdf-to-markdown --include-bbox` remains optional follow-up).
   - **P0**: ✅ Public side-by-side layout & complex-table benchmarks (`paperpilot-py/BENCHMARKS_COMPARISON.md`, `paperpilot-py/benchmarks/`).
-  - **P1**: Cryptographic digital signatures (PAdES / X.509) & programmatic AcroForm read/write in `paperpilot-py` / CLI (core PAdES/X.509 done in `v0.12.0`).
+  - **P1**: ✅ Cryptographic digital signatures (PAdES / X.509) & programmatic AcroForm read/write in `paperpilot-py` / CLI.
   - **P1**: ✅ Pluggable `OcrBackend` trait in `paperpilot-pdf` (keeping `ocrs` + `rten` as the pure-Rust/WASM default) for `PaperPilot-Enterprise` `oar-ocr` / `oar-ocr-vl` tiers.
-  - **P2**: Batch directory watch mode & pipeline presets with progress callbacks in CLI and `paperpilot-py`.
+  - **P2**: ✅ Async job/webhook callbacks delivered in `PaperPilot-Enterprise` (Spec 030).
   *(Note: Unified multi-format ingestion `document_to_markdown`, `page_chunks`, and `extract_tables`/LaTeX reconstruction are already implemented in `v0.11.0`.)*
 
 - **Phase 6.5 (`v0.13.0` — COMPLETE)**:

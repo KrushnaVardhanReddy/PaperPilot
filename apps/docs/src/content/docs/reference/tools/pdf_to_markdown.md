@@ -129,4 +129,5 @@ In-browser WASM compilation for `pdf_to_markdown` is planned for future releases
 
 ### Known Limitations & Troubleshooting
 - **CLI Subcommand Note**: Always use `paperpilot convert --input <INPUT> --format markdown --output <OUTPUT>`. The command `paperpilot pdf-to-markdown` is a placeholder that does not write the output file directly; production workflows should always use `paperpilot convert`.
+- **Bounding-Box Citations (`v0.13.0+`, Spec 200)**: Python `to_markdown(pdf, include_bbox=True)` and `document_to_markdown(..., include_bbox=True)` return JSON with `bbox: { page, x, y, w, h }` citations (`include_bbox=False` by default). The `pdf-to-markdown` CLI `--include-bbox` flag is not wired yet.
 - **Complex Multi-Column Flows**: In documents with complex asymmetric column layouts or marginal notes, text extraction reconstructs flow top-to-bottom. For fine-grained semantic chunking, pair with `paperpilot rag-chunks` or `pdf_chunk`.

@@ -10,6 +10,7 @@ All notable changes to PaperPilot will be documented in this file.
 - **`compare --mode text`** (`Spec 197`): Added text-mode comparison (`pdf_diff_bytes`) producing line-level `unified_diff` output alongside visual comparison.
 - **`pdf_ua_lint`** (`Spec 198`): Added PDF/UA-1 (ISO 14289-1) accessibility linter across CLI, MCP, and REST API.
 - **`pdf_fingerprint`** (`Spec 199`): Added steganographic HMAC-SHA256 recipient fingerprinting to embed and extract invisible watermarks in PDFs.
+- **Bounding-box citations (`include_bbox` / `--include-bbox`)** (`Spec 200`): Added opt-in bounding-box metadata (`bbox: { page, x, y, w, h }`) for `to_markdown`, `document_to_markdown`, `extract_tables`, and `to_tree` (Python `include_bbox=False` default, returning JSON when `True`; CLI `to-tree --include-bbox` and `table --include-bbox`). Note: `pdf-to-markdown` CLI `--include-bbox` is not wired yet.
 
 ### Fixed
 - **Verso/recto running header filtering & column-break ordering** (`xycut.rs`): Improved XY-cut layout segmentation to filter alternating verso/recto running headers and preserve accurate column-break reading order.
