@@ -79,7 +79,7 @@
   - Added `/tools/<slug>` SEO routes + `apps/web/public/sitemap.xml`.
 
 - **Phase 6.4 (`v0.12.0+` — COMPLETE)**:
-  - **P0**: ✅ Bounding-box citations (`bbox` `(page, x, y, w, h)`) in `to_markdown`, `to_tree`, and `extract_tables` (Spec 200; CLI `pdf-to-markdown --include-bbox` remains optional follow-up).
+  - **P0**: ✅ Bounding-box citations (`bbox` `(page, x, y, w, h)`) in `to_markdown`, `to_tree`, and `extract_tables` — full parity across Core, CLI, MCP, REST, Python, and Desktop UI (Spec 200).
   - **P0**: ✅ Public side-by-side layout & complex-table benchmarks (`paperpilot-py/BENCHMARKS_COMPARISON.md`, `paperpilot-py/benchmarks/`).
   - **P1**: ✅ Cryptographic digital signatures (PAdES / X.509) & programmatic AcroForm read/write in `paperpilot-py` / CLI.
   - **P1**: ✅ Pluggable `OcrBackend` trait in `paperpilot-pdf` (keeping `ocrs` + `rten` as the pure-Rust/WASM default) for `PaperPilot-Enterprise` `oar-ocr` / `oar-ocr-vl` tiers.
@@ -117,7 +117,7 @@
     - Interactive PDF/UA tag-tree editing / auto-tagging remediation (building on `pdf_ua_lint`).
   - **Ecosystem & Distribution (vs Stirling-PDF, PyMuPDF, MarkItDown)**:
     - One-command package managers (`brew install`, `winget`, `crates.io` / `cargo binstall`, `npx @usepaperpilot/mcp` on npm).
-    - Rich Web Studio sample gallery (Invoice, NDA Contract, Academic Paper).
+    - ✅ Rich Web Studio sample gallery (Spec 202 — Document, Invoice / Memo, Fillable Form pills in `DropZone.svelte`).
 
 For session handoff, checklist, and developer guides, see [`HANDOFF.md`](file:///home/krushna/Project/PaperPilot/HANDOFF.md).
 
