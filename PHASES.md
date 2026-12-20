@@ -33,12 +33,12 @@
 
 | **04** | **AI Layer & Workflows** | ✅ **100% Done** | Watched folders, declarative `.ppflow` workflows, instant recipes, and `cli_ask` natural language assistant | [phase-04-ai-layer.md](phases/phase-04-ai-layer.md) |
 | **05** | **Advanced Intelligence** | ✅ **100% Done** | Neural OCR, on-device SLM, RAG chunking, pattern extraction, and vector semantic search | [phase-05-advanced-intelligence.md](file:///home/krushna/Project/PaperPilot/phases/phase-05-advanced-intelligence.md) |
-| **06** | **Enterprise Security** | 📋 **Planned (Tier 4)** | SSO (SAML/OIDC), RBAC, Ed25519 offline license validation, SIEM logs, Spec 150 Hexagonal DatabasePort | [phase-06-enterprise.md](file:///home/krushna/Project/PaperPilot/phases/phase-06-enterprise.md) |
+| **06** | **Enterprise Security** | ✅ **Done** | Air-gapped Ed25519 license validator (Spec 193), tamper-evident SIEM audit logging (Specs 193 & 194); full Enterprise suite in `PaperPilot-Enterprise` | [phase-06-enterprise.md](file:///home/krushna/Project/PaperPilot/phases/phase-06-enterprise.md) |
 | **07** | **Managed Cloud Gateway** | 📋 **Planned (Tier 4)** | Multi-tenant REST gateway, Cloudflare Edge workers, usage metering | [phase-07-managed-cloud.md](file:///home/krushna/Project/PaperPilot/phases/phase-07-managed-cloud.md) |
 | **08** | **Growth & Security** | ✅ **100% Done** | Multi-scanner audit clean (Semgrep SAST 0 findings, Cargo Audit 0 criticals, Trivy FS clean, dependencies pruned) | [phase-08-growth-platform.md](file:///home/krushna/Project/PaperPilot/phases/phase-08-growth-platform.md) |
 | **09** | **Advanced Editing** | ✅ **100% Done** | Form filling, digital signatures, flattening, visual annotations, bates numbering, watermarks | [phase-09-advanced-editing.md](file:///home/krushna/Project/PaperPilot/phases/phase-09-advanced-editing.md) |
 | **10** | **WebAssembly (WASM)** | ✅ **100% Done** | Zero-server WASM sandbox, pure-Rust bundle compiled cleanly without `mio`/network bloat | [phase-10-webassembly-wasm.md](file:///home/krushna/Project/PaperPilot/phases/phase-10-webassembly-wasm.md) |
-| **11** | **Browser Extensions** | 🚀 **Next Up (Tier 3)** | Manifest V3 companion extension (Chrome/Edge/Firefox) with in-tab PDF actions & clean-article to PDF/A exporter | [ROADMAP.md](ROADMAP.md) |
+| **11** | **Browser Extensions** | ✅ **Done** | Manifest V3 companion extension (`apps/extension/`, `apps/extension-source.zip`) with in-tab PDF actions | [ROADMAP.md](ROADMAP.md) |
 | **12** | **Office Ecosystem** | ✅ **100% Done** | Complete `.docx`, `.xlsx`, `.pptx`, `.md`, `.csv` bidirectional conversions and modernization | [phase-12-future-roadmap-office.md](file:///home/krushna/Project/PaperPilot/phases/phase-12-future-roadmap-office.md) |
 | **13** | **Universal Document OS** | 🔮 **Future Vision** | Cross-format conversion matrix and air-gapped document intelligence | [phase-13-universal-document-os.md](file:///home/krushna/Project/PaperPilot/phases/phase-13-universal-document-os.md) |
 
@@ -47,12 +47,13 @@
 ## 🎯 Active Development Focus & Parallel Jules Sprints
 - **`v0.11.0`–`v0.11.2` PyPI Releases (COMPLETE)**:
   - Published `usepaperpilot==0.11.1`, `langchain-paperpilot==0.11.1`, `llama-index-readers-paperpilot==0.11.2`, and `haystack-paperpilot==0.11.2`.
-- **`v0.12.0` (`feature/v0.12.0` — IN PROGRESS)**:
-  - **Pluggable `OcrBackend` Trait** (`specs/187-v012-pluggable-ocr-backend/spec.md`) — ✅ **Core trait implemented** (`OcrsBackend` default, `OcrOperationImpl::with_backend`; enterprise OCR backend integrations remain separate).
+- **`v0.12.0` (`a46bd130` — COMPLETE)**:
+  - **Pluggable `OcrBackend` Trait** (`specs/187-v012-pluggable-ocr-backend/spec.md`) — ✅ **Implemented** (`OcrsBackend` default, `OcrOperationImpl::with_backend`).
   - **Full PAdES / X.509 Cryptographic Signing & Verification** (`specs/188-v012-pades-x509-signing/spec.md`) — ✅ **Implemented** (`SigningConfig`, `SignatureVerificationResult`, `sign_pdf_bytes`, `verify_signatures`).
+  - **XY-Cut Multi-Column & Footnotes, `--pages` / `--split-pages`, and Colab Suite** (`#422`).
   - **`paperpilot-pdf --lib` Test Suite**: 268 passing tests.
 - **Phase 6.0: Pre-Enterprise Adoption, Distribution & UX Polish (ACTIVE)**:
-  - **Item 1: `@usepaperpilot/mcp` on npm (`npx` runner)**: Zero-install one-liner for Claude Desktop, Cursor, and agent configs (`npx -y @usepaperpilot/mcp`) without manual binary management.
+  - **Item 1: `@usepaperpilot/mcp` on npm (`npx` runner)**: ✅ `packages/paperpilot-mcp/` created — zero-install one-liner for Claude Desktop, Cursor, and agent configs (`npx -y @usepaperpilot/mcp`).
   - **Item 2: One-Click Sample PDFs in Web Studio**: Provide instant demo files (Invoice, NDA Contract, Academic Paper) on `usepaperpilot.com` for immediate 0-friction evaluation.
   - **Item 3: Interactive Pre-Download Preview**: Real-time before/after canvas preview for visual operations (Redact, Watermark, Bates Numbering, Rotate).
   - **Item 4: Package Manager Distribution**:
@@ -73,7 +74,7 @@
   - **Pending (v2 / Future):**
     - Full `run_tool()` dispatch & dedicated Python bindings for remaining ~88 tools (OCR, table extraction, signatures, PDF/A, office/image conversions).
     - Local `maturin build` + `pytest` wheel verification and TestPyPI / PyPI release.
-    - LangChain / LlamaIndex / FastAPI example recipes (`paperpilot-py/examples/`).
+    - ✅ LangChain / LlamaIndex / FastAPI example recipes & 7 Colab notebooks (`paperpilot-py/examples/`).
 
 - **Phase 6.3 (`v0.11.0` — Mixed Rust/Python Wheel, Release Automation & Web SEO)**:
   - Bundled `paperpilot` (`_paperpilot` + `pipe` + `PaperPilotPDFLoader` / `PaperPilotPDFReader`) into a mixed Rust/Python wheel (`specs/182-v011-python-packaging-and-seo`).
@@ -82,21 +83,22 @@
 
 - **Phase 6.4 (`v0.12.0+` — Planned Competitive & Enterprise Enhancements)**:
   - **P0**: Bounding-box citations (`bbox` `(page, x, y, w, h)`) in `to_markdown`, `to_tree`, and `extract_tables` for verifiable AI/RAG source highlighting.
-  - **P0**: Public layout & complex-table accuracy benchmarks (alongside `BENCHMARKS.md` speed benchmarks) to drive developer trust and organic growth.
-  - **P1**: Cryptographic digital signatures (PAdES / X.509) & programmatic AcroForm read/write in `paperpilot-py` / CLI.
-  - **P1**: Pluggable `OcrBackend` trait in `paperpilot-pdf` (keeping `ocrs` + `rten` as the pure-Rust/WASM default) so `PaperPilot-Enterprise` can inject `oar-ocr` / `oar-ocr-vl` tiers cleanly.
+  - **P0**: ✅ Public side-by-side layout & complex-table benchmarks (`paperpilot-py/BENCHMARKS_COMPARISON.md`, `paperpilot-py/benchmarks/`).
+  - **P1**: Cryptographic digital signatures (PAdES / X.509) & programmatic AcroForm read/write in `paperpilot-py` / CLI (core PAdES/X.509 done in `v0.12.0`).
+  - **P1**: ✅ Pluggable `OcrBackend` trait in `paperpilot-pdf` (keeping `ocrs` + `rten` as the pure-Rust/WASM default) for `PaperPilot-Enterprise` `oar-ocr` / `oar-ocr-vl` tiers.
   - **P2**: Batch directory watch mode & pipeline presets with progress callbacks in CLI and `paperpilot-py`.
   *(Note: Unified multi-format ingestion `document_to_markdown`, `page_chunks`, and `extract_tables`/LaTeX reconstruction are already implemented in `v0.11.0`.)*
 
-- **Phase 6.5 (`v0.13.0` — Open-Core Layout Intelligence, AI Ergonomics & Pure-Rust Security)**:
+- **Phase 6.5 (`v0.13.0` — COMPLETE)**:
   - **Layout & Extraction**:
-    - Cross-page running header/footer frequency pass (digit-normalized `\d+` → `#` across pages) to strip alternating verso/recto headers even with single-space formatting.
-    - Multi-page table stitching (merge tables split across page breaks into one Markdown table).
+    - ✅ Cross-page running header/footer frequency pass (digit-normalized `\d+` → `#` across pages) to strip alternating verso/recto headers even with single-space formatting (Spec 195).
+    - ✅ Multi-page table stitching (merge tables split across page breaks into one Markdown table, Spec 196).
   - **AI-Agent & Developer Ergonomics**:
-    - Structural PDF diff (`pdf_diff`) for section/paragraph-level comparison in CLI and MCP.
-    - PDF/UA accessibility linter for screen-reader compliance.
+    - ✅ Structural PDF diff (Spec 197, consolidated into `compare --mode text`) for section/paragraph-level comparison in CLI and MCP.
+    - ✅ PDF/UA accessibility linter (`pdf_ua_lint`, Spec 198) for screen-reader compliance.
   - **Pure-Rust Security**:
-    - Steganographic PDF fingerprinting (`pdf_fingerprint`, 0 external deps) for leak-tracing watermarks.
+    - ✅ Steganographic PDF fingerprinting (`pdf_fingerprint`, Spec 199, 0 external deps) for leak-tracing watermarks.
+  - Wired across all interfaces (`penta-scaffold`) and `paperpilot-py`.
 
 For session handoff, checklist, and developer guides, see [`HANDOFF.md`](file:///home/krushna/Project/PaperPilot/HANDOFF.md).
 
