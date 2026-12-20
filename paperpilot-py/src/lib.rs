@@ -176,7 +176,7 @@ fn compress<'py>(
 /// When `page_chunks=True`, returns a list of per-page dicts (`page`, `text`, `char_count`).
 /// When `split_pages=True`, returns a list of per-page Markdown strings.
 #[pyfunction]
-#[pyo3(signature = (data, format=None, page_chunks=false, split_pages=false, pages=None))]
+#[pyo3(signature = (data, format=None, page_chunks=false, split_pages=false, pages=None, include_bbox=false))]
 fn to_markdown<'py>(
     py: Python<'py>,
     data: Vec<u8>,
@@ -184,6 +184,7 @@ fn to_markdown<'py>(
     page_chunks: bool,
     split_pages: bool,
     pages: Option<String>,
+    include_bbox: bool,
 ) -> PyResult<Py<PyAny>> {
     if page_chunks {
         if pages.is_some() {
@@ -206,21 +207,31 @@ fn to_markdown<'py>(
             .map_err(map_pdf_err)?;
         return Ok(pages.into_pyobject(py)?.into_any().unbind());
     }
-    let md = py
-        .allow_threads(|| {
+    let md = if include_bbox && pages.is_none() {
+        py.allow_threads(|| {
+            paperpilot_pdf::operations::multiformat::to_markdown_with_options(
+                &data,
+                format.as_deref(),
+                true,
+            )
+        })
+        .map_err(map_pdf_err)?
+    } else {
+        py.allow_threads(|| {
             paperpilot_pdf::operations::multiformat::to_markdown_bytes_with_pages(
                 &data,
                 format.as_deref(),
                 pages.as_deref(),
             )
         })
-        .map_err(map_pdf_err)?;
+        .map_err(map_pdf_err)?
+    };
     Ok(md.into_pyobject(py)?.into_any().unbind())
 }
 
 /// Alias for `to_markdown`: convert a document (PDF, Office, Web, Data, Image) to Markdown.
 #[pyfunction]
-#[pyo3(signature = (data, format=None, page_chunks=false, split_pages=false, pages=None))]
+#[pyo3(signature = (data, format=None, page_chunks=false, split_pages=false, pages=None, include_bbox=false))]
 fn document_to_markdown<'py>(
     py: Python<'py>,
     data: Vec<u8>,
@@ -228,8 +239,9 @@ fn document_to_markdown<'py>(
     page_chunks: bool,
     split_pages: bool,
     pages: Option<String>,
+    include_bbox: bool,
 ) -> PyResult<Py<PyAny>> {
-    to_markdown(py, data, format, page_chunks, split_pages, pages)
+    to_markdown(py, data, format, page_chunks, split_pages, pages, include_bbox)
 }
 
 #[pyclass(unsendable)]
@@ -982,16 +994,18 @@ fn extract_pages_bytes<'py>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (pdf, format = "json".to_string(), pages = None))]
+#[pyo3(signature = (pdf, format = "json".to_string(), pages = None, include_bbox = false))]
 fn extract_tables(
     py: Python<'_>,
     pdf: Vec<u8>,
     format: String,
     pages: Option<String>,
+    include_bbox: bool,
 ) -> PyResult<String> {
     py.allow_threads(|| {
         let mut options = TableExtractOptions {
             format,
+            include_bbox,
             ..Default::default()
         };
         if let Some(p) = pages {
