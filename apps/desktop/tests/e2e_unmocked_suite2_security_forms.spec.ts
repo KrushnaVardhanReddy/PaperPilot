@@ -186,7 +186,7 @@ async function runTool(
     let cliCmd = '';
     switch (toolName) {
       case 'pdf_decrypt':
-        cliCmd = `"${cliBin}" decrypt --input "${fixtureEncrypted}" --password testpassword123 --output "${outFile}"`;
+        cliCmd = `"${cliBin}" decrypt --input "${fixtureEncrypted}" --password Secret123 --output "${outFile}"`;
         break;
       case 'pdf_sign':
         cliCmd = `"${cliBin}" signature --input "${fixtureSingle}" --cert "${fixtureP12}" --output "${outFile}"`;
@@ -381,12 +381,12 @@ test('pdf_decrypt — Unlocking Invariant: /Encrypt absent after decryption', as
     page,
     'pdf_decrypt',
     async (p) => {
-      // Fill password field — encrypted.pdf uses "testpassword123"
+      // Fill password field — encrypted.pdf uses "Secret123"
       const passInput = p.locator(
-        '#password, input[name="password"], input[placeholder*="password" i]'
+        '#passwordField, input[type="password"][placeholder*="password" i], input[name="password"]:not([type="hidden"])'
       );
       if (await passInput.isVisible({ timeout: 1500 })) {
-        await passInput.fill('testpassword123');
+        await passInput.fill('Secret123');
       }
     },
     fixturePath('encrypted.pdf'),
@@ -451,7 +451,7 @@ test('pdf_sign — Digital Signature: /Sig or /ByteRange present', async ({ page
     async (p) => {
       // Fill .p12 password field if present
       const certPassInput = p.locator(
-        '#certPassword, #p12Password, input[name*="cert" i], input[placeholder*="cert" i], input[placeholder*="p12" i], input[placeholder*="password" i]'
+        '#signPassword, #certPassword, #p12Password, input[type="password"][placeholder*="password" i]'
       );
       if (await certPassInput.isVisible({ timeout: 1500 })) {
         await certPassInput.fill('test');
@@ -1061,6 +1061,7 @@ test('pdf_validate_pdfa — ISO 19005 Archival Tags: conformance PDF/A', async (
     json.pdfa_conformance !== undefined ||
     (typeof json.message === 'string' && json.message.toLowerCase().includes('pdf/a')) ||
     json.valid === true ||
+    json.is_valid === true ||
     json.success === true;
   expect(conformanceFound).toBe(true);
 
