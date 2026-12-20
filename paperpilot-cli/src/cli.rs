@@ -936,6 +936,9 @@ pub enum ExtendedPdfCommands {
         /// Page selection (1-based inclusive, e.g. "3" or "1-5,10")
         #[arg(long)]
         pages: Option<String>,
+        /// Output JSON including bounding-box citations (page, x, y, w, h)
+        #[arg(long, default_value_t = false)]
+        include_bbox: bool,
     },
     #[command(name = "pdf-to-json")]
     PdfToJson {

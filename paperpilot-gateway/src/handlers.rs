@@ -389,7 +389,10 @@ pub struct PdfStitchCanvasJsonRequest {}
 pub struct PdfToHtmlJsonRequest {}
 
 #[derive(Serialize, Deserialize, ToSchema)]
-pub struct PdfToMarkdownJsonRequest {}
+pub struct PdfToMarkdownJsonRequest {
+    #[schema(example = false)]
+    pub include_bbox: Option<bool>,
+}
 
 #[derive(Serialize, Deserialize, ToSchema)]
 pub struct PdfToJsonJsonRequest {}
@@ -482,6 +485,8 @@ pub struct PdfChunkJsonRequest {
     pub strip_boilerplate: Option<bool>,
     #[schema(example = true)]
     pub break_on_headings: Option<bool>,
+    #[schema(example = false)]
+    pub include_bbox: Option<bool>,
     pub output: Option<String>,
 }
 
@@ -3656,13 +3661,14 @@ pub async fn pdf_chunk_endpoint(req: axum::extract::Request) -> impl IntoRespons
         let overlap_tokens = payload.overlap_tokens.unwrap_or(50);
         let strip_boilerplate = payload.strip_boilerplate.unwrap_or(true);
         let break_on_headings = payload.break_on_headings.unwrap_or(true);
+        let include_bbox = payload.include_bbox.unwrap_or(false);
 
         let options = paperpilot_pdf::operations::pdf_chunk::ChunkOptions {
             target_tokens,
             overlap_tokens,
             strip_boilerplate,
             break_on_headings,
-            include_bbox: false,
+            include_bbox,
         };
 
         let doc_source =

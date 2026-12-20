@@ -14,6 +14,7 @@ export interface OperationContext {
     splitPoints: string;
     splitPages?: boolean;
     markdownPages?: string;
+    includeBbox?: boolean;
     deletePages?: string;
     extractPages?: string;
     tableFormat?: string;
@@ -876,7 +877,8 @@ export async function buildOperationArgs(toolId: string, context: OperationConte
                 ...(splitPages ? { split_pages: true } : {}),
                 ...(context.markdownPages && context.markdownPages.trim() !== ''
                     ? { pages: context.markdownPages.trim() }
-                    : {})
+                    : {}),
+                ...(context.includeBbox ? { include_bbox: true } : {})
             };
             break;
         case 'pdf_to_html':
@@ -957,7 +959,8 @@ export async function buildOperationArgs(toolId: string, context: OperationConte
             args = {
                 input: docPath,
                 output: customOutputPath || getOutputPath(`${docName.replace(/\.[^.]+$/i, '')}_tables.${context.tableFormat === 'csv' ? 'csv' : 'json'}`),
-                format: context.tableFormat || 'json'
+                format: context.tableFormat || 'json',
+                ...(context.includeBbox ? { include_bbox: true } : {})
             };
             break;
         case 'pdf_nup':
@@ -1439,7 +1442,8 @@ export async function buildOperationArgs(toolId: string, context: OperationConte
         case 'to_tree':
             args = {
                 input: docPath,
-                output: customOutputPath || getOutputPath(`${docName.replace(/\.[^.]+$/i, '')}_tree.json`)
+                output: customOutputPath || getOutputPath(`${docName.replace(/\.[^.]+$/i, '')}_tree.json`),
+                ...(context.includeBbox ? { include_bbox: true } : {})
             };
             break;
         case 'pdf_ua_lint':

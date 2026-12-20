@@ -737,7 +737,8 @@ impl PaperPilotMcpServer {
                     "output": { "type": "string", "description": "Destination path for the output .md file (or directory when split_pages is true)." },
                     "format": { "type": "string", "description": "Optional input format hint (e.g. pdf, docx, html, txt, md, csv, json)." },
                     "split_pages": { "type": "boolean", "description": "When true, write per-page Markdown files (page_001.md, page_002.md, ...) into the output directory (or <stem>_pages/ if output is a file)." },
-                    "pages": { "type": "string", "description": "Optional 1-based inclusive page numbers or ranges (e.g. '3' or '1-5,10') for PDF inputs." }
+                    "pages": { "type": "string", "description": "Optional 1-based inclusive page numbers or ranges (e.g. '3' or '1-5,10') for PDF inputs." },
+                    "include_bbox": { "type": "boolean", "default": false, "description": "When true, return JSON with bounding-box citation coordinates (bbox: { page, x, y, w, h })." }
                 },
                 "required": ["input", "output"]
             }),
@@ -754,7 +755,8 @@ impl PaperPilotMcpServer {
                     "output": { "type": "string", "description": "Destination path for the output .md file (or directory when split_pages is true)." },
                     "format": { "type": "string", "description": "Optional input format hint (e.g. pdf, docx, html, txt, md, csv, json)." },
                     "split_pages": { "type": "boolean", "description": "When true, write per-page Markdown files (page_001.md, page_002.md, ...) into the output directory (or <stem>_pages/ if output is a file)." },
-                    "pages": { "type": "string", "description": "Optional 1-based inclusive page numbers or ranges (e.g. '3' or '1-5,10') for PDF inputs." }
+                    "pages": { "type": "string", "description": "Optional 1-based inclusive page numbers or ranges (e.g. '3' or '1-5,10') for PDF inputs." },
+                    "include_bbox": { "type": "boolean", "default": false, "description": "When true, return JSON with bounding-box citation coordinates (bbox: { page, x, y, w, h })." }
                 },
                 "required": ["input", "output"]
             }),
@@ -4054,6 +4056,10 @@ impl PaperPilotMcpServer {
                     .get("pages")
                     .and_then(|v| v.as_str())
                     .map(String::from);
+                let include_bbox = args
+                    .get("include_bbox")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
 
                 ensure_parent_dir(&output)?;
 
@@ -4077,34 +4083,44 @@ impl PaperPilotMcpServer {
                     Err(e) => return Err(crate::error::to_mcp_error(e)),
                 };
 
-                let (md_data, per_page) = match detected {
-                    paperpilot_pdf::operations::multiformat::DocumentFormat::Pdf => {
-                        let mut doc = LopdfDocument::load(&std::path::PathBuf::from(&input))
-                            .map_err(crate::error::to_mcp_error)?;
+                let (md_data, per_page) = if include_bbox {
+                    let md = paperpilot_pdf::operations::multiformat::to_markdown_with_options(
+                        &raw_bytes,
+                        effective_hint,
+                        true,
+                    )
+                    .map_err(crate::error::to_mcp_error)?;
+                    (md, None)
+                } else {
+                    match detected {
+                        paperpilot_pdf::operations::multiformat::DocumentFormat::Pdf => {
+                            let mut doc = LopdfDocument::load(&std::path::PathBuf::from(&input))
+                                .map_err(crate::error::to_mcp_error)?;
 
-                        let mut op =
-                            paperpilot_pdf::operations::conversion::PdfToMarkdownOperation::new();
-                        if let Some(ref p) = pages {
-                            op = op.with_pages(p);
+                            let mut op =
+                                paperpilot_pdf::operations::conversion::PdfToMarkdownOperation::new();
+                            if let Some(ref p) = pages {
+                                op = op.with_pages(p);
+                            }
+                            op.execute(&mut doc).map_err(crate::error::to_mcp_error)?;
+
+                            let md = op
+                                .extracted_markdown
+                                .lock()
+                                .unwrap()
+                                .clone()
+                                .unwrap_or_default();
+                            let pages_vec = op.extracted_pages.lock().unwrap().clone();
+                            (md, pages_vec)
                         }
-                        op.execute(&mut doc).map_err(crate::error::to_mcp_error)?;
-
-                        let md = op
-                            .extracted_markdown
-                            .lock()
-                            .unwrap()
-                            .clone()
-                            .unwrap_or_default();
-                        let pages_vec = op.extracted_pages.lock().unwrap().clone();
-                        (md, pages_vec)
-                    }
-                    _ => {
-                        let md = paperpilot_pdf::operations::multiformat::to_markdown_bytes(
-                            &raw_bytes,
-                            format_hint.as_deref(),
-                        )
-                        .map_err(crate::error::to_mcp_error)?;
-                        (md, None)
+                        _ => {
+                            let md = paperpilot_pdf::operations::multiformat::to_markdown_bytes(
+                                &raw_bytes,
+                                format_hint.as_deref(),
+                            )
+                            .map_err(crate::error::to_mcp_error)?;
+                            (md, None)
+                        }
                     }
                 };
 

@@ -1364,10 +1364,17 @@ fn execute_extended_pdf(command: &ExtendedPdfCommands) -> OperationResult<()> {
             output,
             split_pages,
             pages,
+            include_bbox,
         } => {
             let bytes = std::fs::read(input).map_err(paperpilot_core::error::PdfError::IoError)?;
             let hint = input.extension().and_then(|e| e.to_str());
-            if *split_pages {
+            if *include_bbox {
+                let json = paperpilot_pdf::operations::multiformat::to_markdown_with_options(
+                    &bytes, hint, true,
+                )
+                .map_err(|e| paperpilot_core::error::PdfError::Other(e.to_string()))?;
+                std::fs::write(output, json).map_err(paperpilot_core::error::PdfError::IoError)?;
+            } else if *split_pages {
                 let pages_vec =
                     paperpilot_pdf::operations::multiformat::to_markdown_pages_with_pages(
                         &bytes,
