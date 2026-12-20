@@ -39,7 +39,6 @@ use utoipa_swagger_ui::SwaggerUi;
         handlers::list_tools,
         handlers::pdf_fingerprint,
         handlers::pdf_ua_lint,
-        handlers::pdf_diff,
         handlers::to_tree,
         handlers::ocr_image,
         handlers::pdf_edit_text,
@@ -390,7 +389,6 @@ pub async fn build_app(registry: WatcherRegistry) -> Router {
         .route("/api/v1/pdf/mcp-exec", post(handlers::mcp_exec))
         .route("/api/v1/pdf/fingerprint", post(handlers::pdf_fingerprint) )
         .route("/api/v1/pdf/ua-lint", post(handlers::pdf_ua_lint) )
-        .route("/api/v1/pdf/diff", post(handlers::pdf_diff) )
         .route("/api/v1/pdf/to-tree", post(handlers::to_tree) )
         .route("/api/v1/pdf/ocr-image", post(handlers::ocr_image) )
         .route("/api/v1/pdf/edit-text", post(handlers::pdf_edit_text))

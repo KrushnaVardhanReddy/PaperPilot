@@ -179,7 +179,6 @@
     { id: 'img_convert', title: 'Convert Image', icon: '🔄', category: 'convert', releaseStatus: 'preview', description: 'Convert image formats between PNG, JPEG, WebP, BMP, and TIFF' },
     { id: 'img_crop_to_content', title: 'Crop to Content', icon: '✂️', category: 'convert', releaseStatus: 'preview', description: 'Automatically trim empty borders and margins around visual content' },
     { id: 'to_tree', title: 'Document to Tree', icon: '🌳', category: 'convert', releaseStatus: 'preview', description: 'Build a deterministic hierarchical bookmark and heading tree index with page ranges and token estimates for vectorless RAG.' },
-    { id: 'pdf_diff', title: 'Structural PDF Diff', icon: 'git-compare', category: 'convert', releaseStatus: 'preview', description: 'Compare two PDFs structurally at the page and line level' },
     { id: 'pdf_ua_lint', title: 'PDF/UA Accessibility Linter', icon: 'shield-check', category: 'convert', releaseStatus: 'preview', description: 'Audit a PDF against PDF/UA-1 (ISO 14289-1) accessibility requirements' },
   ];
 

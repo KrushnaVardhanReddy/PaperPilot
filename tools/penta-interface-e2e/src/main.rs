@@ -686,14 +686,6 @@ async fn main() -> Result<()> {
                 "reports/PENTA_INTERFACE_E2E_TO_TREE_REPORT.md",
             )?;
 
-            let res_pdf_diff = cases::pdf_diff::run_pdf_diff_suite().await?;
-            println!("Structural PDF Diff finished: {} tests", res_pdf_diff.len());
-            generate_markdown_report(
-                "Phase 5.9.X — Rust-Native Penta-Interface Real Semantic Assertions Suite (Structural PDF Diff)",
-                &res_pdf_diff,
-                "reports/PENTA_INTERFACE_E2E_PDF_DIFF_REPORT.md",
-            )?;
-
             let res_pdf_ua_lint = cases::pdf_ua_lint::run_pdf_ua_lint_suite().await?;
             println!("PDF/UA Accessibility Linter finished: {} tests", res_pdf_ua_lint.len());
             generate_markdown_report(
@@ -719,7 +711,6 @@ async fn main() -> Result<()> {
             all.extend(pii);
             all.extend(res_pdf_fingerprint);
             all.extend(res_pdf_ua_lint);
-            all.extend(res_pdf_diff);
             all.extend(res_to_tree);
             all.extend(res_ocr_image);
             all.extend(res_pdf_edit_text);

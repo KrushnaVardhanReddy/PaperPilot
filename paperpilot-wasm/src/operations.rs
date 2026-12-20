@@ -3053,14 +3053,6 @@ pub fn to_tree(input_bytes: &[u8], options_json: &str) -> OperationResult<Vec<u8
     paperpilot_pdf::operations::to_tree::to_tree_bytes(input_bytes, &options)
 }
 
-pub fn pdf_diff(input_bytes: &[u8], options_json: &str) -> OperationResult<Vec<u8>> {
-    let options: paperpilot_pdf::operations::pdf_diff::PdfDiffOptions = serde_json::from_str(options_json)
-        .map_err(|e| PdfError::InvalidInput(format!("Invalid options: {}", e)))?;
-    let result = paperpilot_pdf::operations::pdf_diff::pdf_diff_bytes(input_bytes, input_bytes, &options)?;
-    serde_json::to_vec(&result)
-        .map_err(|e| PdfError::Other(format!("Failed to serialize diff result: {}", e)))
-}
-
 pub fn pdf_ua_lint(input_bytes: &[u8], _options_json: &str) -> OperationResult<Vec<u8>> {
     let result = paperpilot_pdf::operations::pdf_ua_lint::pdf_ua_lint_bytes(input_bytes)?;
     serde_json::to_vec(&result)

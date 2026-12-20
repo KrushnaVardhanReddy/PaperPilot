@@ -53,7 +53,6 @@ pub mod validate;
 pub mod workflow;
 pub mod ocr_image;
 pub mod to_tree;
-pub mod pdf_diff;
 pub mod pdf_ua_lint;
 pub mod pdf_fingerprint;
 
@@ -301,7 +300,6 @@ pub fn execute_command(command: &Commands) -> OperationResult<()> {
             format,
             *include_bbox,
         ),
-        Commands::PdfDiff { input, output } => pdf_diff::handle_pdf_diff_command(input, output),
         Commands::PdfUaLint { input, output } => pdf_ua_lint::handle_pdf_ua_lint_command(input, output),
         Commands::PdfFingerprint { input, output } => pdf_fingerprint::handle_pdf_fingerprint_command(input, output),
         Commands::ListTools => {
@@ -584,11 +582,6 @@ pub fn execute_command(command: &Commands) -> OperationResult<()> {
                     "pdf_ua_lint",
                     "Preview",
                     "Audit a PDF against PDF/UA-1 (ISO 14289-1) accessibility requirements",
-                ),
-                (
-                    "pdf_diff",
-                    "Preview",
-                    "Compare two PDFs structurally at the page and line level",
                 ),
                 (
                     "to_tree",

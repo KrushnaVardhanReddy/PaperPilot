@@ -205,10 +205,3 @@ def pdf_fingerprint_extract_bytes(
     pdf: bytes,
     secret: str | None = None,
 ) -> str: ...
-def pdf_diff_bytes(
-    left: bytes,
-    right: bytes,
-    ignore_whitespace: bool = False,
-    ignore_case: bool = False,
-    context_lines: int = 3,
-) -> str: ...
