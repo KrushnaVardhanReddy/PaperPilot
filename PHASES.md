@@ -54,7 +54,7 @@
   - **`paperpilot-pdf --lib` Test Suite**: 268 passing tests.
 - **Phase 6.0: Pre-Enterprise Adoption, Distribution & UX Polish (ACTIVE)**:
   - **Item 1: `@usepaperpilot/mcp` on npm (`npx` runner)**: ✅ `packages/paperpilot-mcp/` created — zero-install one-liner for Claude Desktop, Cursor, and agent configs (`npx -y @usepaperpilot/mcp`).
-  - **Item 2: One-Click Sample PDFs in Web Studio**: Provide instant demo files (Invoice, NDA Contract, Academic Paper) on `usepaperpilot.com` for immediate 0-friction evaluation.
+  - **Item 2: One-Click Sample PDFs in Web Studio**: ✅ Live on `usepaperpilot.com` (`✨ Try with Sample PDF` + `View Sample`, 3 sample PDFs in `apps/web/public/samples/`).
   - **Item 3: Interactive Pre-Download Preview**: Real-time before/after canvas preview for visual operations (Redact, Watermark, Bates Numbering, Rotate).
   - **Item 4: Package Manager Distribution**:
     - Publish core CLI to `crates.io` and enable `cargo binstall paperpilot-cli`.
