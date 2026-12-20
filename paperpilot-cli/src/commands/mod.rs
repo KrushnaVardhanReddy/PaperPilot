@@ -977,10 +977,12 @@ fn execute_extraction(command: &ExtractionCommands) -> OperationResult<()> {
             input,
             input_b,
             output,
+            mode,
         } => group_c::handle_compare(
             &resolve_input_path(input)?,
             &resolve_input_path(input_b)?,
             output.as_deref(),
+            mode.as_deref(),
         ),
         ExtractionCommands::Ocr {
             input,

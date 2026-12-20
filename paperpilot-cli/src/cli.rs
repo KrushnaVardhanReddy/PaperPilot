@@ -628,6 +628,8 @@ pub enum ExtractionCommands {
         input_b: PathBuf,
         #[arg(long)]
         output: Option<PathBuf>,
+        #[arg(long)]
+        mode: Option<String>,
     },
     /// OCR Text Recognition: Run OCR on scanned pages [Input: .pdf | Output: .txt / .pdf]
     Ocr {

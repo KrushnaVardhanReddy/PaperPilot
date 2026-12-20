@@ -395,6 +395,7 @@ pub fn handle_ask(
                 &inputs_paths[0],
                 &inputs_paths[1],
                 output_path.as_deref(),
+                None,
             )
         }
         Intent::Ocr => {
