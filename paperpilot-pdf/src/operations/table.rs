@@ -271,7 +271,44 @@ pub(crate) fn extract_tables_from_html(
         }
     }
 
-    tables
+    stitch_multipage_tables(tables)
+}
+
+fn headers_match(a: &[String], b: &[String]) -> bool {
+    a.len() == b.len()
+        && !a.is_empty()
+        && a.iter()
+            .zip(b.iter())
+            .all(|(x, y)| x.trim().eq_ignore_ascii_case(y.trim()))
+}
+
+fn stitch_multipage_tables(tables: Vec<ExtractedTable>) -> Vec<ExtractedTable> {
+    let mut stitched: Vec<(u32, ExtractedTable)> = Vec::new();
+    for table in tables {
+        let should_merge = stitched.last().is_some_and(|(last_page, prev)| {
+            table.page == last_page.saturating_add(1)
+                && prev.cols > 0
+                && table.cols == prev.cols
+                && headers_match(&prev.headers, &table.headers)
+        });
+        if should_merge {
+            if let Some((last_page, prev)) = stitched.last_mut() {
+                prev.data.extend(table.data);
+                prev.rows = prev.data.len();
+                *last_page = table.page;
+            }
+        } else {
+            stitched.push((table.page, table));
+        }
+    }
+    stitched
+        .into_iter()
+        .enumerate()
+        .map(|(idx, (_, mut t))| {
+            t.table_index = idx + 1;
+            t
+        })
+        .collect()
 }
 
 fn parse_html_table_with_spans(
@@ -364,11 +401,15 @@ fn parse_html_table_with_spans(
     }
 
     *overall_table_index += 1;
-    let headers = all_rows.remove(0);
-    let data = all_rows;
+    let mut headers = all_rows.remove(0);
+    let mut data = all_rows;
     let cols = headers
         .len()
         .max(data.iter().map(|r| r.len()).max().unwrap_or(0));
+    headers.resize(cols, String::new());
+    for row in &mut data {
+        row.resize(cols, String::new());
+    }
 
     Some(ExtractedTable {
         page: page_num,
@@ -674,5 +715,97 @@ mod tests {
                 assert!(b.h.is_finite() && b.h >= 0.0);
             }
         }
+    }
+
+    #[test]
+    fn test_normalize_ragged_rows_to_uniform_columns() {
+        let html = r#"
+        <div class="page" data-page="1">
+            <table>
+                <tr>
+                    <th>Col A</th>
+                    <th>Col B</th>
+                    <th>Col C</th>
+                </tr>
+                <tr>
+                    <td>1</td>
+                </tr>
+                <tr>
+                    <td>2</td>
+                    <td>3</td>
+                </tr>
+                <tr>
+                    <td>4</td>
+                    <td>5</td>
+                    <td>6</td>
+                </tr>
+            </table>
+        </div>
+        "#;
+        let tables = extract_tables_from_html(html, &TableExtractOptions::default());
+        assert_eq!(tables.len(), 1);
+        assert_eq!(tables[0].cols, 3);
+        assert_eq!(tables[0].headers, vec!["Col A", "Col B", "Col C"]);
+        assert_eq!(tables[0].data.len(), 3);
+        assert_eq!(tables[0].data[0], vec!["1", "", ""]);
+        assert_eq!(tables[0].data[1], vec!["2", "3", ""]);
+        assert_eq!(tables[0].data[2], vec!["4", "5", "6"]);
+    }
+
+    #[test]
+    fn test_colspan_and_trailing_rowspan_expansion() {
+        let html = r#"
+        <div class="page" data-page="1">
+            <table>
+                <tr>
+                    <th colspan="2">Item</th>
+                    <th rowspan="3">Status</th>
+                </tr>
+                <tr>
+                    <td>Alpha</td>
+                    <td>10</td>
+                </tr>
+                <tr>
+                    <td>Beta</td>
+                    <td>20</td>
+                </tr>
+            </table>
+        </div>
+        "#;
+        let tables = extract_tables_from_html(html, &TableExtractOptions::default());
+        assert_eq!(tables.len(), 1);
+        assert_eq!(tables[0].cols, 3);
+        assert_eq!(tables[0].headers, vec!["Item", "Item", "Status"]);
+        assert_eq!(tables[0].data[0], vec!["Alpha", "10", "Status"]);
+        assert_eq!(tables[0].data[1], vec!["Beta", "20", "Status"]);
+    }
+
+    #[test]
+    fn test_stitch_multipage_tables_deduplicates_repeated_headers() {
+        let html = r#"
+        <div class="page" data-page="1">
+            <table>
+                <tr><th>ID</th><th>Name</th><th>Score</th></tr>
+                <tr><td>1</td><td>Alice</td><td>95</td></tr>
+                <tr><td>2</td><td>Bob</td><td>88</td></tr>
+            </table>
+        </div>
+        <div class="page" data-page="2">
+            <table>
+                <tr><th>ID</th><th>Name</th><th>Score</th></tr>
+                <tr><td>3</td><td>Charlie</td><td>91</td></tr>
+                <tr><td>4</td><td>Dana</td><td>84</td></tr>
+            </table>
+        </div>
+        "#;
+        let tables = extract_tables_from_html(html, &TableExtractOptions::default());
+        assert_eq!(tables.len(), 1, "Consecutive pages with identical headers should stitch into 1 table");
+        assert_eq!(tables[0].page, 1);
+        assert_eq!(tables[0].cols, 3);
+        assert_eq!(tables[0].headers, vec!["ID", "Name", "Score"]);
+        assert_eq!(tables[0].rows, 4, "Repeated header row should be deduplicated");
+        assert_eq!(tables[0].data[0], vec!["1", "Alice", "95"]);
+        assert_eq!(tables[0].data[2], vec!["3", "Charlie", "91"]);
+        assert_eq!(tables[0].data[3], vec!["4", "Dana", "84"]);
     }
 }
