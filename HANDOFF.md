@@ -2,16 +2,19 @@
 
 > **Single Source of Truth** for resuming work on PaperPilot.  
 > Start any new agent or human session by reading this document.  
-> **Date of Last Update:** December 17, 2026
+> **Date of Last Update:** December 20, 2026
 >
-> **Active Target (Milestone: `v0.12.0` — In Progress; `v0.11.0`–`v0.11.2` Released):**
+> **Active Target (Milestone: `v0.13.0` — In Progress; `v0.12.0` Released):**
 > 1. **`v0.11.0`–`v0.11.2` Completed & Published**: Unified multi-format ingestion (PDF, DOCX, PPTX, XLSX, HTML, EPUB, CSV, JSON, MD, TXT, XML, Images), LaTeX math & complex table reconstruction, `page_chunks=True` streaming, `document_to_markdown` alias across Python/CLI/REST/MCP/Desktop UI, LangChain `BaseLoader` + `PaperPilotDirectoryLoader`, PyPI releases (`usepaperpilot==0.11.1`, `langchain-paperpilot==0.11.1`, `llama-index-readers-paperpilot==0.11.2`, `haystack-paperpilot==0.11.2`), interactive WASM blog + Colab notebooks, **Vectorless Tree-Traversal RAG (`to_tree`)** across all 5 interfaces + Python SDK, optional **`bbox` citations** (`specs/185-v012-bbox-citations/`), **public accuracy benchmarks** (`specs/186-v012-accuracy-benchmarks/`), Python release benchmarks (`0.68ms–3.2ms`), QPDF edge-case corpus QA (`519/519` passing + `/ObjStm` cycle fix), Desktop E2E (`16/16` passing), SEO/`llms.txt` updates, and Dependabot PRs #412–#416 synced.
-> 2. **`v0.12.0` In Progress (`feature/v0.12.0`)**:
->    - **Pluggable `OcrBackend` Trait** (`specs/187-v012-pluggable-ocr-backend/spec.md`): Implemented `OcrBackend` trait with `OcrsBackend` default and `OcrOperationImpl::with_backend`.
->    - **Full PAdES / X.509 Cryptographic Signing & Verification** (`specs/188-v012-pades-x509-signing/spec.md`): Implemented `SigningConfig`, `SignatureVerificationResult`, `sign_pdf_bytes`, and `verify_signatures`.
->    - **`paperpilot-pdf --lib`**: 268 passing tests.
+> 2. **`v0.13.0` In Progress (`fix/xycut-verso-recto-column-break`)**:
+>    - **Verso/recto running header filtering & column-break ordering** (`xycut.rs`).
+>    - **Cross-page running header/footer frequency pass** (`Spec 195`).
+>    - **Multi-page Markdown table stitching** (`Spec 196`).
+>    - **`compare --mode text`** (`pdf_diff_bytes` unified diff, `Spec 197`).
+>    - **`pdf_ua_lint`** PDF/UA-1 accessibility linter (`Spec 198`).
+>    - **`pdf_fingerprint`** steganographic HMAC-SHA256 fingerprinting (`Spec 199`).
 >    - **Next Up**: Enterprise expansion. See [`ROADMAP.md`](ROADMAP.md) and [`PHASES.md`](PHASES.md).
-> 3. **Active Branch**: `feature/v0.12.0`.
+> 3. **Active Branch**: `fix/xycut-verso-recto-column-break`.
 
 ---
 
