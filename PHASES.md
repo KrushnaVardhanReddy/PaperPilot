@@ -100,7 +100,7 @@
 - **Phase 6.6 (`v0.14.0+` — Competitive Feature Parity Roadmap — Planned)**:
   - **Visual Interactive Editing (vs Adobe, Foxit, Smallpdf)**:
     - Live click-to-edit text & images on canvas (drag/resize textboxes, images, and signatures).
-    - Interactive pre-download before/after canvas preview for Redact, Watermark, Bates Numbering, and Rotate.
+    - ✅ Interactive pre-download before/after canvas preview for Redact, Watermark, Bates Numbering, and Rotate (Spec 203 — `VisualPreviewCanvas.svelte`).
     - Visual redaction box drawing directly on rendered pages.
     - Draw/type/upload handwritten signature stamp UI with interactive placement.
   - **Document AI & Layout (vs Docling, Marker, Unstructured)**:
