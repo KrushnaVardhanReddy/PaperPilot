@@ -97,5 +97,27 @@
     - ✅ Steganographic PDF fingerprinting (`pdf_fingerprint`, Spec 199, 0 external deps) for leak-tracing watermarks.
   - Wired across all interfaces (`penta-scaffold`) and `paperpilot-py`.
 
+- **Phase 6.6 (`v0.14.0+` — Competitive Feature Parity Roadmap — Planned)**:
+  - **Visual Interactive Editing (vs Adobe, Foxit, Smallpdf)**:
+    - Live click-to-edit text & images on canvas (drag/resize textboxes, images, and signatures).
+    - Interactive pre-download before/after canvas preview for Redact, Watermark, Bates Numbering, and Rotate.
+    - Visual redaction box drawing directly on rendered pages.
+    - Draw/type/upload handwritten signature stamp UI with interactive placement.
+  - **Document AI & Layout (vs Docling, Marker, Unstructured)**:
+    - Complex table reconstruction (merged `rowspan`/`colspan`, nested/borderless tables, multi-page header repetition).
+    - Formula / math equation OCR to LaTeX for academic PDFs.
+    - Figure / chart / diagram caption pairing and structured extraction.
+    - Improved multilingual & skewed/noisy scan OCR (open-core default vs `oar-ocr` / `oar-ocr-vl` in Enterprise).
+  - **Forms & Collaboration (vs Acrobat, PDFgear, Foxit)**:
+    - Visual drag-and-drop PDF form builder (text, checkbox, radio, dropdown, signature fields).
+    - Rich in-page annotations & markup UX (sticky notes, freehand ink, arrows/shapes, highlight/underline/strikethrough).
+    - Annotation comment threads (reply, resolve, filter).
+  - **Standards & Prepress (vs Acrobat Pro, Ghostscript, veraPDF)**:
+    - Full PDF/A-2b / PDF/A-3b & PDF/X conversion + validation (CMYK/ICC color profiles, font embedding repair).
+    - Interactive PDF/UA tag-tree editing / auto-tagging remediation (building on `pdf_ua_lint`).
+  - **Ecosystem & Distribution (vs Stirling-PDF, PyMuPDF, MarkItDown)**:
+    - One-command package managers (`brew install`, `winget`, `crates.io` / `cargo binstall`, `npx @usepaperpilot/mcp` on npm).
+    - Rich Web Studio sample gallery (Invoice, NDA Contract, Academic Paper).
+
 For session handoff, checklist, and developer guides, see [`HANDOFF.md`](file:///home/krushna/Project/PaperPilot/HANDOFF.md).
 
