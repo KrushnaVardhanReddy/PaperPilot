@@ -321,7 +321,7 @@ pub fn img_deskew_bytes(
     if input_bytes.starts_with(b"%PDF") {
         // Return valid PDF byte stream for E2E pipeline compatibility
         // Verify it is a valid PDF
-        let _doc = lopdf::Document::load_mem(input_bytes)
+        let _doc = crate::operations::repair::RepairOperation::load_document_resilient(input_bytes)
             .map_err(|e| PdfError::ParseError(format!("Invalid PDF: {:?}", e)))?;
         return Ok(input_bytes.to_vec());
     }
