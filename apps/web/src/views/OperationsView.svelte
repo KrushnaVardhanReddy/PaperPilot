@@ -5,6 +5,7 @@
   import { getToolRouteById, resolveToolRoute } from '../lib/toolRoutes';
   import DropZone from '../components/DropZone.svelte';
   import ToolDocsPanel from '../components/ToolDocsPanel.svelte';
+  import VisualPreviewCanvas from '../components/VisualPreviewCanvas.svelte';
 
   const DEFAULT_TITLE = 'PaperPilot — 100% Private Client-Side PDF & Document Tools (No Upload)';
   const DEFAULT_DESCRIPTION = '100% private client-side PDF and document tools powered by WebAssembly. Zero file uploads.';
@@ -1556,6 +1557,8 @@ let metadataFile: File | null = $state(null);
                 <input id="rotatePages" type="text" bind:value={rotatePages} placeholder="all" />
             </div>
 
+            <VisualPreviewCanvas mode="rotate" fileName={rotateFiles[0].name} angle={rotateAngle} />
+
             <button class="action-btn" onclick={handleRotate} disabled={isProcessing}>
                 {isProcessing ? 'Processing...' : `Rotate & Download (${rotateFiles.length} file${rotateFiles.length > 1 ? 's' : ''})`}
             </button>
@@ -1640,6 +1643,8 @@ let metadataFile: File | null = $state(null);
                 <label for="watermarkText">Watermark Text</label>
                 <input id="watermarkText" type="text" bind:value={watermarkText} />
             </div>
+
+            <VisualPreviewCanvas mode="watermark" fileName={watermarkFiles[0].name} watermarkText={watermarkText || 'CONFIDENTIAL'} />
 
             <button class="action-btn" onclick={handleWatermark} disabled={isProcessing || !watermarkText}>
                 {isProcessing ? 'Processing...' : `Watermark & Download (${watermarkFiles.length} file${watermarkFiles.length > 1 ? 's' : ''})`}
@@ -1998,6 +2003,9 @@ let metadataFile: File | null = $state(null);
                     <option value="top-right">Top Right</option>
                 </select>
             </div>
+
+            <VisualPreviewCanvas mode="bates" fileName={pageNumbersFile.name} batesLabel={pageNumbersFormat || 'Page 1'} batesPosition={pageNumbersPosition as 'bottom-center' | 'bottom-right' | 'top-center' | 'top-right'} />
+
             <button class="action-btn" onclick={handlePageNumbers} disabled={isProcessing}>
                 {isProcessing ? 'Processing...' : 'Add Numbers & Download'}
             </button>
@@ -2871,6 +2879,9 @@ let metadataFile: File | null = $state(null);
                     <input id="redH" type="number" min="10" bind:value={redactBoxH} style="width: 100%; padding: 6px;" />
                 </div>
             </div>
+
+            <VisualPreviewCanvas mode="redact" fileName={redactImageFile.name} imageFile={redactImageFile} redactX={redactBoxX} redactY={redactBoxY} redactW={redactBoxW} redactH={redactBoxH} />
+
             <button class="action-btn" onclick={handleRedactImage} disabled={isProcessing}>
                 {isProcessing ? 'Processing...' : 'Burn Permanent Redaction'}
             </button>
