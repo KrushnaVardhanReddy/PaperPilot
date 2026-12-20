@@ -1271,4 +1271,38 @@ mod tests {
         assert!(xml_md.contains("<root><item>1</item></root>"));
         assert!(xml_md.ends_with("\n```"));
     }
+
+    #[test]
+    fn test_to_markdown_with_options_include_bbox() {
+        let legacy = to_markdown_bytes(b"# Hello\nWorld", Some("md")).unwrap();
+        let opt_false = to_markdown_with_options(b"# Hello\nWorld", Some("md"), false).unwrap();
+        assert_eq!(legacy, opt_false, "include_bbox=false must be byte-identical");
+
+        let txt_json = to_markdown_with_options(b"Plain text", Some("txt"), true).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&txt_json).unwrap();
+        assert_eq!(parsed["markdown"], "Plain text");
+        assert!(parsed["bboxes"].is_array());
+
+        let pdf_bytes = include_bytes!("../../../tests/fixtures/simple.pdf");
+        let pdf_legacy = to_markdown_bytes(pdf_bytes, Some("pdf")).unwrap();
+        let pdf_opt_false = to_markdown_with_options(pdf_bytes, Some("pdf"), false).unwrap();
+        assert_eq!(pdf_legacy, pdf_opt_false, "PDF include_bbox=false must be byte-identical");
+
+        let pdf_json = to_markdown_with_options(pdf_bytes, Some("pdf"), true).unwrap();
+        let parsed_pdf: serde_json::Value = serde_json::from_str(&pdf_json).unwrap();
+        assert!(parsed_pdf["markdown"].is_string());
+        let bboxes = parsed_pdf["bboxes"].as_array().expect("bboxes must be array");
+        assert!(!bboxes.is_empty(), "PDF should emit at least one page bbox");
+        for bbox in bboxes {
+            let page = bbox["page"].as_u64().expect("page must be u64");
+            let x = bbox["x"].as_f64().expect("x must be f64");
+            let y = bbox["y"].as_f64().expect("y must be f64");
+            let w = bbox["w"].as_f64().expect("w must be f64");
+            let h = bbox["h"].as_f64().expect("h must be f64");
+            assert!(page >= 1, "page must be 1-indexed");
+            assert!(x.is_finite() && y.is_finite());
+            assert!(w.is_finite() && w >= 0.0);
+            assert!(h.is_finite() && h >= 0.0);
+        }
+    }
 }

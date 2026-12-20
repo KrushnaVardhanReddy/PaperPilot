@@ -646,4 +646,33 @@ mod tests {
         assert_eq!(tables[0].data[0], vec!["Metric", "Q1", "Q2"]);
         assert_eq!(tables[0].data[1], vec!["Users", "100", "150"]);
     }
+
+    #[test]
+    fn test_extract_tables_include_bbox() {
+        let pdf_bytes = include_bytes!("../../../tests/fixtures/simple.pdf");
+        let opts_false = TableExtractOptions {
+            include_bbox: false,
+            ..Default::default()
+        };
+        let opts_true = TableExtractOptions {
+            include_bbox: true,
+            ..Default::default()
+        };
+
+        let res_false = extract_tables_bytes(pdf_bytes, &opts_false).unwrap();
+        for t in &res_false.tables {
+            assert!(t.bbox_citation.is_none(), "include_bbox=false must omit bbox_citation");
+        }
+
+        let res_true = extract_tables_bytes(pdf_bytes, &opts_true).unwrap();
+        assert_eq!(res_false.total_tables, res_true.total_tables);
+        for t in &res_true.tables {
+            if let Some(ref b) = t.bbox_citation {
+                assert!(b.page >= 1);
+                assert!(b.x.is_finite() && b.y.is_finite());
+                assert!(b.w.is_finite() && b.w >= 0.0);
+                assert!(b.h.is_finite() && b.h >= 0.0);
+            }
+        }
+    }
 }
