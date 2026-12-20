@@ -52,7 +52,10 @@ impl PdfOperation for DecryptOperation {
         // can report success while dropping the catalog and every page.
         let encrypted_source = lopdf_doc
             .source_bytes()
-            .filter(|bytes| lopdf::Document::load_mem(bytes).is_ok_and(|doc| doc.is_encrypted()));
+            .filter(|bytes| {
+                crate::operations::repair::RepairOperation::load_document_resilient(bytes)
+                    .is_ok_and(|doc| doc.is_encrypted())
+            });
         let result = if lopdf_doc.inner.is_encrypted()
             && let Some(bytes) = encrypted_source
         {

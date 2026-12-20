@@ -67,9 +67,9 @@ pub fn pdf_diff_bytes(
     right: &[u8],
     options: &PdfDiffOptions,
 ) -> Result<PdfDiffResult, PdfError> {
-    let left_doc = lopdf::Document::load_mem(left)
+    let left_doc = crate::operations::repair::RepairOperation::load_document_resilient(left)
         .map_err(|e| PdfError::InvalidInput(format!("Failed to parse left PDF: {}", e)))?;
-    let right_doc = lopdf::Document::load_mem(right)
+    let right_doc = crate::operations::repair::RepairOperation::load_document_resilient(right)
         .map_err(|e| PdfError::InvalidInput(format!("Failed to parse right PDF: {}", e)))?;
 
     let left_pages = extract_lopdf_pages_parallel(&left_doc, None)?;

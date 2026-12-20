@@ -59,7 +59,7 @@
   - **Item 4: Package Manager Distribution**:
     - Publish core CLI to `crates.io` and enable `cargo binstall paperpilot-cli`.
     - Publish official Homebrew Tap (`brew install usepaperpilot/tap/paperpilot`) & Windows Winget manifest.
-  - **Item 5: Automatic In-Memory PDF Healing**: Robust pre-flight self-repair on broken XREF tables and malformed streams across all 92 tools.
+  - **Item 5: Automatic In-Memory PDF Healing**: ✅ Robust pre-flight self-repair (`RepairOperation::load_document_resilient`) wired across remaining production `lopdf::Document::load_mem` call sites in `paperpilot-pdf/src/operations/` (`specs/201-self-healing-load-mem/`).
   - **Item 6: Community Launch & Social Proof**: Deliver GitHub README hero split-screen GIF and coordinated technical launch on `r/rust`, `r/selfhosted`, and Hacker News ("Show HN").
 
 - **Phase 6.1 (Tier 1 Developer Onboarding & Distribution)**:

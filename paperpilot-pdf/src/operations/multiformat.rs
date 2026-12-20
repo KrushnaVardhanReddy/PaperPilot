@@ -183,7 +183,7 @@ pub fn to_markdown_with_options(
     }
     let fmt = detect_format(data, format_hint)?;
     let bboxes: Vec<crate::operations::to_tree::BBox> = if fmt == DocumentFormat::Pdf {
-        if let Ok(doc) = lopdf::Document::load_mem(data) {
+        if let Ok(doc) = crate::operations::repair::RepairOperation::load_document_resilient(data) {
             let total_pages = doc.get_pages().len() as u32;
             (1..=total_pages)
                 .map(|p| crate::operations::to_tree::page_media_box(&doc, p))
@@ -236,7 +236,7 @@ pub fn to_markdown_pages_with_pages(
     match fmt {
         DocumentFormat::Pdf => {
             let selected_pages: Option<Vec<u32>> = if let Some(spec) = pages {
-                let doc = lopdf::Document::load_mem(data)
+                let doc = crate::operations::repair::RepairOperation::load_document_resilient(data)
                     .map_err(|e| PdfError::ParseError(e.to_string()))?;
                 let total_pages = doc.get_pages().len();
                 let parsed =
