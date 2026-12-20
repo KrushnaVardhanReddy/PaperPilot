@@ -1035,53 +1035,79 @@ impl PdfOperation for PdfToHtmlOperation {
                 if self.include_images
                     && let Ok(pdf_images) = pdf.extract_images(i)
                 {
-                    for (img_idx, img) in pdf_images.iter().enumerate() {
-                        if let Some(bbox) = img.bbox() {
-                            let (ext, b64) = match img.data() {
-                                pdf_oxide::extractors::ImageData::Jpeg(jpeg_data) => {
-                                    use base64::{Engine as _, engine::general_purpose};
-                                    ("jpeg", general_purpose::STANDARD.encode(jpeg_data))
-                                }
-                                pdf_oxide::extractors::ImageData::Raw { pixels, format } => {
-                                    let color = match format {
-                                        pdf_oxide::extractors::PixelFormat::RGB => {
-                                            image::ColorType::Rgb8
-                                        }
-                                        pdf_oxide::extractors::PixelFormat::Grayscale => {
-                                            image::ColorType::L8
-                                        }
-                                        pdf_oxide::extractors::PixelFormat::CMYK => {
-                                            image::ColorType::Rgb8
-                                        }
-                                    };
-                                    let mut png_bytes = Vec::new();
-                                    use image::ImageEncoder;
-                                    if image::codecs::png::PngEncoder::new(&mut png_bytes)
-                                        .write_image(
-                                            pixels,
-                                            img.width(),
-                                            img.height(),
-                                            color.into(),
-                                        )
-                                        .is_ok()
-                                    {
-                                        use base64::{Engine as _, engine::general_purpose};
-                                        ("png", general_purpose::STANDARD.encode(&png_bytes))
-                                    } else {
-                                        ("png", String::new())
-                                    }
-                                }
-                            };
-                            if !b64.is_empty() {
-                                all_images.push((
-                                    format!("Image_{}", img_idx),
-                                    format!("data:image/{};base64,{}", ext, b64),
-                                    bbox.y,
-                                    bbox.y + bbox.height,
-                                ));
+                    let encode_image = |(img_idx, img): (usize, &pdf_oxide::extractors::PdfImage)| {
+                        let bbox = img.bbox()?;
+                        use base64::{Engine as _, engine::general_purpose};
+                        let (ext, b64) = match img.data() {
+                            pdf_oxide::extractors::ImageData::Jpeg(jpeg_data) => {
+                                ("jpeg", general_purpose::STANDARD.encode(jpeg_data))
                             }
+                            pdf_oxide::extractors::ImageData::Raw { pixels, format } => {
+                                let color = match format {
+                                    pdf_oxide::extractors::PixelFormat::RGB => {
+                                        image::ColorType::Rgb8
+                                    }
+                                    pdf_oxide::extractors::PixelFormat::Grayscale => {
+                                        image::ColorType::L8
+                                    }
+                                    pdf_oxide::extractors::PixelFormat::CMYK => {
+                                        image::ColorType::Rgb8
+                                    }
+                                };
+                                let mut png_bytes = Vec::new();
+                                use image::ImageEncoder;
+                                use image::codecs::png::{
+                                    CompressionType, FilterType, PngEncoder,
+                                };
+                                if PngEncoder::new_with_quality(
+                                    &mut png_bytes,
+                                    CompressionType::Fast,
+                                    FilterType::NoFilter,
+                                )
+                                .write_image(
+                                    pixels,
+                                    img.width(),
+                                    img.height(),
+                                    color.into(),
+                                )
+                                .is_ok()
+                                {
+                                    ("png", general_purpose::STANDARD.encode(&png_bytes))
+                                } else {
+                                    ("png", String::new())
+                                }
+                            }
+                        };
+                        if b64.is_empty() {
+                            None
+                        } else {
+                            Some((
+                                format!("Image_{}", img_idx),
+                                format!("data:image/{};base64,{}", ext, b64),
+                                bbox.y,
+                                bbox.y + bbox.height,
+                            ))
                         }
-                    }
+                    };
+
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let encoded: Vec<(String, String, f32, f32)> = {
+                        use rayon::prelude::*;
+                        pdf_images
+                            .par_iter()
+                            .enumerate()
+                            .filter_map(encode_image)
+                            .collect()
+                    };
+
+                    #[cfg(target_arch = "wasm32")]
+                    let encoded: Vec<(String, String, f32, f32)> = pdf_images
+                        .iter()
+                        .enumerate()
+                        .filter_map(encode_image)
+                        .collect();
+
+                    all_images.extend(encoded);
                 }
 
                 let spans = pdf.extract_spans(i).unwrap_or_default();
