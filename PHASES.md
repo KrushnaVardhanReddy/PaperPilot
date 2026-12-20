@@ -104,7 +104,7 @@
     - Visual redaction box drawing directly on rendered pages.
     - ✅ Draw/type/upload handwritten signature stamp UI with interactive placement (already built in Desktop — `Create & Adopt Signature` modal with Type/Draw/Upload, Full Signature/Initials, Ink Color, and 4 cursive styles).
   - **Document AI & Layout (vs Docling, Marker, Unstructured)**:
-    - Complex table reconstruction (merged `rowspan`/`colspan`, nested/borderless tables, multi-page header repetition).
+    - ✅ Complex table reconstruction (Spec 204 — ragged row normalization, `colspan`/`rowspan` expansion, multi-page header deduplication; accuracy benchmark Cell Exact-Match & F1: `1.0000`).
     - Formula / math equation OCR to LaTeX for academic PDFs.
     - Figure / chart / diagram caption pairing and structured extraction.
     - Improved multilingual & skewed/noisy scan OCR (open-core default vs `oar-ocr` / `oar-ocr-vl` in Enterprise).

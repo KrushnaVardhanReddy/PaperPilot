@@ -86,8 +86,8 @@ Deterministic layout, heading hierarchy, and table extraction accuracy benchmark
 | Reading Order & Multi-Column (`to_markdown`) | Column Order Preserved | `true` |
 | Heading Hierarchy & BBox (`to_tree(..., include_bbox=True)`) | Heading Recall | 1.0000 |
 | Heading Hierarchy & BBox (`to_tree(..., include_bbox=True)`) | BBox Validity | 1.0000 |
-| Table Extraction (`extract_tables`) | Cell Exact-Match | 0.6667 |
-| Table Extraction (`extract_tables`) | Cell Token F1 | 0.8696 |
+| Table Extraction (`extract_tables`) | Cell Exact-Match | 1.0000 |
+| Table Extraction (`extract_tables`) | Cell Token F1 | 1.0000 |
 | Table Extraction (`extract_tables`) | BBox Validity | 1.0000 |
 | Real Fixture (`sample.pdf`) | Markdown Non-Empty / Tree Valid | `true` / `true` |
 
