@@ -930,11 +930,18 @@ fn apply_span_colors_to_html(html: &str, spans: &[pdf_oxide::layout::TextSpan]) 
     result
 }
 
-#[derive(Default, Clone)]
+#[derive(Clone)]
 pub struct PdfToHtmlOperation {
     pub extracted_html: Arc<Mutex<Option<String>>>,
     pub preset: Option<String>,
     pub custom_css: Option<String>,
+    pub include_images: bool,
+}
+
+impl Default for PdfToHtmlOperation {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl PdfToHtmlOperation {
@@ -943,6 +950,7 @@ impl PdfToHtmlOperation {
             extracted_html: Arc::new(Mutex::new(None)),
             preset: None,
             custom_css: None,
+            include_images: true,
         }
     }
 
@@ -951,6 +959,14 @@ impl PdfToHtmlOperation {
             extracted_html: Arc::new(Mutex::new(None)),
             preset,
             custom_css,
+            include_images: true,
+        }
+    }
+
+    pub(crate) fn without_images() -> Self {
+        Self {
+            include_images: false,
+            ..Self::new()
         }
     }
 }
@@ -999,7 +1015,7 @@ impl PdfOperation for PdfToHtmlOperation {
                     (0, 0)
                 };
 
-                let page_media = if obj_id.0 != 0 {
+                let page_media = if self.include_images && obj_id.0 != 0 {
                     extract_page_media(&lopdf_doc.inner, obj_id, bytes, i).unwrap_or_default()
                 } else {
                     Vec::new()
@@ -1016,7 +1032,9 @@ impl PdfOperation for PdfToHtmlOperation {
                 }
 
                 let mut all_images: Vec<(String, String, f32, f32)> = page_media;
-                if let Ok(pdf_images) = pdf.extract_images(i) {
+                if self.include_images
+                    && let Ok(pdf_images) = pdf.extract_images(i)
+                {
                     for (img_idx, img) in pdf_images.iter().enumerate() {
                         if let Some(bbox) = img.bbox() {
                             let (ext, b64) = match img.data() {

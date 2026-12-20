@@ -159,7 +159,7 @@ fn extract_tables_document(
     lopdf_doc: &mut LopdfDocument,
     options: &TableExtractOptions,
 ) -> Result<TableExtractResult, PdfError> {
-    let html_op = PdfToHtmlOperation::new();
+    let html_op = PdfToHtmlOperation::without_images();
     let _ = html_op.execute(lopdf_doc);
     let html = {
         let guard = html_op.extracted_html.lock().unwrap();
