@@ -274,14 +274,6 @@ pub enum Commands {
         #[arg(long, default_value_t = false)]
         include_bbox: bool,
     },
-    /// Structural PDF Diff: Compare two PDFs structurally at the page and line level
-    #[command(name = "pdf-diff")]
-    PdfDiff {
-        #[arg(long)]
-        input: PathBuf,
-        #[arg(long)]
-        output: PathBuf,
-    },
     /// PDF/UA Accessibility Linter: Audit a PDF against PDF/UA-1 (ISO 14289-1) accessibility requirements
     #[command(name = "pdf-ua-lint")]
     PdfUaLint {

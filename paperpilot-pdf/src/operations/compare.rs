@@ -1,5 +1,6 @@
 use crate::document::LopdfDocument;
 use crate::operations::extract_text::ExtractTextOperation;
+use crate::operations::pdf_diff::{PdfDiffOptions, pdf_diff_bytes};
 use paperpilot_core::error::{OperationResult, PdfError};
 use paperpilot_core::traits::{PdfDocument, PdfOperation};
 use std::path::PathBuf;
@@ -8,11 +9,14 @@ use std::path::PathBuf;
 pub struct CompareResult {
     pub diff_detected: bool,
     pub pages: Vec<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unified_diff: Option<String>,
 }
 
 #[derive(Default)]
 pub struct CompareOperation {
     pub input_b: Option<String>,
+    pub mode: Option<String>,
     pub result: std::sync::Mutex<Option<CompareResult>>,
 }
 
@@ -36,6 +40,34 @@ impl PdfOperation for CompareOperation {
         // Load document B
         let mut doc_b = LopdfDocument::load(&PathBuf::from(input_b_path))?;
 
+        if self.mode.as_deref() == Some("text") {
+            let mut buf_a = Vec::new();
+            lopdf_doc_a
+                .inner
+                .save_to(&mut buf_a)
+                .map_err(|e| PdfError::InvalidInput(format!("Failed to serialize document A: {}", e)))?;
+            let mut buf_b = Vec::new();
+            doc_b
+                .inner
+                .save_to(&mut buf_b)
+                .map_err(|e| PdfError::InvalidInput(format!("Failed to serialize document B: {}", e)))?;
+
+            let diff_res = pdf_diff_bytes(&buf_a, &buf_b, &PdfDiffOptions::default())?;
+            let pages = diff_res
+                .pages
+                .iter()
+                .filter(|p| p.added_lines > 0 || p.removed_lines > 0)
+                .map(|p| p.page_number)
+                .collect();
+
+            *self.result.lock().unwrap() = Some(CompareResult {
+                diff_detected: !diff_res.identical,
+                pages,
+                unified_diff: Some(diff_res.unified_diff),
+            });
+            return Ok(());
+        }
+
         // Compare page counts
         let pages_a = lopdf_doc_a.inner.get_pages();
         let pages_b = doc_b.inner.get_pages();
@@ -43,12 +75,13 @@ impl PdfOperation for CompareOperation {
             *self.result.lock().unwrap() = Some(CompareResult {
                 diff_detected: true,
                 pages: vec![1],
+                unified_diff: None,
             });
             return Ok(());
         }
 
         // Extract and compare text
-        let extract_op = ExtractTextOperation::new(None);
+        let extract_op = crate::operations::extract_text::ExtractTextOperation::new(None);
 
         extract_op.execute(document)?;
         let text_a_mutex = extract_op.extracted_text.clone();
@@ -71,6 +104,7 @@ impl PdfOperation for CompareOperation {
         *self.result.lock().unwrap() = Some(CompareResult {
             diff_detected,
             pages,
+            unified_diff: None,
         });
 
         Ok(())

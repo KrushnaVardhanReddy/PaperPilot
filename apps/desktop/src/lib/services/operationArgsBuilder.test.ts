@@ -685,14 +685,6 @@ describe('operationArgsBuilder', () => {
         });
     });
 
-    it('builds args for pdf_diff', async () => {
-        const args = await buildOperationArgs('pdf_diff', defaultContext);
-        expect(args).toEqual({
-            input: '/docs/test.pdf',
-            output: '/docs/test_output.json'
-        });
-    });
-
     it('builds args for pdf_ua_lint', async () => {
         const args = await buildOperationArgs('pdf_ua_lint', defaultContext);
         expect(args).toEqual({

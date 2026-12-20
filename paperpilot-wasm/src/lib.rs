@@ -590,13 +590,6 @@ impl WasmPdfEngine {
     }
 
     #[wasm_bindgen]
-    pub fn pdf_diff(input_bytes: &[u8], options_json: &str) -> Result<js_sys::Uint8Array, JsValue> {
-        let result = operations::pdf_diff(input_bytes, options_json)
-            .map_err(|e| JsValue::from_str(&e.to_string()))?;
-        Ok(js_sys::Uint8Array::from(&result[..]))
-    }
-
-    #[wasm_bindgen]
     pub fn pdf_ua_lint(input_bytes: &[u8], options_json: &str) -> Result<js_sys::Uint8Array, JsValue> {
         let result = operations::pdf_ua_lint(input_bytes, options_json)
             .map_err(|e| JsValue::from_str(&e.to_string()))?;

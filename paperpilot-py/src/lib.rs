@@ -915,7 +915,7 @@ fn compare<'py>(
                 .map_err(PdfError::IoError)?;
             let op = CompareOperation {
                 input_b: Some(tmp_b.path().to_string_lossy().into_owned()),
-                result: std::sync::Mutex::new(None),
+                ..Default::default()
             };
             op.execute(&mut doc_a)?;
             let res = op
@@ -1648,12 +1648,6 @@ const TOOL_CATALOG: &[ToolCatalogEntry] = &[
         category: "pdf",
     },
         ToolCatalogEntry {
-        id: "pdf_diff",
-        name: "pdf_diff",
-        description: "Scaffolded pdf_diff operation.",
-        category: "pdf",
-    },
-        ToolCatalogEntry {
         id: "pdf_ua_lint",
         name: "pdf_ua_lint",
         description: "Scaffolded pdf_ua_lint operation.",
@@ -1726,39 +1720,6 @@ fn run_tool_impl(tool_id: &str, params_json: &str) -> Result<String, PdfError> {
                 });
             let text = run_extract_text_bytes(&bytes, pages.as_deref())?;
             serde_json::to_string(&serde_json::json!({ "text": text }))
-                .map_err(|e| PdfError::InvalidInput(format!("Serialization error: {e}")))
-        }
-        "pdf_diff" => {
-            let left_path = params
-                .get("left_path")
-                .and_then(|v| v.as_str())
-                .ok_or_else(|| PdfError::InvalidInput("Missing 'left_path' string".to_string()))?;
-            let right_path = params
-                .get("right_path")
-                .and_then(|v| v.as_str())
-                .ok_or_else(|| PdfError::InvalidInput("Missing 'right_path' string".to_string()))?;
-            let left_bytes = std::fs::read(left_path)
-                .map_err(|e| PdfError::InvalidInput(format!("Failed to read {left_path}: {e}")))?;
-            let right_bytes = std::fs::read(right_path)
-                .map_err(|e| PdfError::InvalidInput(format!("Failed to read {right_path}: {e}")))?;
-            let options_val = params.get("options").unwrap_or(&params);
-            let opts = paperpilot_pdf::PdfDiffOptions {
-                ignore_whitespace: options_val
-                    .get("ignore_whitespace")
-                    .and_then(|v| v.as_bool())
-                    .unwrap_or(false),
-                ignore_case: options_val
-                    .get("ignore_case")
-                    .and_then(|v| v.as_bool())
-                    .unwrap_or(false),
-                context_lines: options_val
-                    .get("context_lines")
-                    .and_then(|v| v.as_u64())
-                    .map(|n| n as usize)
-                    .unwrap_or(3),
-            };
-            let result = paperpilot_pdf::pdf_diff_bytes(&left_bytes, &right_bytes, &opts)?;
-            serde_json::to_string(&result)
                 .map_err(|e| PdfError::InvalidInput(format!("Serialization error: {e}")))
         }
         "pdf_ua_lint" => {
@@ -1910,29 +1871,6 @@ fn pdf_fingerprint_extract_bytes(
         .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
 }
 
-/// Compare two PDFs from in-memory byte slices at the page and line level, returning JSON.
-#[pyfunction]
-#[pyo3(signature = (left, right, ignore_whitespace = false, ignore_case = false, context_lines = 3))]
-fn pdf_diff_bytes(
-    py: Python<'_>,
-    left: Vec<u8>,
-    right: Vec<u8>,
-    ignore_whitespace: bool,
-    ignore_case: bool,
-    context_lines: usize,
-) -> PyResult<String> {
-    let opts = paperpilot_pdf::PdfDiffOptions {
-        ignore_whitespace,
-        ignore_case,
-        context_lines,
-    };
-    let result = py
-        .allow_threads(|| paperpilot_pdf::pdf_diff_bytes(&left, &right, &opts))
-        .map_err(map_pdf_err)?;
-    serde_json::to_string(&result)
-        .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
-}
-
 /// Native Python bindings for PaperPilot.
 /// Extract text directly from PNG/JPEG image bytes using local OCR.
 #[pyfunction]
@@ -2027,7 +1965,6 @@ fn _paperpilot(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(pdf_ua_lint_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(pdf_fingerprint_embed_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(pdf_fingerprint_extract_bytes, m)?)?;
-    m.add_function(wrap_pyfunction!(pdf_diff_bytes, m)?)?;
     Ok(())
 }
 
