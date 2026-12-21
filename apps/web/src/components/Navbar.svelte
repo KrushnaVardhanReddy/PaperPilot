@@ -25,6 +25,9 @@
   let isDownloadModalOpen = $state(false);
   let isQuickFinderOpen = $state(false);
   let downloadCount = $state<number | null>(null);
+  let githubDownloads = $state<number>(0);
+  let npmDownloads = $state<number>(0);
+  let pypiDownloads = $state<number>(0);
 
   const docsUrl = getDocsBaseUrl();
 
@@ -41,6 +44,9 @@
         const parsed = JSON.parse(cached);
         if (Date.now() - parsed.timestamp < 1000 * 60 * 15) {
           downloadCount = parsed.count;
+          githubDownloads = parsed.ghCount || 0;
+          npmDownloads = parsed.npmCount || 0;
+          pypiDownloads = parsed.pypiCount ?? Math.max(0, parsed.count - githubDownloads - npmDownloads);
           return;
         }
       }
@@ -106,12 +112,16 @@
       const total = ghTotal + npmTotal + pypiTotal;
       if (total > 0) {
         downloadCount = total;
+        githubDownloads = ghTotal;
+        npmDownloads = npmTotal;
+        pypiDownloads = pypiTotal;
         sessionStorage.setItem(
           cacheKey,
           JSON.stringify({
             count: total,
             ghCount: ghTotal,
             npmCount: npmTotal,
+            pypiCount: pypiTotal,
             tag: latestReleaseTag,
             timestamp: Date.now()
           })
@@ -243,16 +253,29 @@
 
     <!-- Right: High-Contrast Download Desktop CTA -->
     <div class="navbar-actions-section">
-      <button
-        type="button"
-        class="desktop-cta-btn"
-        onclick={() => isDownloadModalOpen = true}
-      >
-        <span>Download Desktop</span>
+      <div class="desktop-cta-wrap">
+        <button
+          type="button"
+          class="desktop-cta-btn"
+          onclick={() => isDownloadModalOpen = true}
+        >
+          <span>Download Desktop</span>
+          {#if ENABLE_DOWNLOAD_COUNT_BADGE && downloadCount !== null && downloadCount >= MIN_DOWNLOAD_COUNT_THRESHOLD}
+            <span class="dl-count-pill">{formatCount(downloadCount)}</span>
+          {/if}
+        </button>
+
         {#if ENABLE_DOWNLOAD_COUNT_BADGE && downloadCount !== null && downloadCount >= MIN_DOWNLOAD_COUNT_THRESHOLD}
-          <span class="dl-count-pill">{formatCount(downloadCount)}</span>
+          <div class="downloads-popover" role="tooltip">
+            <div class="popover-title">Total downloads ({formatCount(downloadCount)})</div>
+            <ul>
+              <li><span>Desktop &amp; CLI (GitHub)</span><strong>{githubDownloads.toLocaleString()}</strong></li>
+              <li><span>Python packages (PyPI)</span><strong>{pypiDownloads.toLocaleString()}</strong></li>
+              <li><span>MCP package (npm)</span><strong>{npmDownloads.toLocaleString()}</strong></li>
+            </ul>
+          </div>
         {/if}
-      </button>
+      </div>
     </div>
   </div>
 
@@ -530,5 +553,67 @@
     transform: translateY(-1px);
     box-shadow: 0 6px 20px rgba(99, 102, 241, 0.5);
     background: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%);
+  }
+
+  .desktop-cta-wrap {
+    position: relative;
+    display: inline-flex;
+  }
+
+  .downloads-popover {
+    position: absolute;
+    top: calc(100% + 10px);
+    right: 0;
+    min-width: 230px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid rgba(99, 102, 241, 0.35);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+    color: #e2e8f0;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    opacity: 0;
+    transform: translateY(-4px);
+    pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.16s ease;
+    z-index: 120;
+    white-space: nowrap;
+  }
+
+  .desktop-cta-wrap:hover .downloads-popover,
+  .desktop-cta-wrap:focus-within .downloads-popover {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .popover-title {
+    font-weight: 700;
+    color: #f8fafc;
+    margin-bottom: 6px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+  }
+
+  .downloads-popover ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .downloads-popover li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    color: #cbd5e1;
+  }
+
+  .downloads-popover strong {
+    color: #c7d2fe;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
 </style>
