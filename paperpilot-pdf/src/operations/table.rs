@@ -4,7 +4,7 @@
 use crate::document::LopdfDocument;
 use crate::operations::conversion::PdfToHtmlOperation;
 use paperpilot_core::error::PdfError;
-use paperpilot_core::traits::PdfOperation;
+use paperpilot_core::traits::{PdfDocument, PdfOperation};
 use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
 
@@ -172,9 +172,62 @@ fn extract_tables_document(
     let mut tables = extract_tables_from_html(&html, options);
     if options.include_bbox {
         populate_tight_bboxes(lopdf_doc, &mut tables);
+    }
+
+    if lopdf_doc.is_safe_for_pdf_oxide() {
+        if let Some(bytes) = lopdf_doc.source_bytes() {
+            let total = lopdf_doc.page_count().unwrap_or(0) as u32;
+            let selected_pages: Vec<u32> = (1..=total)
+                .filter(|&p| is_page_selected(p, &options.pages))
+                .collect();
+
+            if !selected_pages.is_empty() {
+                if let Ok(coord_tables) =
+                    crate::operations::table_coords::extract_tables_coords_bytes(
+                        bytes,
+                        Some(&selected_pages),
+                    )
+                {
+                    let mut html_by_page: std::collections::HashMap<u32, Vec<ExtractedTable>> =
+                        std::collections::HashMap::new();
+                    for t in tables {
+                        html_by_page.entry(t.page).or_default().push(t);
+                    }
+
+                    let mut coord_by_page: std::collections::HashMap<u32, Vec<ExtractedTable>> =
+                        std::collections::HashMap::new();
+                    for t in coord_tables {
+                        coord_by_page.entry(t.page).or_default().push(t);
+                    }
+
+                    let mut merged: Vec<ExtractedTable> = Vec::new();
+                    for page_num in selected_pages {
+                        let html_page = html_by_page.remove(&page_num).unwrap_or_default();
+                        let coord_page = coord_by_page.remove(&page_num).unwrap_or_default();
+                        if page_needs_coord_refinement(&html_page, &coord_page, options.include_bbox) {
+                            merged.extend(coord_page);
+                        } else {
+                            merged.extend(html_page);
+                        }
+                    }
+
+                    for (idx, t) in merged.iter_mut().enumerate() {
+                        t.table_index = idx + 1;
+                    }
+                    tables = merged;
+                }
+            }
+        }
+    }
+
+    if options.include_bbox {
         for t in &mut tables {
             let is_placeholder = t.bbox == [0.0, 0.0, 612.0, 792.0];
-            if !is_placeholder && t.bbox[2] > 0.0 && t.bbox[3] > 0.0 {
+            if t.bbox_citation.is_none()
+                && !is_placeholder
+                && t.bbox[2] > 0.0
+                && t.bbox[3] > 0.0
+            {
                 t.bbox_citation = Some(crate::operations::to_tree::BBox {
                     page: t.page as usize,
                     x: t.bbox[0],
@@ -183,6 +236,10 @@ fn extract_tables_document(
                     h: t.bbox[3],
                 });
             }
+        }
+    } else {
+        for t in &mut tables {
+            t.bbox_citation = None;
         }
     }
 
@@ -197,6 +254,95 @@ fn extract_tables_document(
         tables,
         csv_output,
     })
+}
+
+fn table_has_avgrank(table: &ExtractedTable) -> bool {
+    table
+        .headers
+        .iter()
+        .chain(table.data.iter().flat_map(|r| r.iter()))
+        .any(|cell| {
+            let lower = cell.to_ascii_lowercase();
+            lower.contains("avgrank") || lower.contains("avg rank")
+        })
+}
+
+fn html_table_looks_degraded(table: &ExtractedTable) -> bool {
+    if row_looks_like_data(&table.headers) {
+        return true;
+    }
+    table.headers.iter().any(|h| {
+        let trimmed = h.trim();
+        let word_count = trimmed.split_whitespace().count();
+        trimmed.len() > 60 || word_count > 8
+    })
+}
+
+fn bboxes_nearly_equal(a: [f32; 4], b: [f32; 4]) -> bool {
+    (a[0] - b[0]).abs() <= 1.0
+        && (a[1] - b[1]).abs() <= 1.0
+        && (a[2] - b[2]).abs() <= 1.0
+        && (a[3] - b[3]).abs() <= 1.0
+}
+
+fn page_html_has_identical_bboxes(page_tables: &[ExtractedTable]) -> bool {
+    if page_tables.len() < 2 {
+        return false;
+    }
+    let placeholder = [0.0, 0.0, 612.0, 792.0];
+    if page_tables.iter().all(|t| t.bbox == placeholder) {
+        return true;
+    }
+    for i in 0..page_tables.len() {
+        for j in (i + 1)..page_tables.len() {
+            if bboxes_nearly_equal(page_tables[i].bbox, page_tables[j].bbox) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn coords_have_distinct_bboxes(coord_tables: &[ExtractedTable]) -> bool {
+    if coord_tables.len() < 2 {
+        return false;
+    }
+    for i in 0..coord_tables.len() {
+        for j in (i + 1)..coord_tables.len() {
+            if bboxes_nearly_equal(coord_tables[i].bbox, coord_tables[j].bbox) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn page_needs_coord_refinement(
+    html_tables: &[ExtractedTable],
+    coord_tables: &[ExtractedTable],
+    include_bbox: bool,
+) -> bool {
+    if coord_tables.is_empty() {
+        return false;
+    }
+    if html_tables.is_empty() {
+        return true;
+    }
+    if include_bbox
+        && page_html_has_identical_bboxes(html_tables)
+        && coords_have_distinct_bboxes(coord_tables)
+    {
+        return true;
+    }
+    if html_tables.iter().any(html_table_looks_degraded) {
+        return true;
+    }
+    let coord_has_avgrank = coord_tables.iter().any(table_has_avgrank);
+    let html_has_avgrank = html_tables.iter().any(table_has_avgrank);
+    if coord_has_avgrank && !html_has_avgrank {
+        return true;
+    }
+    false
 }
 
 fn populate_tight_bboxes(lopdf_doc: &LopdfDocument, tables: &mut [ExtractedTable]) {

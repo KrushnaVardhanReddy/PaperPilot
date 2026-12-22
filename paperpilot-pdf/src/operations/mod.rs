@@ -62,6 +62,7 @@ pub mod search;
 pub mod signature;
 pub mod split;
 pub mod table;
+pub mod table_coords;
 pub mod validate;
 pub mod watermark;
 pub(crate) mod xycut;
