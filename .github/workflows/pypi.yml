@@ -116,7 +116,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v7
       - name: Build langchain-paperpilot
         run: uv build integrations/langchain-paperpilot --out-dir integrations/langchain-paperpilot/dist
       - name: Publish langchain-paperpilot to PyPI
@@ -139,7 +139,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v7
       - name: Build llama-index-readers-paperpilot
         run: uv build integrations/llama-index-readers-paperpilot --out-dir integrations/llama-index-readers-paperpilot/dist
       - name: Publish llama-index-readers-paperpilot to PyPI
@@ -162,7 +162,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v7
       - name: Build haystack-paperpilot
         run: uv build integrations/haystack-paperpilot --out-dir integrations/haystack-paperpilot/dist
       - name: Publish haystack-paperpilot to PyPI
