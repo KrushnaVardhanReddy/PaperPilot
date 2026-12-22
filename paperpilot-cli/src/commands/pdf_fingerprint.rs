@@ -15,8 +15,14 @@ pub fn handle_pdf_fingerprint_command(
     let output_bytes = paperpilot_pdf::operations::pdf_fingerprint::pdf_fingerprint_embed_bytes(&input_bytes, &options)
         .map_err(|e| PdfError::Other(e.to_string()))?;
 
-    std::fs::write(output, output_bytes).map_err(PdfError::IoError)?;
+    use std::io::Write;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(output)
+        .map_err(PdfError::IoError)?;
+    file.write_all(&output_bytes).map_err(PdfError::IoError)?;
 
-    println!("PdfFingerprint complete.");
+    eprintln!("PdfFingerprint complete.");
     Ok(())
 }

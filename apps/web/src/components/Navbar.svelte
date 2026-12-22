@@ -582,10 +582,20 @@
     white-space: nowrap;
   }
 
+  .downloads-popover::before {
+    content: '';
+    position: absolute;
+    top: -12px;
+    left: 0;
+    right: 0;
+    height: 12px;
+  }
+
   .desktop-cta-wrap:hover .downloads-popover,
   .desktop-cta-wrap:focus-within .downloads-popover {
     opacity: 1;
     transform: translateY(0);
+    pointer-events: auto;
   }
 
   .popover-title {

@@ -267,7 +267,18 @@ pub fn pdf_fingerprint_embed_path(
         ))
     })?;
     let out = pdf_fingerprint_embed_bytes(&bytes, options)?;
-    std::fs::write(output_path, out).map_err(|e| {
+    use std::io::Write;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(output_path)
+        .map_err(|e| {
+            PdfError::InvalidInput(format!(
+                "failed to create {}: {e}",
+                output_path.display()
+            ))
+        })?;
+    file.write_all(&out).map_err(|e| {
         PdfError::InvalidInput(format!(
             "failed to write {}: {e}",
             output_path.display()

@@ -12,8 +12,14 @@ pub fn handle_pdf_ua_lint_command(
     let output_bytes = serde_json::to_vec_pretty(&result)
         .map_err(|e| PdfError::Other(e.to_string()))?;
 
-    std::fs::write(output, output_bytes).map_err(PdfError::IoError)?;
+    use std::io::Write;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(output)
+        .map_err(PdfError::IoError)?;
+    file.write_all(&output_bytes).map_err(PdfError::IoError)?;
 
-    println!("PdfUaLint complete.");
+    eprintln!("PdfUaLint complete.");
     Ok(())
 }

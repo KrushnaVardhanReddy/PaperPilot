@@ -165,6 +165,68 @@ fn diff_page(page_number: u32, left_text: &str, right_text: &str, options: &PdfD
     let n = left_norm.len();
     let m = right_norm.len();
 
+    // Guard against unbounded memory allocation on very large pages.
+    // 4_000_000 usize cells ≈ 32 MB on 64-bit platforms.
+    const MAX_LCS_CELLS: usize = 4_000_000;
+    if n.saturating_mul(m) > MAX_LCS_CELLS {
+        let mut hunks = Vec::with_capacity(n + m);
+        let mut added_lines = 0usize;
+        let mut removed_lines = 0usize;
+        let mut unchanged_lines = 0usize;
+        let common = n.min(m);
+        for k in 0..common {
+            if left_norm[k] == right_norm[k] {
+                unchanged_lines += 1;
+                hunks.push(DiffHunk {
+                    kind: DiffKind::Unchanged,
+                    line: right_lines[k].to_string(),
+                    left_line_no: Some(k + 1),
+                    right_line_no: Some(k + 1),
+                });
+            } else {
+                removed_lines += 1;
+                hunks.push(DiffHunk {
+                    kind: DiffKind::Removed,
+                    line: left_lines[k].to_string(),
+                    left_line_no: Some(k + 1),
+                    right_line_no: None,
+                });
+                added_lines += 1;
+                hunks.push(DiffHunk {
+                    kind: DiffKind::Added,
+                    line: right_lines[k].to_string(),
+                    left_line_no: None,
+                    right_line_no: Some(k + 1),
+                });
+            }
+        }
+        for k in common..n {
+            removed_lines += 1;
+            hunks.push(DiffHunk {
+                kind: DiffKind::Removed,
+                line: left_lines[k].to_string(),
+                left_line_no: Some(k + 1),
+                right_line_no: None,
+            });
+        }
+        for k in common..m {
+            added_lines += 1;
+            hunks.push(DiffHunk {
+                kind: DiffKind::Added,
+                line: right_lines[k].to_string(),
+                left_line_no: None,
+                right_line_no: Some(k + 1),
+            });
+        }
+        return PageDiff {
+            page_number,
+            added_lines,
+            removed_lines,
+            unchanged_lines,
+            hunks,
+        };
+    }
+
     // Standard LCS DP table
     let mut dp = vec![vec![0usize; m + 1]; n + 1];
     for i in (0..n).rev() {

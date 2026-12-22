@@ -13,14 +13,16 @@ sidebar:
 ---
 
 ### CLI
-`pdf_fingerprint` is invoked via `paperpilot fingerprint`:
+`pdf_fingerprint` is invoked via `paperpilot pdf-fingerprint`:
 
 ```bash
-paperpilot fingerprint \
+paperpilot pdf-fingerprint \
   --input tests/e2e_fixtures/real/single_page.pdf \
   --output tests/e2e_fixtures/out/penta_e2e/pdf_fingerprint_out.pdf \
   --json
 ```
+
+> **Note**: The CLI currently embeds only the default recipient (`"default"`) without a secret (no HMAC tag) and does not support extraction. For recipient-specific embedding and extraction, use the MCP tool with `recipient_id`, `secret`, and `mode`.
 
 #### CLI Parameters
 - `--input` *(string, required)*: Path to the input file.

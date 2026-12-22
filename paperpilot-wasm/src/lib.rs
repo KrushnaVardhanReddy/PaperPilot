@@ -618,6 +618,8 @@ impl WasmPdfEngine {
             {"id": "reorder_pages", "name": "Reorder Pages", "status": "stable"},
             {"id": "crop", "name": "Crop Pages", "status": "stable"},
             {"id": "flatten", "name": "Flatten PDF", "status": "stable"},
+            {"id": "pdf_ua_lint", "name": "PDF/UA Accessibility Linter", "status": "preview"},
+            {"id": "pdf_fingerprint", "name": "PDF Steganographic Fingerprint", "status": "preview"},
             {"id": "set_metadata", "name": "Edit Metadata", "status": "stable"},
             {"id": "images_to_pdf", "name": "Images to PDF", "status": "stable"},
             {"id": "extract_images", "name": "Extract Images", "status": "stable"},

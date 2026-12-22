@@ -48,13 +48,28 @@ fn has_non_empty_xmp_title(xml: &str) -> bool {
         };
         let inner = &inner_start[..end];
         let mut text = String::new();
-        let mut in_tag = false;
-        for ch in inner.chars() {
-            match ch {
-                '<' => in_tag = true,
-                '>' => in_tag = false,
-                _ if !in_tag => text.push(ch),
-                _ => {}
+        let mut cursor = inner;
+        while !cursor.is_empty() {
+            if let Some(after_cdata) = cursor.strip_prefix("<![CDATA[") {
+                if let Some(end_cdata) = after_cdata.find("]]>") {
+                    text.push_str(&after_cdata[..end_cdata]);
+                    cursor = &after_cdata[end_cdata + 3..];
+                } else {
+                    text.push_str(after_cdata);
+                    break;
+                }
+            } else if cursor.starts_with('<') {
+                if let Some(gt) = cursor.find('>') {
+                    cursor = &cursor[gt + 1..];
+                } else {
+                    break;
+                }
+            } else if let Some(lt) = cursor.find('<') {
+                text.push_str(&cursor[..lt]);
+                cursor = &cursor[lt..];
+            } else {
+                text.push_str(cursor);
+                break;
             }
         }
         if !text.trim().is_empty() {
