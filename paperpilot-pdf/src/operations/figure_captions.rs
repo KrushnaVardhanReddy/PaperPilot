@@ -209,8 +209,13 @@ pub fn extract_figure_captions_from_spans(
                     .fold(0.0_f32, f32::max)
                     .max(792.0);
                 let caption = caption_parts.join(" ").trim().to_string();
-                let figure_bbox =
-                    find_nearby_figure_bbox(&caption_bbox, &valid_images, page_width, page_height);
+                let figure_bbox = find_nearby_figure_bbox(
+                    &caption_bbox,
+                    &valid_images,
+                    page_width,
+                    page_height,
+                )
+                .or_else(|| Some(fallback_figure_bbox(&caption_bbox, page_width, page_height)));
                 let combined_bbox = figure_bbox.map_or(caption_bbox, |fb| caption_bbox.union(&fb));
                 pairs.push(FigureCaptionPair {
                     page,
@@ -418,6 +423,20 @@ fn strip_prefix_ascii_case<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
 }
 
 /// Finds the closest valid image/XObject bbox positioned above `caption_bbox`.
+fn fallback_figure_bbox(caption: &FigureBBox, page_width: f32, page_height: f32) -> FigureBBox {
+    let x0 = caption.x0.min(page_width * 0.1).max(0.0);
+    let x1 = caption.x1.max(page_width * 0.9).min(page_width);
+    let region_h = (page_height * 0.25).max(80.0);
+    let (y0, y1) = if caption.y1 + region_h <= page_height {
+        (caption.y1, caption.y1 + region_h)
+    } else if caption.y0 >= region_h {
+        (caption.y0 - region_h, caption.y0)
+    } else {
+        (0.0, page_height)
+    };
+    FigureBBox { x0, y0, x1, y1 }
+}
+
 fn find_nearby_figure_bbox(
     caption_bbox: &FigureBBox,
     images: &[FigureBBox],

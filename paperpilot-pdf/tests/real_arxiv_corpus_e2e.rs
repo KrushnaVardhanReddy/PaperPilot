@@ -86,6 +86,28 @@ fn attention_is_all_you_need_full_markdown_equations_figures() {
         stamp_count, 0,
         "expected 0 standalone ^arXiv: stamps in 1706.03762.pdf, got {stamp_count}"
     );
+
+    // Spec 219: no noisy single-glyph/punctuation-only inline math tokens
+    for eq in equations {
+        if let Some(latex) = eq.get("latex").and_then(Value::as_str) {
+            assert!(
+                latex != "$∗$" && latex != "${$" && latex != "$*$",
+                "unexpected noisy inline math token: {latex:?}"
+            );
+        }
+    }
+
+    // Spec 219: vector-drawn figures must have a non-null figure_bbox
+    for fig in figures {
+        let has_bbox = fig
+            .get("figure_bbox")
+            .map(|v| !v.is_null())
+            .unwrap_or(false);
+        assert!(
+            has_bbox,
+            "expected non-null figure_bbox for figure: {fig}"
+        );
+    }
 }
 
 #[test]
@@ -216,6 +238,27 @@ fn bert_markdown_dehyphenation_and_tree_title() {
     assert!(
         !title.trim().is_empty() && title.contains("BERT"),
         "expected non-empty tree title containing 'BERT', got {title:?}"
+    );
+
+    // Spec 219: preserve "Bidirectional Transformers for" in 1810.04805.pdf title
+    assert!(
+        md.contains("Bidirectional Transformers for"),
+        "expected 'Bidirectional Transformers for' in 1810.04805.pdf markdown"
+    );
+}
+
+#[test]
+fn tables_2201_09044_preserves_author_space() {
+    let bytes = read_fixture("../tests/fixtures/issue428/2201.09044.pdf");
+    let md = to_markdown_bytes_with_pages(&bytes, Some("pdf"), Some("1"))
+        .expect("to_markdown_bytes_with_pages should succeed for 2201.09044.pdf");
+    assert!(
+        md.contains("Alexey Tikhonov"),
+        "expected 'Alexey Tikhonov' with space in 2201.09044.pdf markdown"
+    );
+    assert!(
+        !md.contains("AlexeyTikhonov"),
+        "expected no 'AlexeyTikhonov' without space in 2201.09044.pdf markdown"
     );
 }
 

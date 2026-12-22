@@ -20,6 +20,19 @@ fn postext_senales_strips_repeating_header() {
         count, 0,
         "Expected repeating header 'SEÑALES 2020 · HACIA UNA CONTAMINACIÓN CERO EN EUROPA' to be stripped, found {count} occurrences"
     );
+
+    // Spec 219: standalone numeric page-number lines must be stripped
+    for line in md.lines() {
+        let trimmed = line.trim();
+        let inner = trimmed
+            .strip_prefix("**")
+            .and_then(|s| s.strip_suffix("**"))
+            .unwrap_or(trimmed);
+        assert!(
+            inner.is_empty() || !inner.chars().all(|c| c.is_ascii_digit()),
+            "expected standalone numeric page-number line to be stripped in senales.pdf, found {trimmed:?}"
+        );
+    }
 }
 
 #[test]
@@ -33,4 +46,17 @@ fn postext_deep_sky_strips_repeating_header() {
         count, 0,
         "Expected repeating header 'CIELO PROFUNDO' to be stripped, found {count} occurrences"
     );
+
+    // Spec 219: standalone numeric page-number lines must be stripped
+    for line in md.lines() {
+        let trimmed = line.trim();
+        let inner = trimmed
+            .strip_prefix("**")
+            .and_then(|s| s.strip_suffix("**"))
+            .unwrap_or(trimmed);
+        assert!(
+            inner.is_empty() || !inner.chars().all(|c| c.is_ascii_digit()),
+            "expected standalone numeric page-number line to be stripped in deep-sky.pdf, found {trimmed:?}"
+        );
+    }
 }

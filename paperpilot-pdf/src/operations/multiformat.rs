@@ -333,11 +333,15 @@ pub fn to_markdown_pages_with_pages(
                 .as_deref()
                 .map(|p| p.first() == Some(&1))
                 .unwrap_or(true);
+            let is_multipage = pages.len() >= 3;
             Ok(pages
                 .into_iter()
                 .enumerate()
                 .map(|(idx, p)| {
                     let mut cleaned = clean_markdown_output(&p);
+                    if is_multipage {
+                        cleaned = strip_edge_page_numbers(&cleaned);
+                    }
                     cleaned = crate::operations::conversion::strip_arxiv_margin_stamps(&cleaned);
                     cleaned = crate::operations::conversion::dehyphenate_markdown(&cleaned);
                     if idx == 0 && is_first_page_included {
@@ -373,6 +377,24 @@ pub fn to_markdown_bytes_with_pages(
 ) -> OperationResult<String> {
     let page_strings = to_markdown_pages_with_pages(data, format_hint, pages)?;
     Ok(page_strings.join("\n\n---\n\n"))
+}
+
+fn is_standalone_page_number_line(line: &str) -> bool {
+    let trimmed = line.trim();
+    let inner = trimmed
+        .strip_prefix("**")
+        .and_then(|s| s.strip_suffix("**"))
+        .unwrap_or(trimmed)
+        .trim();
+    !inner.is_empty() && inner.len() <= 4 && inner.chars().all(|c| c.is_ascii_digit())
+}
+
+fn strip_edge_page_numbers(page_md: &str) -> String {
+    page_md
+        .lines()
+        .filter(|line| !is_standalone_page_number_line(line))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn clean_markdown_output(raw: &str) -> String {

@@ -112,10 +112,16 @@ pub(crate) fn order_page_spans_to_markdown_with_repeating(
                 if let Some((max_y0, min_y1)) = extrema {
                     let (top, bottom) =
                         is_edge_candidate(line, max_y0, min_y1, page_height, median_font);
-                    if (top || bottom)
-                        && repeating_margin_patterns.contains(&normalize_digits(line.text.trim()))
-                    {
-                        return false;
+                    if top || bottom {
+                        let trimmed = line.text.trim();
+                        let is_standalone_page_num = !trimmed.is_empty()
+                            && trimmed.len() <= 4
+                            && trimmed.chars().all(|c| c.is_ascii_digit());
+                        if is_standalone_page_num
+                            || repeating_margin_patterns.contains(&normalize_digits(trimmed))
+                        {
+                            return false;
+                        }
                     }
                 }
             }

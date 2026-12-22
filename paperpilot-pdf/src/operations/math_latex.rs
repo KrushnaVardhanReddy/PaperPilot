@@ -578,7 +578,7 @@ pub fn extract_equations_from_spans(page: u32, spans: &[TextSpan]) -> Vec<Extrac
                 continue;
             }
             let inner = format_spans_to_latex(run, base_y, base_font_size);
-            if !inner.is_empty() {
+            if !inner.is_empty() && inner.chars().any(|c| c.is_alphanumeric()) {
                 results.push(ExtractedEquation {
                     page,
                     display: false,

@@ -1470,7 +1470,19 @@ impl PdfOperation for PdfToMarkdownOperation {
                             raw_page_md
                                 .lines()
                                 .filter(|line| {
-                                    let norm = crate::operations::xycut::normalize_digits(line.trim());
+                                    let trimmed = line.trim();
+                                    let inner = trimmed
+                                        .strip_prefix("**")
+                                        .and_then(|s| s.strip_suffix("**"))
+                                        .unwrap_or(trimmed)
+                                        .trim();
+                                    let is_page_num = !inner.is_empty()
+                                        && inner.len() <= 4
+                                        && inner.chars().all(|c| c.is_ascii_digit());
+                                    if is_page_num {
+                                        return false;
+                                    }
+                                    let norm = crate::operations::xycut::normalize_digits(trimmed);
                                     norm.is_empty() || !repeating_margin_patterns.contains(&norm)
                                 })
                                 .collect::<Vec<_>>()
@@ -1478,6 +1490,25 @@ impl PdfOperation for PdfToMarkdownOperation {
                         }
                     } else {
                         xycut_md
+                    };
+                    let page_md = if selected_pages.len() >= 3 {
+                        page_md
+                            .lines()
+                            .filter(|line| {
+                                let trimmed = line.trim();
+                                let inner = trimmed
+                                    .strip_prefix("**")
+                                    .and_then(|s| s.strip_suffix("**"))
+                                    .unwrap_or(trimmed)
+                                    .trim();
+                                !(!inner.is_empty()
+                                    && inner.len() <= 4
+                                    && inner.chars().all(|c| c.is_ascii_digit()))
+                            })
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    } else {
+                        page_md
                     };
                     let mut image_insertions: Vec<(usize, String)> = Vec::new();
 
