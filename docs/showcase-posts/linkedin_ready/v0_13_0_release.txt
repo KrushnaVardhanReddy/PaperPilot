@@ -9,9 +9,6 @@ If you're building RAG pipelines, AI agents, or document workflows over real-wor
 • Self-healing PDFs & new tooling — in-memory xref recovery for damaged files, `pdf_ua_lint` (PDF/UA-1 accessibility checks), and `pdf_fingerprint` for fast document identity.
 • Battle-tested end-to-end — 101/101 E2E tools passing.
 
-Try it right now in Google Colab (no setup needed):
-• Multi-column & footnotes: https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_edge_cases.ipynb
-
 Quick install:
 pip install -U usepaperpilot
 npx -y @usepaperpilot/mcp@latest
