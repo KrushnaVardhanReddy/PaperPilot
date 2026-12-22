@@ -120,5 +120,12 @@
     - One-command package managers (`brew install`, `winget`, `crates.io` / `cargo binstall`, `npx @usepaperpilot/mcp` on npm).
     - ✅ Rich Web Studio sample gallery (Spec 202 — Document, Invoice / Memo, Fillable Form pills in `DropZone.svelte`).
 
+- **Phase 6.7 (`v0.15.0` — RAG Power-Ups, Multi-Box Redaction & Distribution — Planned)**:
+  - **Page-Aware `extract_math` & `extract_figures`**: Wire existing `math_latex::extract_equations_bytes(..., pages)` through `multiformat.rs`/CLI/MCP/Python, add `pages: Option<&[u32]>` to `figure_captions::extract_figure_captions_bytes`, and lift the `pages`/`split_pages` mutual-exclusion guard.
+  - **Lightweight `to_tree` Counts**: Add optional `equation_count`, `table_count`, and `figure_count` per tree node so agents can target rich pages without bloating token estimates.
+  - **Integration Wrapper Parity**: Forward `include_bbox`, `extract_math`, and `extract_figures` in `langchain-paperpilot`, `llama-index-readers-paperpilot`, and `haystack-paperpilot`.
+  - **Multi-Box Redaction**: Extend `VisualPreviewCanvas.svelte` to draw, select, and delete multiple redaction boxes per image/page.
+  - **Distribution**: Publish `paperpilot-cli` to `crates.io` / `cargo binstall` and add a Windows `winget` manifest.
+
 For session handoff, checklist, and developer guides, see [`HANDOFF.md`](file:///home/krushna/Project/PaperPilot/HANDOFF.md).
 
