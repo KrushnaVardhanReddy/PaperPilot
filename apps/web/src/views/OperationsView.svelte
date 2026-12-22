@@ -2880,7 +2880,23 @@ let metadataFile: File | null = $state(null);
                 </div>
             </div>
 
-            <VisualPreviewCanvas mode="redact" fileName={redactImageFile.name} imageFile={redactImageFile} redactX={redactBoxX} redactY={redactBoxY} redactW={redactBoxW} redactH={redactBoxH} />
+            <VisualPreviewCanvas
+                mode="redact"
+                fileName={redactImageFile.name}
+                imageFile={redactImageFile}
+                redactX={redactBoxX}
+                redactY={redactBoxY}
+                redactW={redactBoxW}
+                redactH={redactBoxH}
+                onRedactChange={(r) => {
+                    const x = Math.round(r.x);
+                    const y = Math.round(r.y);
+                    redactBoxX = x;
+                    redactBoxY = y;
+                    redactBoxW = Math.round(r.x + r.w) - x;
+                    redactBoxH = Math.round(r.y + r.h) - y;
+                }}
+            />
 
             <button class="action-btn" onclick={handleRedactImage} disabled={isProcessing}>
                 {isProcessing ? 'Processing...' : 'Burn Permanent Redaction'}

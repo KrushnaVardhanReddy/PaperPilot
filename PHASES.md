@@ -101,7 +101,7 @@
   - **Visual Interactive Editing (vs Adobe, Foxit, Smallpdf)**:
     - Live click-to-edit text & images on canvas (drag/resize textboxes, images, and signatures).
     - ✅ Interactive pre-download before/after canvas preview for Redact, Watermark, Bates Numbering, and Rotate (Spec 203 — `VisualPreviewCanvas.svelte`).
-    - Visual redaction box drawing directly on rendered pages.
+    - ✅ Visual redaction box drawing directly on rendered pages (Spec 214 — interactive pointer drag in `VisualPreviewCanvas.svelte` with dashed selection outline, corner handles, edge-rounded coordinates, and bidirectional sync with `OperationsView.svelte`).
     - ✅ Draw/type/upload handwritten signature stamp UI with interactive placement (already built in Desktop — `Create & Adopt Signature` modal with Type/Draw/Upload, Full Signature/Initials, Ink Color, and 4 cursive styles).
   - **Document AI & Layout (vs Docling, Marker, Unstructured)**:
     - ✅ Complex table reconstruction (Spec 204 — ragged row normalization, `colspan`/`rowspan` expansion, multi-page header deduplication; accuracy benchmark Cell Exact-Match & F1: `1.0000`).
