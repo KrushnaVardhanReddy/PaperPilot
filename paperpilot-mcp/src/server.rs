@@ -1541,7 +1541,7 @@ impl PaperPilotMcpServer {
         add_tool(
             &mut tools,
             "pdf_ua_lint",
-            "Lint a PDF for PDF/UA accessibility issues and write a structured JSON report. Key parameters: input, output. [Input: PDF (.pdf) | Output: JSON]",
+            "Lint a PDF for PDF/UA accessibility issues and write a structured JSON report. When to use: auditing PDFs for PDF/UA-1 (ISO 14289-1) accessibility compliance such as missing title, tags, or language. Difference from related tools: unlike pdf_validate or pdf_validate_pdfa which check structural validity or archival conformance, pdf_ua_lint focuses specifically on accessibility rules. Key parameters: input, output. [Input: PDF (.pdf) | Output: JSON]",
             serde_json::json!({
                 "type": "object",
                 "required": ["input", "output"],
@@ -1554,7 +1554,7 @@ impl PaperPilotMcpServer {
         add_tool(
             &mut tools,
             "pdf_fingerprint",
-            "Embed or extract a steganographic HMAC-SHA256 fingerprint in a PDF. Key parameters: input, output; optional mode ('embed' or 'extract'), recipient_id, secret. [Input: PDF (.pdf) | Output: PDF or JSON]",
+            "Embed or extract a steganographic HMAC-SHA256 fingerprint in a PDF. When to use: watermarking distributed PDFs with an invisible recipient identifier or verifying which recipient received a leaked copy. Difference from related tools: unlike pdf_watermark which draws visible overlays or pdf_sign which adds cryptographic signatures, pdf_fingerprint embeds a hidden recipient payload verified with an optional secret. Key parameters: input, output; optional mode ('embed' or 'extract'), recipient_id, secret. [Input: PDF (.pdf) | Output: PDF or JSON]",
             serde_json::json!({
                 "type": "object",
                 "required": ["input", "output"],
@@ -6787,11 +6787,11 @@ mod tests {
     #[test]
     fn test_execute_list_tools() {
         let res = PaperPilotMcpServer::new(None).execute_list_tools().unwrap();
-        assert_eq!(res.tools.len(), 96);
+        assert_eq!(res.tools.len(), 98);
 
         let names: std::collections::HashSet<&str> =
             res.tools.iter().map(|t| t.name.as_ref()).collect();
-        assert_eq!(names.len(), 96, "All exposed tool names must be unique");
+        assert_eq!(names.len(), 98, "All exposed tool names must be unique");
 
         for suppressed_alias in ["cli_fill_batch", "html_to_pdf", "md_to_pdf", "img_to_pdf"] {
             assert!(
