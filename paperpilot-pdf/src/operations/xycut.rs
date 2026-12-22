@@ -65,6 +65,7 @@ fn is_edge_candidate(line: &TextLine, max_y0: f32, min_y1: f32) -> (bool, bool) 
 
 /// Orders page spans using recursive XY-cut column detection and separates
 /// page-bottom footnotes, returning clean Markdown text for the page.
+#[cfg(test)]
 pub(crate) fn order_page_spans_to_markdown(spans: &[LayoutSpan], page_height: f32) -> String {
     order_page_spans_to_markdown_with_repeating(spans, page_height, &std::collections::HashSet::new())
 }
