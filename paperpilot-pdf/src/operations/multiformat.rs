@@ -329,7 +329,24 @@ pub fn to_markdown_pages_with_pages(
                 None
             };
             let pages = run_extract_text_bytes(data, selected_pages.as_deref())?;
-            Ok(pages.into_iter().map(|p| clean_markdown_output(&p)).collect())
+            let is_first_page_included = selected_pages
+                .as_deref()
+                .map(|p| p.first() == Some(&1))
+                .unwrap_or(true);
+            Ok(pages
+                .into_iter()
+                .enumerate()
+                .map(|(idx, p)| {
+                    let mut cleaned = clean_markdown_output(&p);
+                    cleaned = crate::operations::conversion::strip_arxiv_margin_stamps(&cleaned);
+                    cleaned = crate::operations::conversion::dehyphenate_markdown(&cleaned);
+                    if idx == 0 && is_first_page_included {
+                        cleaned =
+                            crate::operations::conversion::normalize_page1_title_block(&cleaned);
+                    }
+                    cleaned
+                })
+                .collect())
         }
         DocumentFormat::Docx => Ok(vec![clean_markdown_output(&docx_to_markdown(data)?)]),
         DocumentFormat::Pptx => Ok(vec![clean_markdown_output(&pptx_to_markdown(data)?)]),

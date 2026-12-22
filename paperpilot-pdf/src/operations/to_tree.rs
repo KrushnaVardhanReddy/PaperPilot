@@ -108,7 +108,7 @@ fn build_document_tree(doc: &Document, options: &ToTreeOptions) -> Result<Docume
         return Err(PdfError::InvalidFormat("PDF has no pages".to_string()));
     }
 
-    let title = extract_doc_title(doc).unwrap_or_else(|| "Untitled Document".to_string());
+    let mut title = extract_doc_title(doc);
     let page_texts: Vec<String> = (1..=total_pages)
         .map(|p| doc.extract_text(&[p]).unwrap_or_default())
         .collect();
@@ -120,11 +120,32 @@ fn build_document_tree(doc: &Document, options: &ToTreeOptions) -> Result<Docume
             bookmarks_to_nodes(&bookmarks, "", total_pages),
         )
     } else {
+        let fallback_title = title.as_deref().unwrap_or("Untitled Document");
         (
             "heading_heuristics".to_string(),
-            headings_to_nodes(&page_texts, &title, total_pages),
+            headings_to_nodes(&page_texts, fallback_title, total_pages),
         )
     };
+
+    if title.is_none() {
+        title = nodes
+            .iter()
+            .find(|n| n.start_page == 1 && !n.title.trim().is_empty() && n.title != "Untitled Document")
+            .map(|n| n.title.clone())
+            .or_else(|| {
+                page_texts.first().and_then(|t| {
+                    t.lines()
+                        .map(str::trim)
+                        .find(|l| {
+                            !l.is_empty()
+                                && l.chars().any(|c| c.is_alphabetic())
+                                && !crate::operations::conversion::is_standalone_arxiv_stamp(l)
+                        })
+                        .map(|l| l.chars().take(120).collect::<String>())
+                })
+            });
+    }
+    let title = title.unwrap_or_else(|| "Untitled Document".to_string());
 
     resolve_end_pages(&mut nodes, total_pages);
     populate_node_metrics(&mut nodes, &page_texts, options);
@@ -324,6 +345,22 @@ fn populate_node_bboxes(doc: &Document, nodes: &mut [TreeNode]) {
 }
 
 fn classify_heading_line(line: &str) -> Option<(usize, String)> {
+    // Reject URLs, table separators, and multi-number table rows
+    let lower = line.to_ascii_lowercase();
+    if lower.contains("://") || lower.contains("www.") || line.contains('|') || line.contains(';') {
+        return None;
+    }
+    let numeric_tokens = line
+        .split_whitespace()
+        .filter(|tok| {
+            let trimmed = tok.trim_matches(|c: char| matches!(c, '(' | ')' | ',' | '.' | '%' | '-'));
+            !trimmed.is_empty() && trimmed.chars().any(|c| c.is_ascii_digit())
+        })
+        .count();
+    if numeric_tokens >= 3 {
+        return None;
+    }
+
     // Markdown-style headings
     let hashes = line.bytes().take_while(|&b| b == b'#').count();
     if (1..=6).contains(&hashes) && line.as_bytes().get(hashes) == Some(&b' ') {
@@ -336,10 +373,19 @@ fn classify_heading_line(line: &str) -> Option<(usize, String)> {
     // Numbered headings like "1. Introduction" or "1.1 Background"
     if let Some((num_part, rest)) = line.split_once(' ') {
         let clean_num = num_part.trim_end_matches('.');
+        let rest_trim = rest.trim();
+        let rest_alpha = rest_trim.chars().filter(|c| c.is_alphabetic()).count();
+        let is_footnote_sentence = rest_trim.ends_with('.')
+            || rest_trim.contains(" et al.")
+            || rest_trim.contains("(19")
+            || rest_trim.contains("(20")
+            || rest_trim.starts_with(|c: char| c.is_ascii_lowercase());
         if !clean_num.is_empty()
             && clean_num.chars().all(|c| c.is_ascii_digit() || c == '.')
             && clean_num.chars().any(|c| c.is_ascii_digit())
-            && !rest.trim().is_empty()
+            && !rest_trim.is_empty()
+            && rest_alpha >= 3
+            && !is_footnote_sentence
         {
             let level = clean_num.split('.').count().min(6);
             return Some((level, line.to_string()));
@@ -630,5 +676,41 @@ mod tests {
         let tree: DocumentTree = serde_json::from_slice(&out).unwrap();
         assert!(tree.nodes[0].children.is_empty());
         assert!(tree.nodes[0].content.is_some());
+    }
+
+    #[test]
+    fn test_classify_heading_line_rejects_footnotes_and_table_rows() {
+        assert_eq!(
+            classify_heading_line("11 QANet is described in Yu et al. (2018), but improved"),
+            None
+        );
+        assert_eq!(
+            classify_heading_line("13 https://cloudplatform.googleblog.com/2018/06/Cloud-TPU"),
+            None
+        );
+        assert_eq!(
+            classify_heading_line("BERT BASE 81.6 - BERT LARGE 86.6 86.3"),
+            None
+        );
+        assert_eq!(classify_heading_line("1 ; 000"), None);
+        assert_eq!(
+            classify_heading_line("1. Introduction"),
+            Some((1, "1. Introduction".to_string()))
+        );
+    }
+
+    #[test]
+    fn test_bert_fixture_to_tree() {
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../tests/fixtures/bert/1810.04805.pdf");
+        let bytes = std::fs::read(&fixture).unwrap();
+        let out = to_tree_bytes(&bytes, &ToTreeOptions::default()).unwrap();
+        let tree: DocumentTree = serde_json::from_slice(&out).unwrap();
+        assert_ne!(tree.title, "Untitled Document");
+        for node in &tree.nodes {
+            assert!(!node.title.contains("https://"));
+            assert!(!node.title.contains("BERT BASE 81.6"));
+            assert!(!node.title.contains("1 ; 000"));
+        }
     }
 }
