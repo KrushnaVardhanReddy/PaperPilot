@@ -58,7 +58,8 @@ impl std::error::Error for WorkflowFailure {}
 
 fn apply_op<T: PdfOperation>(bytes: &[u8], op: T) -> OperationResult<Vec<u8>> {
     let inner_doc =
-        lopdf::Document::load_mem(bytes).map_err(|e| PdfError::ParseError(e.to_string()))?;
+        crate::operations::repair::RepairOperation::load_document_resilient(bytes)
+            .map_err(|e| PdfError::ParseError(e.to_string()))?;
     let mut doc = crate::document::LopdfDocument {
         inner: inner_doc,
         original_bytes: Some(bytes.to_vec()),

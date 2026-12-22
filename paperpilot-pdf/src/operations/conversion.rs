@@ -930,11 +930,18 @@ fn apply_span_colors_to_html(html: &str, spans: &[pdf_oxide::layout::TextSpan]) 
     result
 }
 
-#[derive(Default, Clone)]
+#[derive(Clone)]
 pub struct PdfToHtmlOperation {
     pub extracted_html: Arc<Mutex<Option<String>>>,
     pub preset: Option<String>,
     pub custom_css: Option<String>,
+    pub include_images: bool,
+}
+
+impl Default for PdfToHtmlOperation {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl PdfToHtmlOperation {
@@ -943,6 +950,7 @@ impl PdfToHtmlOperation {
             extracted_html: Arc::new(Mutex::new(None)),
             preset: None,
             custom_css: None,
+            include_images: true,
         }
     }
 
@@ -951,6 +959,14 @@ impl PdfToHtmlOperation {
             extracted_html: Arc::new(Mutex::new(None)),
             preset,
             custom_css,
+            include_images: true,
+        }
+    }
+
+    pub(crate) fn without_images() -> Self {
+        Self {
+            include_images: false,
+            ..Self::new()
         }
     }
 }
@@ -999,7 +1015,7 @@ impl PdfOperation for PdfToHtmlOperation {
                     (0, 0)
                 };
 
-                let page_media = if obj_id.0 != 0 {
+                let page_media = if self.include_images && obj_id.0 != 0 {
                     extract_page_media(&lopdf_doc.inner, obj_id, bytes, i).unwrap_or_default()
                 } else {
                     Vec::new()
@@ -1016,54 +1032,82 @@ impl PdfOperation for PdfToHtmlOperation {
                 }
 
                 let mut all_images: Vec<(String, String, f32, f32)> = page_media;
-                if let Ok(pdf_images) = pdf.extract_images(i) {
-                    for (img_idx, img) in pdf_images.iter().enumerate() {
-                        if let Some(bbox) = img.bbox() {
-                            let (ext, b64) = match img.data() {
-                                pdf_oxide::extractors::ImageData::Jpeg(jpeg_data) => {
-                                    use base64::{Engine as _, engine::general_purpose};
-                                    ("jpeg", general_purpose::STANDARD.encode(jpeg_data))
-                                }
-                                pdf_oxide::extractors::ImageData::Raw { pixels, format } => {
-                                    let color = match format {
-                                        pdf_oxide::extractors::PixelFormat::RGB => {
-                                            image::ColorType::Rgb8
-                                        }
-                                        pdf_oxide::extractors::PixelFormat::Grayscale => {
-                                            image::ColorType::L8
-                                        }
-                                        pdf_oxide::extractors::PixelFormat::CMYK => {
-                                            image::ColorType::Rgb8
-                                        }
-                                    };
-                                    let mut png_bytes = Vec::new();
-                                    use image::ImageEncoder;
-                                    if image::codecs::png::PngEncoder::new(&mut png_bytes)
-                                        .write_image(
-                                            pixels,
-                                            img.width(),
-                                            img.height(),
-                                            color.into(),
-                                        )
-                                        .is_ok()
-                                    {
-                                        use base64::{Engine as _, engine::general_purpose};
-                                        ("png", general_purpose::STANDARD.encode(&png_bytes))
-                                    } else {
-                                        ("png", String::new())
-                                    }
-                                }
-                            };
-                            if !b64.is_empty() {
-                                all_images.push((
-                                    format!("Image_{}", img_idx),
-                                    format!("data:image/{};base64,{}", ext, b64),
-                                    bbox.y,
-                                    bbox.y + bbox.height,
-                                ));
+                if self.include_images
+                    && let Ok(pdf_images) = pdf.extract_images(i)
+                {
+                    let encode_image = |(img_idx, img): (usize, &pdf_oxide::extractors::PdfImage)| {
+                        let bbox = img.bbox()?;
+                        use base64::{Engine as _, engine::general_purpose};
+                        let (ext, b64) = match img.data() {
+                            pdf_oxide::extractors::ImageData::Jpeg(jpeg_data) => {
+                                ("jpeg", general_purpose::STANDARD.encode(jpeg_data))
                             }
+                            pdf_oxide::extractors::ImageData::Raw { pixels, format } => {
+                                let color = match format {
+                                    pdf_oxide::extractors::PixelFormat::RGB => {
+                                        image::ColorType::Rgb8
+                                    }
+                                    pdf_oxide::extractors::PixelFormat::Grayscale => {
+                                        image::ColorType::L8
+                                    }
+                                    pdf_oxide::extractors::PixelFormat::CMYK => {
+                                        image::ColorType::Rgb8
+                                    }
+                                };
+                                let mut png_bytes = Vec::new();
+                                use image::ImageEncoder;
+                                use image::codecs::png::{
+                                    CompressionType, FilterType, PngEncoder,
+                                };
+                                if PngEncoder::new_with_quality(
+                                    &mut png_bytes,
+                                    CompressionType::Fast,
+                                    FilterType::NoFilter,
+                                )
+                                .write_image(
+                                    pixels,
+                                    img.width(),
+                                    img.height(),
+                                    color.into(),
+                                )
+                                .is_ok()
+                                {
+                                    ("png", general_purpose::STANDARD.encode(&png_bytes))
+                                } else {
+                                    ("png", String::new())
+                                }
+                            }
+                        };
+                        if b64.is_empty() {
+                            None
+                        } else {
+                            Some((
+                                format!("Image_{}", img_idx),
+                                format!("data:image/{};base64,{}", ext, b64),
+                                bbox.y,
+                                bbox.y + bbox.height,
+                            ))
                         }
-                    }
+                    };
+
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let encoded: Vec<(String, String, f32, f32)> = {
+                        use rayon::prelude::*;
+                        pdf_images
+                            .par_iter()
+                            .enumerate()
+                            .filter_map(encode_image)
+                            .collect()
+                    };
+
+                    #[cfg(target_arch = "wasm32")]
+                    let encoded: Vec<(String, String, f32, f32)> = pdf_images
+                        .iter()
+                        .enumerate()
+                        .filter_map(encode_image)
+                        .collect();
+
+                    all_images.extend(encoded);
                 }
 
                 let spans = pdf.extract_spans(i).unwrap_or_default();
@@ -1295,7 +1339,44 @@ impl PdfOperation for PdfToMarkdownOperation {
                 None => (1..=page_count).collect(),
             };
 
-            for page_id in selected_pages {
+            let mut page_spans_cache = Vec::with_capacity(selected_pages.len());
+            let mut pages_for_repeating = Vec::with_capacity(selected_pages.len());
+            for &page_id in &selected_pages {
+                let i = page_id - 1;
+                let spans = pdf.extract_spans(i).unwrap_or_default();
+                let layout_spans: Vec<crate::operations::xycut::LayoutSpan> = spans
+                    .iter()
+                    .map(|s| crate::operations::xycut::LayoutSpan {
+                        x: s.bbox.x,
+                        y: s.bbox.y,
+                        width: s.bbox.width,
+                        height: s.bbox.height,
+                        font_size: s.font_size,
+                        text: s.text.clone(),
+                    })
+                    .collect();
+                let media_box_height = crate::operations::to_tree::page_media_box(
+                    &lopdf_doc.inner,
+                    page_id as u32,
+                )
+                .h;
+                let page_height = if media_box_height > 0.0 {
+                    media_box_height
+                } else {
+                    layout_spans
+                        .iter()
+                        .map(|s| s.y + s.height)
+                        .fold(792.0_f32, f32::max)
+                };
+                pages_for_repeating.push((layout_spans.clone(), page_height));
+                page_spans_cache.push((spans, layout_spans, page_height));
+            }
+            let repeating_margin_patterns =
+                crate::operations::xycut::detect_repeating_margin_headers_footers(
+                    &pages_for_repeating,
+                );
+
+            for (idx, &page_id) in selected_pages.iter().enumerate() {
                 let i = page_id - 1;
 
                 let obj_id = if i < page_nums.len() {
@@ -1363,37 +1444,16 @@ impl PdfOperation for PdfToMarkdownOperation {
                 }
 
                 if let Ok(raw_page_md) = pdf.to_markdown(i) {
-                    md.push_str(&format!("# Page {}\n\n", page_id));
+                    let page_header = format!("# Page {}\n\n", page_id);
+                    md.push_str(&page_header);
 
-                    let spans = pdf.extract_spans(i).unwrap_or_default();
-                    let layout_spans: Vec<crate::operations::xycut::LayoutSpan> = spans
-                        .iter()
-                        .map(|s| crate::operations::xycut::LayoutSpan {
-                            x: s.bbox.x,
-                            y: s.bbox.y,
-                            width: s.bbox.width,
-                            height: s.bbox.height,
-                            font_size: s.font_size,
-                            text: s.text.clone(),
-                        })
-                        .collect();
-                    let media_box_height = crate::operations::to_tree::page_media_box(
-                        &lopdf_doc.inner,
-                        page_id as u32,
-                    )
-                    .h;
-                    let page_height = if media_box_height > 0.0 {
-                        media_box_height
-                    } else {
-                        layout_spans
-                            .iter()
-                            .map(|s| s.y + s.height)
-                            .fold(792.0_f32, f32::max)
-                    };
-                    let xycut_md = crate::operations::xycut::order_page_spans_to_markdown(
-                        &layout_spans,
-                        page_height,
-                    );
+                    let (spans, layout_spans, page_height) = &page_spans_cache[idx];
+                    let xycut_md =
+                        crate::operations::xycut::order_page_spans_to_markdown_with_repeating(
+                            layout_spans,
+                            *page_height,
+                            &repeating_margin_patterns,
+                        );
                     let has_structured_md = raw_page_md.lines().any(|line| {
                         let t = line.trim_start();
                         t.starts_with('#')
@@ -1415,7 +1475,7 @@ impl PdfOperation for PdfToMarkdownOperation {
                         let mut closest_span = None;
                         let mut min_dist = f32::MAX;
 
-                        for span in &spans {
+                        for span in spans {
                             let span_y0 = span.bbox.y;
                             let dist = span_y0 - y1;
                             if dist >= -5.0 && dist < min_dist {
@@ -1458,13 +1518,14 @@ impl PdfOperation for PdfToMarkdownOperation {
 
                     let doc_ast = crate::operations::docast::LayoutExtractor::parse_text(&final_md);
                     let structured_md = doc_ast.to_markdown();
-                    let mut page_block = if !structured_md.is_empty() {
-                        structured_md
+                    let mut page_block = page_header;
+                    if !structured_md.is_empty() {
+                        page_block.push_str(&structured_md);
                     } else {
-                        final_md.trim().to_string()
-                    };
+                        page_block.push_str(final_md.trim());
+                    }
                     page_block.push_str("\n\n");
-                    md.push_str(&page_block);
+                    md.push_str(&page_block[format!("# Page {}\n\n", page_id).len()..]);
                     extracted_pages_vec.push(page_block);
                 }
             }
@@ -1523,6 +1584,8 @@ impl PdfOperation for PdfToMarkdownOperation {
             extracted_pages_vec = page_blocks;
         }
 
+        let stitched_md = stitch_multipage_markdown_tables(&extracted_pages_vec);
+
         if let Ok(mut lock) = self.extracted_pages.lock() {
             *lock = Some(extracted_pages_vec);
         } else {
@@ -1530,13 +1593,142 @@ impl PdfOperation for PdfToMarkdownOperation {
         }
 
         if let Ok(mut lock) = self.extracted_markdown.lock() {
-            *lock = Some(md);
+            *lock = Some(stitched_md);
         } else {
             return Err(PdfError::Other("Failed to acquire mutex lock".to_string()));
         }
 
         Ok(())
     }
+}
+
+fn is_markdown_table_row(line: &str) -> bool {
+    let trimmed = line.trim();
+    trimmed.starts_with('|') && trimmed.len() > 1
+}
+
+fn parse_markdown_table_cells(line: &str) -> Vec<String> {
+    let trimmed = line.trim();
+    let inner = trimmed.strip_prefix('|').unwrap_or(trimmed);
+    let inner = inner.strip_suffix('|').unwrap_or(inner);
+    let mut cells = Vec::new();
+    let mut current = String::new();
+    let mut chars = inner.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\\' && chars.peek() == Some(&'|') {
+            current.push('\\');
+            current.push('|');
+            chars.next();
+        } else if c == '|' {
+            cells.push(current.trim().to_string());
+            current.clear();
+        } else {
+            current.push(c);
+        }
+    }
+    cells.push(current.trim().to_string());
+    cells
+}
+
+fn is_markdown_separator_row(line: &str) -> bool {
+    if !is_markdown_table_row(line) {
+        return false;
+    }
+    let cells = parse_markdown_table_cells(line);
+    !cells.is_empty()
+        && cells
+            .iter()
+            .all(|c| !c.is_empty() && c.chars().all(|ch| ch == '-' || ch == ':'))
+}
+
+/// Stitch Markdown tables that split across consecutive page breaks.
+///
+/// If page `N` ends with a Markdown table and page `N+1` starts with a Markdown table
+/// having the same column count, they are merged into one table. Repeated header + separator
+/// rows at the start of page `N+1`'s table are deduplicated.
+pub fn stitch_multipage_markdown_tables(pages_md: &[String]) -> String {
+    if pages_md.is_empty() {
+        return String::new();
+    }
+
+    let mut acc_lines: Vec<String> = pages_md[0].lines().map(String::from).collect();
+    let mut ends_with_newline = pages_md[0].ends_with('\n');
+
+    for page in &pages_md[1..] {
+        let page_lines: Vec<&str> = page.lines().collect();
+        let next_ends_with_newline = page.ends_with('\n');
+
+        let prev_table = {
+            let mut end = acc_lines.len();
+            while end > 0 && acc_lines[end - 1].trim().is_empty() {
+                end -= 1;
+            }
+            if end > 0 && is_markdown_table_row(&acc_lines[end - 1]) {
+                let mut start = end - 1;
+                while start > 0 && is_markdown_table_row(&acc_lines[start - 1]) {
+                    start -= 1;
+                }
+                let header_cells = parse_markdown_table_cells(&acc_lines[start]);
+                Some((end, header_cells))
+            } else {
+                None
+            }
+        };
+
+        let next_table = {
+            let mut start = 0;
+            while start < page_lines.len() && page_lines[start].trim().is_empty() {
+                start += 1;
+            }
+            if start < page_lines.len() && is_markdown_table_row(page_lines[start]) {
+                let mut end = start;
+                while end + 1 < page_lines.len() && is_markdown_table_row(page_lines[end + 1]) {
+                    end += 1;
+                }
+                let header_cells = parse_markdown_table_cells(page_lines[start]);
+                Some((start, end, header_cells))
+            } else {
+                None
+            }
+        };
+
+        if let (Some((prev_end, prev_header)), Some((next_start, next_end, next_header))) =
+            (&prev_table, &next_table)
+            && !prev_header.is_empty()
+            && prev_header.len() == next_header.len()
+        {
+            acc_lines.truncate(*prev_end);
+            let mut skip_until = *next_start;
+            if next_header == prev_header {
+                skip_until += 1;
+                if skip_until <= *next_end && is_markdown_separator_row(page_lines[skip_until]) {
+                    skip_until += 1;
+                }
+            }
+            for line in &page_lines[skip_until..] {
+                acc_lines.push((*line).to_string());
+            }
+        } else {
+            if prev_table.is_some()
+                && next_table.is_some()
+                && !acc_lines.last().is_some_and(|l| l.trim().is_empty())
+                && !page_lines.first().is_some_and(|l| l.trim().is_empty())
+            {
+                acc_lines.push(String::new());
+            }
+            for line in &page_lines {
+                acc_lines.push((*line).to_string());
+            }
+        }
+
+        ends_with_newline = next_ends_with_newline;
+    }
+
+    let mut out = acc_lines.join("\n");
+    if ends_with_newline && !out.ends_with('\n') {
+        out.push('\n');
+    }
+    out
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -3411,5 +3603,38 @@ mod tests {
         doc.inner.save_to(&mut bytes).unwrap();
         assert!(!bytes.is_empty());
         assert!(bytes.starts_with(b"%PDF-"));
+    }
+
+    #[test]
+    fn test_stitch_multipage_tables_with_repeated_header() {
+        let p1 = "# Page 1\n\n| Name | Role | Score |\n| --- | --- | --- |\n| Alice | Eng | 95 |\n\n".to_string();
+        let p2 = "| Name | Role | Score |\n| --- | --- | --- |\n| Bob | PM | 88 |\n\n".to_string();
+        let merged = super::stitch_multipage_markdown_tables(&[p1, p2]);
+        let expected = "# Page 1\n\n| Name | Role | Score |\n| --- | --- | --- |\n| Alice | Eng | 95 |\n| Bob | PM | 88 |\n";
+        assert_eq!(merged, expected);
+    }
+
+    #[test]
+    fn test_stitch_multipage_tables_without_repeated_header() {
+        let p1 = "| Name | Role | Score |\n| --- | --- | --- |\n| Alice | Eng | 95 |\n\n".to_string();
+        let p2 = "| Bob | PM | 88 |\n| Carol | QA | 92 |\n\n".to_string();
+        let merged = super::stitch_multipage_markdown_tables(&[p1, p2]);
+        let expected = "| Name | Role | Score |\n| --- | --- | --- |\n| Alice | Eng | 95 |\n| Bob | PM | 88 |\n| Carol | QA | 92 |\n";
+        assert_eq!(merged, expected);
+    }
+
+    #[test]
+    fn test_stitch_multipage_tables_different_cols_or_prose_not_merged() {
+        // Different column count
+        let p1 = "| A | B |\n| --- | --- |\n| 1 | 2 |\n\n".to_string();
+        let p2 = "| X | Y | Z |\n| --- | --- | --- |\n| 3 | 4 | 5 |\n\n".to_string();
+        let diff_cols = super::stitch_multipage_markdown_tables(&[p1.clone(), p2]);
+        assert!(diff_cols.contains("| 1 | 2 |\n\n| X | Y | Z |"));
+
+        // Intervening prose on page 2
+        let p2_prose = "Some intervening paragraph.\n\n| A | B |\n| --- | --- |\n| 3 | 4 |\n\n".to_string();
+        let with_prose = super::stitch_multipage_markdown_tables(&[p1, p2_prose]);
+        assert!(with_prose.contains("Some intervening paragraph."));
+        assert_eq!(with_prose.matches("| --- | --- |").count(), 2);
     }
 }

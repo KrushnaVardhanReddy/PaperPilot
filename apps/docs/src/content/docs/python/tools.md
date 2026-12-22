@@ -59,11 +59,11 @@ print(json.loads(result))
 | :--- | :--- | :--- |
 | [`extract_text`](/python/tools/extract_text/) | `(pdf: bytes, pages: list[int] \| None = None) -> str` | Extract plain text, optionally for specific 1-based pages. |
 | [`extract_text_bytes`](/python/tools/extract_text/) | `(pdf: bytes, pages: list[int] \| None = None) -> str` | Explicit `_bytes` alias for `extract_text`. |
-| [`to_markdown`](/python/tools/to_markdown/) | `(pdf: bytes) -> str` | Convert PDF content to Markdown. |
-| [`to_markdown_bytes`](/python/tools/to_markdown/) | `(pdf: bytes) -> str` | Explicit `_bytes` alias for `to_markdown`. |
+| [`to_markdown`](/python/tools/to_markdown/) | `(pdf: bytes, include_bbox: bool = False) -> str` | Convert PDF content to Markdown (or JSON with `bbox` citations when `include_bbox=True`). |
+| [`to_markdown_bytes`](/python/tools/to_markdown/) | `(pdf: bytes, include_bbox: bool = False) -> str` | Explicit `_bytes` alias for `to_markdown`. |
 | [`chunk_rag`](/python/tools/chunk_rag/) | `(pdf: bytes, max_tokens: int = 512, overlap: int = 50) -> list[RagChunk]` | Split PDF into token-bounded RAG chunks. |
 | [`chunk_rag_bytes`](/python/tools/chunk_rag/) | `(pdf: bytes, max_tokens: int = 512, overlap: int = 50) -> list[RagChunk]` | Explicit `_bytes` alias for `chunk_rag`. |
-| [`extract_tables`](/python/tools/extract_tables/) | `(pdf: bytes, format: str = "json", pages: str \| None = None) -> str` | Extract tables as JSON or CSV. |
+| [`extract_tables`](/python/tools/extract_tables/) | `(pdf: bytes, format: str = "json", pages: str \| None = None, include_bbox: bool = False) -> str` | Extract tables as JSON or CSV (with `bbox` citations when `include_bbox=True`). |
 | [`search`](/python/tools/search/) | `(pdf: bytes, query: str) -> list[int]` | Return 1-based page numbers matching `query`. |
 | [`extract_patterns`](/python/tools/extract_patterns/) | `(pdf: bytes, pattern: str) -> str` | Extract regex/pattern matches from text. |
 | [`extract_images`](/python/tools/extract_images/) | `(pdf: bytes, output_dir: str) -> list[str]` | Extract embedded images to `output_dir`. |

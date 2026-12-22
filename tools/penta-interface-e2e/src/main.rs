@@ -686,6 +686,22 @@ async fn main() -> Result<()> {
                 "reports/PENTA_INTERFACE_E2E_TO_TREE_REPORT.md",
             )?;
 
+            let res_pdf_ua_lint = cases::pdf_ua_lint::run_pdf_ua_lint_suite().await?;
+            println!("PDF/UA Accessibility Linter finished: {} tests", res_pdf_ua_lint.len());
+            generate_markdown_report(
+                "Phase 5.9.X — Rust-Native Penta-Interface Real Semantic Assertions Suite (PDF/UA Accessibility Linter)",
+                &res_pdf_ua_lint,
+                "reports/PENTA_INTERFACE_E2E_PDF_UA_LINT_REPORT.md",
+            )?;
+
+            let res_pdf_fingerprint = cases::pdf_fingerprint::run_pdf_fingerprint_suite().await?;
+            println!("PDF Steganographic Fingerprint finished: {} tests", res_pdf_fingerprint.len());
+            generate_markdown_report(
+                "Phase 5.9.X — Rust-Native Penta-Interface Real Semantic Assertions Suite (PDF Steganographic Fingerprint)",
+                &res_pdf_fingerprint,
+                "reports/PENTA_INTERFACE_E2E_PDF_FINGERPRINT_REPORT.md",
+            )?;
+
             let mut all = Vec::new();
             all.extend(a);
             all.extend(b);
@@ -693,6 +709,8 @@ async fn main() -> Result<()> {
             all.extend(d);
             all.extend(s);
             all.extend(pii);
+            all.extend(res_pdf_fingerprint);
+            all.extend(res_pdf_ua_lint);
             all.extend(res_to_tree);
             all.extend(res_ocr_image);
             all.extend(res_pdf_edit_text);

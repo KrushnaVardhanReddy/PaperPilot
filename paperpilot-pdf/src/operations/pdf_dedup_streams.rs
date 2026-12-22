@@ -20,7 +20,8 @@ pub fn pdf_dedup_streams_bytes(
         ));
     }
     let mut doc = LopdfDocument::from_inner(
-        lopdf::Document::load_mem(input_bytes).map_err(|e| PdfError::ParseError(e.to_string()))?,
+        crate::operations::repair::RepairOperation::load_document_resilient(input_bytes)
+            .map_err(|e| PdfError::ParseError(e.to_string()))?,
     );
     let op = PdfDedupStreamsOperation::new(options.clone());
     op.execute(&mut doc)?;

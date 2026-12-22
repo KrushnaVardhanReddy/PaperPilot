@@ -23,6 +23,16 @@ struct TextLine {
 /// Orders page spans using recursive XY-cut column detection and separates
 /// page-bottom footnotes, returning clean Markdown text for the page.
 pub(crate) fn order_page_spans_to_markdown(spans: &[LayoutSpan], page_height: f32) -> String {
+    order_page_spans_to_markdown_with_repeating(spans, page_height, &std::collections::HashSet::new())
+}
+
+/// Orders page spans using recursive XY-cut column detection, stripping both
+/// single-page running headers/footers and document-wide repeating margin patterns.
+pub(crate) fn order_page_spans_to_markdown_with_repeating(
+    spans: &[LayoutSpan],
+    page_height: f32,
+    repeating_margin_patterns: &std::collections::HashSet<String>,
+) -> String {
     let lines = group_spans_into_lines(spans);
     if lines.is_empty() {
         return String::new();
@@ -38,7 +48,20 @@ pub(crate) fn order_page_spans_to_markdown(spans: &[LayoutSpan], page_height: f3
 
     let filtered_lines: Vec<TextLine> = lines
         .into_iter()
-        .filter(|line| !is_running_header_or_footer(line, page_height))
+        .filter(|line| {
+            if is_running_header_or_footer(line, page_height) {
+                return false;
+            }
+            if !repeating_margin_patterns.is_empty() && page_height > 0.0 {
+                let in_margin = line.y0 > page_height * 0.92 || line.y1 < page_height * 0.08;
+                if in_margin
+                    && repeating_margin_patterns.contains(&normalize_digits(line.text.trim()))
+                {
+                    return false;
+                }
+            }
+            true
+        })
         .collect();
 
     let mut body_lines = Vec::new();
@@ -177,9 +200,70 @@ fn median_line_height(lines: &[TextLine]) -> f32 {
     if lines.is_empty() {
         return 12.0;
     }
-    let mut heights: Vec<f32> = lines.iter().map(|l| (l.y1 - l.y0).max(8.0)).collect();
+    let heights: Vec<f32> = lines.iter().map(|l| (l.y1 - l.y0).max(8.0)).collect();
+    let mut heights = heights;
     heights.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     heights[heights.len() / 2]
+}
+
+/// Normalizes contiguous ASCII digit runs (`\d+`) to `#` and trims whitespace.
+pub(crate) fn normalize_digits(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut in_digits = false;
+    for ch in s.trim().chars() {
+        if ch.is_ascii_digit() {
+            if !in_digits {
+                out.push('#');
+                in_digits = true;
+            }
+        } else {
+            in_digits = false;
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// Detects digit-normalized top/bottom-margin lines that repeat across `>= 3` distinct pages.
+pub(crate) fn detect_repeating_margin_headers_footers(
+    pages_spans: &[(Vec<LayoutSpan>, f32)],
+) -> std::collections::HashSet<String> {
+    if pages_spans.len() < 3 {
+        return std::collections::HashSet::new();
+    }
+
+    let mut pattern_pages: std::collections::HashMap<String, std::collections::HashSet<usize>> =
+        std::collections::HashMap::new();
+
+    for (page_idx, (spans, page_height)) in pages_spans.iter().enumerate() {
+        if *page_height <= 0.0 {
+            continue;
+        }
+        let lines = group_spans_into_lines(spans);
+        for line in lines {
+            let in_top_margin = line.y0 > page_height * 0.92;
+            let in_bottom_margin = line.y1 < page_height * 0.08;
+            if !in_top_margin && !in_bottom_margin {
+                continue;
+            }
+            if in_bottom_margin
+                && !is_running_header_or_footer(&line, *page_height)
+                && starts_with_footnote_marker(&line.text)
+            {
+                continue;
+            }
+            let norm = normalize_digits(&line.text);
+            if !norm.is_empty() {
+                pattern_pages.entry(norm).or_default().insert(page_idx);
+            }
+        }
+    }
+
+    pattern_pages
+        .into_iter()
+        .filter(|(_, pages)| pages.len() >= 3)
+        .map(|(pattern, _)| pattern)
+        .collect()
 }
 
 fn is_running_header_or_footer(line: &TextLine, page_height: f32) -> bool {
@@ -223,7 +307,39 @@ fn is_running_header_or_footer(line: &TextLine, page_height: f32) -> bool {
 
     // Match standalone page numbers like "3" or "- 3 -"
     let stripped = trimmed.trim_matches(|c: char| c == '-' || c.is_whitespace());
-    !stripped.is_empty() && stripped.len() <= 4 && stripped.chars().all(|c| c.is_ascii_digit())
+    if !stripped.is_empty() && stripped.len() <= 4 && stripped.chars().all(|c| c.is_ascii_digit()) {
+        return true;
+    }
+
+    // Match verso/recto running headers/footers sharing a line with a page number
+    // separated by wide whitespace (2+ spaces or tab), e.g. "12  Postext Magazine" or "Chapter 3  13".
+    // Require the wide separator to adjoin the candidate page number token so internal
+    // spacing in bottom-margin footnotes like "1 Footnote text with  spacing." is preserved.
+    if trimmed.contains("  ") || trimmed.contains('\t') {
+        let is_page_num =
+            |t: &str| !t.is_empty() && t.len() <= 4 && t.chars().all(|c| c.is_ascii_digit());
+        if let Some(ws_idx) = trimmed.find(|c: char| c.is_whitespace()) {
+            let first = &trimmed[..ws_idx];
+            let after_first = &trimmed[ws_idx..];
+            if is_page_num(first)
+                && (after_first.starts_with("  ") || after_first.starts_with('\t'))
+            {
+                return true;
+            }
+        }
+        if let Some((ws_idx, ws_ch)) = trimmed.char_indices().rev().find(|(_, c)| c.is_whitespace()) {
+            let split = ws_idx + ws_ch.len_utf8();
+            let last = &trimmed[split..];
+            let before_last = &trimmed[..split];
+            if is_page_num(last)
+                && (before_last.ends_with("  ") || before_last.ends_with('\t'))
+            {
+                return true;
+            }
+        }
+    }
+
+    false
 }
 
 fn starts_with_footnote_marker(text: &str) -> bool {
@@ -257,7 +373,45 @@ fn xy_cut(mut lines: Vec<TextLine>) -> Vec<TextLine> {
         return lines;
     }
 
-    // 1. Try Horizontal Cut (Y-projection): split at a clear vertical whitespace band.
+    // 1. Try Vertical Cut (X-projection) first: split at a clear vertical column gutter.
+    // Preferring vertical cuts when a clear gutter exists prevents horizontal band splits
+    // at column breaks from hoisting a line above the preceding paragraph.
+    lines.sort_by(|a, b| {
+        a.x0.partial_cmp(&b.x0)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| b.y1.partial_cmp(&a.y1).unwrap_or(std::cmp::Ordering::Equal))
+    });
+
+    let x_gutter_threshold = 12.0;
+    let mut max_x1 = lines[0].x1;
+    let mut best_x_split: Option<(usize, f32)> = None;
+
+    for (idx, line) in lines.iter().enumerate().skip(1) {
+        let gap = line.x0 - max_x1;
+        if gap >= x_gutter_threshold {
+            if best_x_split.map_or(true, |(_, best_gap)| gap > best_gap) {
+                best_x_split = Some((idx, gap));
+            }
+        }
+        max_x1 = max_x1.max(line.x1);
+    }
+
+    if let Some((split_idx, _)) = best_x_split {
+        let (left_slice, right_slice) = lines.split_at(split_idx);
+        let left_min_y = left_slice.iter().map(|l| l.y0).fold(f32::INFINITY, f32::min);
+        let left_max_y = left_slice.iter().map(|l| l.y1).fold(f32::NEG_INFINITY, f32::max);
+        let right_min_y = right_slice.iter().map(|l| l.y0).fold(f32::INFINITY, f32::min);
+        let right_max_y = right_slice.iter().map(|l| l.y1).fold(f32::NEG_INFINITY, f32::max);
+        let vertically_overlapping = left_min_y <= right_max_y && right_min_y <= left_max_y;
+        if vertically_overlapping {
+            let right = lines.split_off(split_idx);
+            let mut result = xy_cut(lines);
+            result.extend(xy_cut(right));
+            return result;
+        }
+    }
+
+    // 2. Try Horizontal Cut (Y-projection): split at a clear vertical whitespace band.
     lines.sort_by(|a, b| {
         b.y1.partial_cmp(&a.y1)
             .unwrap_or(std::cmp::Ordering::Equal)
@@ -282,34 +436,6 @@ fn xy_cut(mut lines: Vec<TextLine>) -> Vec<TextLine> {
         let bottom = lines.split_off(split_idx);
         let mut result = xy_cut(lines);
         result.extend(xy_cut(bottom));
-        return result;
-    }
-
-    // 2. Try Vertical Cut (X-projection): split at a clear vertical column gutter.
-    lines.sort_by(|a, b| {
-        a.x0.partial_cmp(&b.x0)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| b.y1.partial_cmp(&a.y1).unwrap_or(std::cmp::Ordering::Equal))
-    });
-
-    let x_gutter_threshold = 12.0;
-    let mut max_x1 = lines[0].x1;
-    let mut best_x_split: Option<(usize, f32)> = None;
-
-    for (idx, line) in lines.iter().enumerate().skip(1) {
-        let gap = line.x0 - max_x1;
-        if gap >= x_gutter_threshold {
-            if best_x_split.map_or(true, |(_, best_gap)| gap > best_gap) {
-                best_x_split = Some((idx, gap));
-            }
-        }
-        max_x1 = max_x1.max(line.x1);
-    }
-
-    if let Some((split_idx, _)) = best_x_split {
-        let right = lines.split_off(split_idx);
-        let mut result = xy_cut(lines);
-        result.extend(xy_cut(right));
         return result;
     }
 
@@ -588,5 +714,122 @@ mod tests {
             "Expected wide table between 2-column sections, got:\n{}",
             md
         );
+    }
+
+    #[test]
+    fn test_verso_recto_running_headers_stripped() {
+        let spans = vec![
+            // Verso running header in top margin
+            span(72.0, 765.0, 180.0, 9.0, 9.0, "12  Postext Magazine"),
+            // Normal body heading & text (outside margin)
+            span(72.0, 700.0, 200.0, 14.0, 14.0, "1. Introduction"),
+            span(72.0, 680.0, 400.0, 11.0, 11.0, "Body paragraph text."),
+            // Recto running footer in bottom margin
+            span(400.0, 30.0, 120.0, 9.0, 9.0, "Chapter 3  13"),
+        ];
+        let md = order_page_spans_to_markdown(&spans, 792.0);
+        assert!(
+            !md.contains("Postext Magazine"),
+            "Verso running header should be stripped, got:\n{}",
+            md
+        );
+        assert!(
+            !md.contains("Chapter 3"),
+            "Recto running footer should be stripped, got:\n{}",
+            md
+        );
+        assert!(
+            md.contains("1. Introduction") && md.contains("Body paragraph text."),
+            "Normal heading and body should remain intact, got:\n{}",
+            md
+        );
+    }
+
+    #[test]
+    fn test_column_break_does_not_hoist_line_above_preceding_paragraph() {
+        // Left column has a paragraph, a vertical gap (column break / paragraph gap),
+        // and another line below it; right column has text across the gutter.
+        // Vertical cut must be preferred over horizontal band split so the left column
+        // stays in order and is emitted completely before the right column.
+        let spans = vec![
+            span(72.0, 700.0, 180.0, 11.0, 11.0, "Left para 1 line 1."),
+            span(72.0, 684.0, 180.0, 11.0, 11.0, "Left para 1 line 2."),
+            // Large vertical gap in left column, while right column has a line at y=692
+            span(320.0, 692.0, 180.0, 11.0, 11.0, "Right col line 1."),
+            span(72.0, 640.0, 180.0, 11.0, 11.0, "Left para 2 line 1."),
+            span(320.0, 640.0, 180.0, 11.0, 11.0, "Right col line 2."),
+        ];
+        let md = order_page_spans_to_markdown(&spans, 792.0);
+        let l1 = md.find("Left para 1 line 1.").unwrap();
+        let l2 = md.find("Left para 1 line 2.").unwrap();
+        let l3 = md.find("Left para 2 line 1.").unwrap();
+        let r1 = md.find("Right col line 1.").unwrap();
+        let r2 = md.find("Right col line 2.").unwrap();
+        assert!(
+            l1 < l2 && l2 < l3 && l3 < r1 && r1 < r2,
+            "Expected left column completely before right column, got:\n{}",
+            md
+        );
+    }
+
+    #[test]
+    fn test_cross_page_repeating_single_space_verso_recto_headers_stripped() {
+        let page_height = 792.0;
+        // 6 pages: even pages (0, 2, 4) have single-space verso header "12 Magazine Title",
+        // odd pages (1, 3, 5) have single-space recto header "Chapter 3 13".
+        // Each normalized pattern appears on 3 distinct pages -> both should be stripped,
+        // while body and footnote lines are preserved.
+        let mut pages = Vec::new();
+        let footnote_words = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta"];
+        for i in 0..6 {
+            let header_text = if i % 2 == 0 {
+                format!("{} Magazine Title", 10 + i)
+            } else {
+                format!("Chapter {} {}", i, 10 + i)
+            };
+            let spans = vec![
+                span(72.0, 750.0, 180.0, 10.0, 10.0, &header_text),
+                span(72.0, 680.0, 300.0, 12.0, 12.0, &format!("Body content on page {}.", i + 1)),
+                span(72.0, 40.0, 260.0, 9.0, 9.0, &format!("{} {} footnote.", i + 1, footnote_words[i])),
+            ];
+            pages.push((spans, page_height));
+        }
+
+        let repeating = detect_repeating_margin_headers_footers(&pages);
+        assert!(repeating.contains("# Magazine Title"));
+        assert!(repeating.contains("Chapter # #"));
+
+        for (i, (spans, h)) in pages.iter().enumerate() {
+            let md = order_page_spans_to_markdown_with_repeating(spans, *h, &repeating);
+            assert!(
+                !md.contains("Magazine Title") && !md.contains("Chapter "),
+                "Page {} running header should be stripped, got:\n{}",
+                i,
+                md
+            );
+            assert!(
+                md.contains(&format!("Body content on page {}.", i + 1)),
+                "Page {} body should be preserved, got:\n{}",
+                i,
+                md
+            );
+            assert!(
+                md.contains(&format!("{} footnote.", footnote_words[i])),
+                "Page {} footnote should be preserved, got:\n{}",
+                i,
+                md
+            );
+        }
+    }
+
+    #[test]
+    fn test_cross_page_skips_short_documents() {
+        let page_height = 792.0;
+        let pages = vec![
+            (vec![span(72.0, 750.0, 180.0, 10.0, 10.0, "12 Magazine Title")], page_height),
+            (vec![span(72.0, 750.0, 180.0, 10.0, 10.0, "14 Magazine Title")], page_height),
+        ];
+        let repeating = detect_repeating_margin_headers_footers(&pages);
+        assert!(repeating.is_empty(), "Documents with < 3 pages should not trigger cross-page stripping");
     }
 }

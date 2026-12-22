@@ -737,7 +737,8 @@ impl PaperPilotMcpServer {
                     "output": { "type": "string", "description": "Destination path for the output .md file (or directory when split_pages is true)." },
                     "format": { "type": "string", "description": "Optional input format hint (e.g. pdf, docx, html, txt, md, csv, json)." },
                     "split_pages": { "type": "boolean", "description": "When true, write per-page Markdown files (page_001.md, page_002.md, ...) into the output directory (or <stem>_pages/ if output is a file)." },
-                    "pages": { "type": "string", "description": "Optional 1-based inclusive page numbers or ranges (e.g. '3' or '1-5,10') for PDF inputs." }
+                    "pages": { "type": "string", "description": "Optional 1-based inclusive page numbers or ranges (e.g. '3' or '1-5,10') for PDF inputs." },
+                    "include_bbox": { "type": "boolean", "default": false, "description": "When true, return JSON with bounding-box citation coordinates (bbox: { page, x, y, w, h })." }
                 },
                 "required": ["input", "output"]
             }),
@@ -754,7 +755,8 @@ impl PaperPilotMcpServer {
                     "output": { "type": "string", "description": "Destination path for the output .md file (or directory when split_pages is true)." },
                     "format": { "type": "string", "description": "Optional input format hint (e.g. pdf, docx, html, txt, md, csv, json)." },
                     "split_pages": { "type": "boolean", "description": "When true, write per-page Markdown files (page_001.md, page_002.md, ...) into the output directory (or <stem>_pages/ if output is a file)." },
-                    "pages": { "type": "string", "description": "Optional 1-based inclusive page numbers or ranges (e.g. '3' or '1-5,10') for PDF inputs." }
+                    "pages": { "type": "string", "description": "Optional 1-based inclusive page numbers or ranges (e.g. '3' or '1-5,10') for PDF inputs." },
+                    "include_bbox": { "type": "boolean", "default": false, "description": "When true, return JSON with bounding-box citation coordinates (bbox: { page, x, y, w, h })." }
                 },
                 "required": ["input", "output"]
             }),
@@ -1532,6 +1534,36 @@ impl PaperPilotMcpServer {
                     "input": { "type": "string", "description": "Optional active PDF file path providing context to the resolver." },
                     "output": { "type": "string", "description": "Optional file path where the interpreted plan summary text will be written." },
                     "dry_run": { "type": "boolean", "default": true, "description": "Dry-run plan resolution flag (default true)." }
+                }
+            }),
+        );
+
+        add_tool(
+            &mut tools,
+            "pdf_ua_lint",
+            "Lint a PDF for PDF/UA accessibility issues and write a structured JSON report. When to use: auditing PDFs for PDF/UA-1 (ISO 14289-1) accessibility compliance such as missing title, tags, or language. Difference from related tools: unlike pdf_validate or pdf_validate_pdfa which check structural validity or archival conformance, pdf_ua_lint focuses specifically on accessibility rules. Key parameters: input, output. [Input: PDF (.pdf) | Output: JSON]",
+            serde_json::json!({
+                "type": "object",
+                "required": ["input", "output"],
+                "properties": {
+                    "input": { "type": "string", "description": "Path to the input PDF file." },
+                    "output": { "type": "string", "description": "Path to write the JSON lint report (must not already exist)." }
+                }
+            }),
+        );
+        add_tool(
+            &mut tools,
+            "pdf_fingerprint",
+            "Embed or extract a steganographic HMAC-SHA256 fingerprint in a PDF. When to use: watermarking distributed PDFs with an invisible recipient identifier or verifying which recipient received a leaked copy. Difference from related tools: unlike pdf_watermark which draws visible overlays or pdf_sign which adds cryptographic signatures, pdf_fingerprint embeds a hidden recipient payload verified with an optional secret. Key parameters: input, output; optional mode ('embed' or 'extract'), recipient_id, secret. [Input: PDF (.pdf) | Output: PDF or JSON]",
+            serde_json::json!({
+                "type": "object",
+                "required": ["input", "output"],
+                "properties": {
+                    "input": { "type": "string", "description": "Path to the input PDF file." },
+                    "output": { "type": "string", "description": "Path to write the fingerprinted PDF or extracted JSON report (must not already exist)." },
+                    "mode": { "type": "string", "enum": ["embed", "extract"], "default": "embed", "description": "Operation mode: embed or extract." },
+                    "recipient_id": { "type": "string", "description": "Recipient identifier when embedding (default: 'default')." },
+                    "secret": { "type": "string", "description": "Optional HMAC secret for signing or verifying the fingerprint." }
                 }
             }),
         );
@@ -4054,6 +4086,10 @@ impl PaperPilotMcpServer {
                     .get("pages")
                     .and_then(|v| v.as_str())
                     .map(String::from);
+                let include_bbox = args
+                    .get("include_bbox")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
 
                 ensure_parent_dir(&output)?;
 
@@ -4077,34 +4113,50 @@ impl PaperPilotMcpServer {
                     Err(e) => return Err(crate::error::to_mcp_error(e)),
                 };
 
-                let (md_data, per_page) = match detected {
-                    paperpilot_pdf::operations::multiformat::DocumentFormat::Pdf => {
-                        let mut doc = LopdfDocument::load(&std::path::PathBuf::from(&input))
-                            .map_err(crate::error::to_mcp_error)?;
-
-                        let mut op =
-                            paperpilot_pdf::operations::conversion::PdfToMarkdownOperation::new();
-                        if let Some(ref p) = pages {
-                            op = op.with_pages(p);
-                        }
-                        op.execute(&mut doc).map_err(crate::error::to_mcp_error)?;
-
-                        let md = op
-                            .extracted_markdown
-                            .lock()
-                            .unwrap()
-                            .clone()
-                            .unwrap_or_default();
-                        let pages_vec = op.extracted_pages.lock().unwrap().clone();
-                        (md, pages_vec)
+                let (md_data, per_page) = if include_bbox {
+                    if split_pages || pages.is_some() {
+                        return Err(ErrorData::invalid_params(
+                            "include_bbox cannot be combined with split_pages or pages",
+                            None,
+                        ));
                     }
-                    _ => {
-                        let md = paperpilot_pdf::operations::multiformat::to_markdown_bytes(
-                            &raw_bytes,
-                            format_hint.as_deref(),
-                        )
-                        .map_err(crate::error::to_mcp_error)?;
-                        (md, None)
+                    let md = paperpilot_pdf::operations::multiformat::to_markdown_with_options(
+                        &raw_bytes,
+                        effective_hint,
+                        true,
+                    )
+                    .map_err(crate::error::to_mcp_error)?;
+                    (md, None)
+                } else {
+                    match detected {
+                        paperpilot_pdf::operations::multiformat::DocumentFormat::Pdf => {
+                            let mut doc = LopdfDocument::load(&std::path::PathBuf::from(&input))
+                                .map_err(crate::error::to_mcp_error)?;
+
+                            let mut op =
+                                paperpilot_pdf::operations::conversion::PdfToMarkdownOperation::new();
+                            if let Some(ref p) = pages {
+                                op = op.with_pages(p);
+                            }
+                            op.execute(&mut doc).map_err(crate::error::to_mcp_error)?;
+
+                            let md = op
+                                .extracted_markdown
+                                .lock()
+                                .unwrap()
+                                .clone()
+                                .unwrap_or_default();
+                            let pages_vec = op.extracted_pages.lock().unwrap().clone();
+                            (md, pages_vec)
+                        }
+                        _ => {
+                            let md = paperpilot_pdf::operations::multiformat::to_markdown_bytes(
+                                &raw_bytes,
+                                format_hint.as_deref(),
+                            )
+                            .map_err(crate::error::to_mcp_error)?;
+                            (md, None)
+                        }
                     }
                 };
 
@@ -5908,6 +5960,89 @@ impl PaperPilotMcpServer {
                     })
                 }
             }
+            "pdf_ua_lint" => {
+                let input = get_string("input")?;
+                let output = get_string("output")?;
+                ensure_parent_dir(&output)?;
+
+                let input_bytes = std::fs::read(&input)
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                let result = paperpilot_pdf::operations::pdf_ua_lint::pdf_ua_lint_bytes(&input_bytes)
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                let json_bytes = serde_json::to_vec_pretty(&result)
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+
+                {
+                    use std::io::Write;
+                    let mut file = std::fs::OpenOptions::new()
+                        .write(true)
+                        .create_new(true)
+                        .open(&output)
+                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                    if let Err(e) = file.write_all(&json_bytes) {
+                        drop(file);
+                        let _ = std::fs::remove_file(&output);
+                        return Err(rmcp::ErrorData::internal_error(e.to_string(), None));
+                    }
+                }
+
+                Ok(OperationResult {
+                    data: Some(serde_json::json!({ "output_path": output, "result": result })),
+                    success: true,
+                    message: "PDF/UA Accessibility Linter executed successfully".to_string(),
+                    output_path: Some(output),
+                    diff_detected: None,
+                })
+            }
+            "pdf_fingerprint" => {
+                let input = get_string("input")?;
+                let output = get_string("output")?;
+                ensure_parent_dir(&output)?;
+
+                let input_bytes = std::fs::read(&input)
+                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                let mode = args.get("mode").and_then(|v| v.as_str()).unwrap_or("embed");
+                let out_bytes = if mode == "extract" {
+                    let secret = args.get("secret").and_then(|v| v.as_str());
+                    let payload = paperpilot_pdf::operations::pdf_fingerprint::pdf_fingerprint_extract_bytes(&input_bytes, secret)
+                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                    serde_json::to_vec_pretty(&payload)
+                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?
+                } else {
+                    let mut options = paperpilot_pdf::operations::pdf_fingerprint::PdfFingerprintOptions::default();
+                    if let Some(recipient_id) = args.get("recipient_id").and_then(|v| v.as_str()) {
+                        options.recipient_id = recipient_id.to_string();
+                    } else if options.recipient_id.is_empty() {
+                        options.recipient_id = "default".to_string();
+                    }
+                    if let Some(secret) = args.get("secret").and_then(|v| v.as_str()) {
+                        options.secret = Some(secret.to_string());
+                    }
+                    paperpilot_pdf::operations::pdf_fingerprint::pdf_fingerprint_embed_bytes(&input_bytes, &options)
+                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?
+                };
+                {
+                    use std::io::Write;
+                    let mut file = std::fs::OpenOptions::new()
+                        .write(true)
+                        .create_new(true)
+                        .open(&output)
+                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                    if let Err(e) = file.write_all(&out_bytes) {
+                        drop(file);
+                        let _ = std::fs::remove_file(&output);
+                        return Err(rmcp::ErrorData::internal_error(e.to_string(), None));
+                    }
+                }
+
+                Ok(OperationResult {
+                    data: Some(serde_json::json!({ "output_path": output })),
+                    success: true,
+                    message: "PDF Steganographic Fingerprint executed successfully".to_string(),
+                    output_path: Some(output),
+                    diff_detected: None,
+                })
+            }
             "pdf_sanitize" => {
                 let input = get_string("input")?;
                 let output = get_string("output")?;
@@ -6652,11 +6787,11 @@ mod tests {
     #[test]
     fn test_execute_list_tools() {
         let res = PaperPilotMcpServer::new(None).execute_list_tools().unwrap();
-        assert_eq!(res.tools.len(), 96);
+        assert_eq!(res.tools.len(), 98);
 
         let names: std::collections::HashSet<&str> =
             res.tools.iter().map(|t| t.name.as_ref()).collect();
-        assert_eq!(names.len(), 96, "All exposed tool names must be unique");
+        assert_eq!(names.len(), 98, "All exposed tool names must be unique");
 
         for suppressed_alias in ["cli_fill_batch", "html_to_pdf", "md_to_pdf", "img_to_pdf"] {
             assert!(

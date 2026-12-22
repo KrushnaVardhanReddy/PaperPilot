@@ -41,6 +41,7 @@ paperpilot extract-tables \
 - `--output <OUTPUT>` *(string, optional)*: Destination file path for JSON or CSV output.
 - `--format <FORMAT>` *(string, optional, default: `json`)*: Target table format (`json` or `csv`).
 - `--pages <PAGES>` *(string, optional, default: `all`)*: 1-based page indices or ranges (e.g. `1`, `1-3`, `all`).
+- `--include-bbox` *(flag, optional)*: *(v0.13.0+, Spec 200)* Supported via `paperpilot extract-tables --include-bbox` to include bounding-box citations (`bbox: { page, x, y, w, h }`) in the JSON output.
 - `--json` *(flag, optional)*: Emit structured JSON execution result.
 
 ---

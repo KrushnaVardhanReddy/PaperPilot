@@ -53,6 +53,8 @@ pub mod validate;
 pub mod workflow;
 pub mod ocr_image;
 pub mod to_tree;
+pub mod pdf_ua_lint;
+pub mod pdf_fingerprint;
 
 use crate::cli::{
     AiMediaCommands, Commands, DocumentOpsCommands, ExtendedPdfCommands, ExtractionCommands,
@@ -298,6 +300,8 @@ pub fn execute_command(command: &Commands) -> OperationResult<()> {
             format,
             *include_bbox,
         ),
+        Commands::PdfUaLint { input, output } => pdf_ua_lint::handle_pdf_ua_lint_command(input, output),
+        Commands::PdfFingerprint { input, output } => pdf_fingerprint::handle_pdf_fingerprint_command(input, output),
         Commands::ListTools => {
             println!("PaperPilot Available Tools (52 Core & Conversion Engines):\n");
             println!("{:<4} {:<24} {:<12} DESCRIPTION", "#", "TOOL ID", "STATUS");
@@ -568,6 +572,16 @@ pub fn execute_command(command: &Commands) -> OperationResult<()> {
                     "excel_to_csv",
                     "Stable (v0.5)",
                     "Export Excel worksheets to standard CSV files",
+                ),
+                (
+                    "pdf_fingerprint",
+                    "Preview",
+                    "Embed or extract an invisible HMAC-SHA256 recipient fingerprint in a PDF",
+                ),
+                (
+                    "pdf_ua_lint",
+                    "Preview",
+                    "Audit a PDF against PDF/UA-1 (ISO 14289-1) accessibility requirements",
                 ),
                 (
                     "to_tree",
@@ -963,10 +977,12 @@ fn execute_extraction(command: &ExtractionCommands) -> OperationResult<()> {
             input,
             input_b,
             output,
+            mode,
         } => group_c::handle_compare(
             &resolve_input_path(input)?,
             &resolve_input_path(input_b)?,
             output.as_deref(),
+            mode.as_deref(),
         ),
         ExtractionCommands::Ocr {
             input,
@@ -1348,10 +1364,17 @@ fn execute_extended_pdf(command: &ExtendedPdfCommands) -> OperationResult<()> {
             output,
             split_pages,
             pages,
+            include_bbox,
         } => {
             let bytes = std::fs::read(input).map_err(paperpilot_core::error::PdfError::IoError)?;
             let hint = input.extension().and_then(|e| e.to_str());
-            if *split_pages {
+            if *include_bbox {
+                let json = paperpilot_pdf::operations::multiformat::to_markdown_with_options(
+                    &bytes, hint, true,
+                )
+                .map_err(|e| paperpilot_core::error::PdfError::Other(e.to_string()))?;
+                std::fs::write(output, json).map_err(paperpilot_core::error::PdfError::IoError)?;
+            } else if *split_pages {
                 let pages_vec =
                     paperpilot_pdf::operations::multiformat::to_markdown_pages_with_pages(
                         &bytes,
