@@ -40,7 +40,7 @@ jobs:
     name: Build WASM Package (Web & Edge)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - name: Set up Rust & WASM Target
         uses: dtolnay/rust-toolchain@stable
@@ -110,7 +110,7 @@ jobs:
             bundles: "app,dmg"
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - name: Download Prebuilt WASM Package
         uses: actions/download-artifact@v8
@@ -284,7 +284,7 @@ jobs:
             artifact_name: paperpilot-backend-macos-aarch64
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
@@ -459,7 +459,7 @@ jobs:
     needs: [build-wasm-package]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - name: Download Prebuilt WASM Package
         uses: actions/download-artifact@v8
@@ -548,7 +548,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - name: Download all built artifacts
         uses: actions/download-artifact@v8
