@@ -93,7 +93,7 @@ fn lint_document(doc: &Document) -> PdfUaLintResult {
         .and_then(|cat| cat.get(b"MarkInfo").ok())
         .and_then(|obj| resolve_dict(doc, obj))
         .and_then(|mi| mi.get(b"Marked").ok())
-        .and_then(|v| v.as_bool().ok())
+        .and_then(|v| resolve_bool(doc, v))
         .unwrap_or(false);
 
     if marked_ok {
@@ -175,7 +175,7 @@ fn lint_document(doc: &Document) -> PdfUaLintResult {
         .and_then(|cat| cat.get(b"ViewerPreferences").ok())
         .and_then(|obj| resolve_dict(doc, obj))
         .and_then(|vp| vp.get(b"DisplayDocTitle").ok())
-        .and_then(|v| v.as_bool().ok())
+        .and_then(|v| resolve_bool(doc, v))
         .unwrap_or(false);
 
     if display_doc_title {
@@ -229,6 +229,14 @@ fn resolve_stream_bytes(doc: &Document, obj: &Object) -> Option<Vec<u8>> {
         .or_else(|| Some(stream.content.clone()))
 }
 
+fn resolve_bool(doc: &Document, obj: &Object) -> Option<bool> {
+    let resolved = match obj {
+        Object::Reference(id) => doc.get_object(*id).ok()?,
+        other => other,
+    };
+    resolved.as_bool().ok()
+}
+
 fn extract_non_empty_string(doc: &Document, obj: &Object) -> Option<String> {
     let resolved = match obj {
         Object::Reference(id) => doc.get_object(*id).ok()?,
@@ -236,7 +244,9 @@ fn extract_non_empty_string(doc: &Document, obj: &Object) -> Option<String> {
     };
     match resolved {
         Object::String(bytes, _) => {
-            let s = String::from_utf8_lossy(bytes).trim().to_string();
+            let decoded = lopdf::decode_text_string(resolved)
+                .unwrap_or_else(|_| String::from_utf8_lossy(bytes).into_owned());
+            let s = decoded.trim().to_string();
             if s.is_empty() { None } else { Some(s) }
         }
         _ => None,

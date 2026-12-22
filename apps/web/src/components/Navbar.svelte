@@ -257,6 +257,7 @@
         <button
           type="button"
           class="desktop-cta-btn"
+          aria-describedby={ENABLE_DOWNLOAD_COUNT_BADGE && downloadCount !== null && downloadCount >= MIN_DOWNLOAD_COUNT_THRESHOLD ? 'downloads-breakdown-tooltip' : undefined}
           onclick={() => isDownloadModalOpen = true}
         >
           <span>Download Desktop</span>
@@ -266,7 +267,7 @@
         </button>
 
         {#if ENABLE_DOWNLOAD_COUNT_BADGE && downloadCount !== null && downloadCount >= MIN_DOWNLOAD_COUNT_THRESHOLD}
-          <div class="downloads-popover" role="tooltip">
+          <div id="downloads-breakdown-tooltip" class="downloads-popover" role="tooltip">
             <div class="popover-title">Total downloads ({formatCount(downloadCount)})</div>
             <ul>
               <li><span>Desktop &amp; CLI (GitHub)</span><strong>{githubDownloads.toLocaleString()}</strong></li>

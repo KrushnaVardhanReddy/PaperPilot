@@ -246,7 +246,10 @@ pub(crate) fn detect_repeating_margin_headers_footers(
             if !in_top_margin && !in_bottom_margin {
                 continue;
             }
-            if in_bottom_margin && starts_with_footnote_marker(&line.text) {
+            if in_bottom_margin
+                && !is_running_header_or_footer(&line, *page_height)
+                && starts_with_footnote_marker(&line.text)
+            {
                 continue;
             }
             let norm = normalize_digits(&line.text);
@@ -324,9 +327,10 @@ fn is_running_header_or_footer(line: &TextLine, page_height: f32) -> bool {
                 return true;
             }
         }
-        if let Some(ws_idx) = trimmed.rfind(|c: char| c.is_whitespace()) {
-            let last = &trimmed[ws_idx + 1..];
-            let before_last = &trimmed[..=ws_idx];
+        if let Some((ws_idx, ws_ch)) = trimmed.char_indices().rev().find(|(_, c)| c.is_whitespace()) {
+            let split = ws_idx + ws_ch.len_utf8();
+            let last = &trimmed[split..];
+            let before_last = &trimmed[..split];
             if is_page_num(last)
                 && (before_last.ends_with("  ") || before_last.ends_with('\t'))
             {

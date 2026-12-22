@@ -1693,15 +1693,15 @@ pub fn stitch_multipage_markdown_tables(pages_md: &[String]) -> String {
         };
 
         if let (Some((prev_end, prev_header)), Some((next_start, next_end, next_header))) =
-            (prev_table, next_table)
+            (&prev_table, &next_table)
             && !prev_header.is_empty()
             && prev_header.len() == next_header.len()
         {
-            acc_lines.truncate(prev_end);
-            let mut skip_until = next_start;
+            acc_lines.truncate(*prev_end);
+            let mut skip_until = *next_start;
             if next_header == prev_header {
                 skip_until += 1;
-                if skip_until <= next_end && is_markdown_separator_row(page_lines[skip_until]) {
+                if skip_until <= *next_end && is_markdown_separator_row(page_lines[skip_until]) {
                     skip_until += 1;
                 }
             }
@@ -1709,6 +1709,13 @@ pub fn stitch_multipage_markdown_tables(pages_md: &[String]) -> String {
                 acc_lines.push((*line).to_string());
             }
         } else {
+            if prev_table.is_some()
+                && next_table.is_some()
+                && !acc_lines.last().is_some_and(|l| l.trim().is_empty())
+                && !page_lines.first().is_some_and(|l| l.trim().is_empty())
+            {
+                acc_lines.push(String::new());
+            }
             for line in &page_lines {
                 acc_lines.push((*line).to_string());
             }

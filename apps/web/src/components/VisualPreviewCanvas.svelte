@@ -24,9 +24,9 @@
     fileName = 'document.pdf',
     angle = 0,
     watermarkText = 'CONFIDENTIAL',
-    watermarkOpacity = 0.28,
+    watermarkOpacity = 0.2,
     watermarkFontSize = 28,
-    watermarkColor = '#dc2626',
+    watermarkColor = '#808080',
     batesLabel = 'Page 1 of 10',
     batesPosition = 'bottom-right',
     redactX = 50,
@@ -182,8 +182,8 @@
       ctx.font = `700 ${Math.max(12, Math.min(watermarkFontSize, 42))}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.rotate(-Math.PI / 5);
-      ctx.fillText(text.slice(0, 24), 0, 0);
+      ctx.rotate(-Math.PI / 4);
+      ctx.fillText(text, 0, 0, Math.max(40, Math.hypot(pageW, pageH) - 24));
       ctx.restore();
     }
 
@@ -220,7 +220,7 @@
       ctx.fillStyle = '#1d4ed8';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(label.slice(0, 22), sx + boxW / 2, sy + boxH / 2 + 0.5);
+      ctx.fillText(label, sx + boxW / 2, sy + boxH / 2 + 0.5, Math.max(20, boxW - padX * 2));
     }
 
     // Redact fallback wireframe overlay

@@ -491,6 +491,15 @@ pub struct PdfChunkJsonRequest {
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
+pub struct ChunkBoundingBoxSchema {
+    pub page: u32,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
 pub struct DocumentChunkSchema {
     pub chunk_index: usize,
     pub page_start: u32,
@@ -498,6 +507,8 @@ pub struct DocumentChunkSchema {
     pub estimated_tokens: usize,
     pub text: String,
     pub headings_context: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bbox: Option<ChunkBoundingBoxSchema>,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]

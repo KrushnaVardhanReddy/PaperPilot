@@ -158,11 +158,22 @@ pub fn pdf_fingerprint_embed_bytes(
         .and_then(|o| o.as_reference())
         .map_err(|e| PdfError::InvalidInput(format!("missing PDF Root catalog: {e}")))?;
 
+    let old_stream_id = doc
+        .get_object(catalog_id)
+        .and_then(|o| o.as_dict())
+        .ok()
+        .and_then(|d| d.get(CATALOG_KEY).ok())
+        .and_then(|o| o.as_reference().ok());
+
     let catalog = doc
         .get_object_mut(catalog_id)
         .and_then(|o| o.as_dict_mut())
         .map_err(|e| PdfError::InvalidInput(format!("invalid PDF Root catalog: {e}")))?;
     catalog.set(CATALOG_KEY, Object::Reference(stream_id));
+
+    if let Some(old_id) = old_stream_id {
+        doc.objects.remove(&old_id);
+    }
 
     let mut out = Vec::new();
     doc.save_to(&mut out)

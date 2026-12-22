@@ -22,10 +22,10 @@ to_markdown_bytes(pdf: bytes, include_bbox: bool = False) -> str
 
 #### Parameters
 - `pdf` *(`bytes`, required)*: Input PDF document as raw `bytes`.
-- `include_bbox` *(`bool`, default: `False`)*: *(v0.13.0+, Spec 200)* When `True`, returns JSON including bounding-box citations (`bbox: { page, x, y, w, h }`).
+- `include_bbox` *(`bool`, default: `False`)*: *(v0.13.0+, Spec 200)* When `True`, returns JSON with a `markdown` field and a `bboxes` array (`{"markdown": ..., "bboxes": [...]}`).
 
 #### Returns
-- `str` — Markdown representation of the PDF, or a JSON string with `bbox: { page, x, y, w, h }` metadata when `include_bbox=True`.
+- `str` — Markdown representation of the PDF, or a JSON string containing `markdown` and a `bboxes` array when `include_bbox=True`.
 
 > **Note**: `to_markdown_bytes` is an explicit `_bytes` alias for `to_markdown` with identical parameters and return type. The `document_to_markdown` API supports the same `include_bbox` option.
 
@@ -42,7 +42,7 @@ with open("document.pdf", "rb") as f:
 md = paperpilot.to_markdown(pdf)
 print(md)
 
-# With bounding-box citations (returns JSON with bbox: { page, x, y, w, h })
+# With bounding-box citations (returns JSON with markdown and a bboxes array)
 md_with_bbox = paperpilot.to_markdown(pdf, include_bbox=True)
 print(md_with_bbox)
 ```
