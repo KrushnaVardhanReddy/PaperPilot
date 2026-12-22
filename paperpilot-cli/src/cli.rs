@@ -942,6 +942,9 @@ pub enum ExtendedPdfCommands {
         /// Extract LaTeX equations from PDF inputs (appends '## Extracted Equations' or 'equations' JSON field)
         #[arg(long, default_value_t = false)]
         extract_math: bool,
+        /// Extract figure captions and bounding boxes from PDF inputs (appends '## Figures' or 'figures' JSON field)
+        #[arg(long, default_value_t = false)]
+        extract_figures: bool,
     },
     #[command(name = "pdf-to-json")]
     PdfToJson {

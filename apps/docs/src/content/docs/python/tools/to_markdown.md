@@ -16,7 +16,7 @@ Extracts text, headings, and document structure from a PDF and formats it as Mar
 ### Inputs & Outputs
 
 ```python
-to_markdown(pdf: bytes, include_bbox: bool = False, extract_math: bool = False) -> str
+to_markdown(pdf: bytes, include_bbox: bool = False, extract_math: bool = False, extract_figures: bool = False) -> str
 to_markdown_bytes(data: bytes, format: str | None = None) -> str
 ```
 
@@ -24,6 +24,7 @@ to_markdown_bytes(data: bytes, format: str | None = None) -> str
 - `pdf` *(`bytes`, required)*: Input PDF document as raw `bytes`.
 - `include_bbox` *(`bool`, default: `False`)*: *(v0.13.0+, Spec 200)* Supported on `to_markdown` and `document_to_markdown`. When `True`, returns JSON with a `markdown` field and a `bboxes` array (`{"markdown": ..., "bboxes": [...]}`).
 - `extract_math` *(`bool`, default: `False`)*: *(v0.14.0+, Spec 210)* Supported on `to_markdown` and `document_to_markdown`. When `True`, extracts LaTeX equations from PDF inputs and appends them under a `## Extracted Equations` section (or includes an `equations` array in the JSON output when `include_bbox=True`).
+- `extract_figures` *(`bool`, default: `False`)*: *(v0.14.0+, Spec 213)* Supported on `to_markdown` and `document_to_markdown`. When `True`, extracts figure captions and bounding boxes from PDF inputs and appends them under a `## Figures` section (or includes a `figures` array in the JSON output when `include_bbox=True`).
 
 #### Returns
 - `str` — Markdown representation of the PDF, or a JSON string containing `markdown` and a `bboxes` array when `include_bbox=True`.

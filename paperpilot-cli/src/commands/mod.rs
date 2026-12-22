@@ -1366,20 +1366,22 @@ fn execute_extended_pdf(command: &ExtendedPdfCommands) -> OperationResult<()> {
             pages,
             include_bbox,
             extract_math,
+            extract_figures,
         } => {
             let bytes = std::fs::read(input).map_err(paperpilot_core::error::PdfError::IoError)?;
             let hint = input.extension().and_then(|e| e.to_str());
-            if *include_bbox || *extract_math {
+            if *include_bbox || *extract_math || *extract_figures {
                 if *split_pages || pages.is_some() {
                     return Err(paperpilot_core::error::PdfError::InvalidFormat(
-                        "--include-bbox and --extract-math cannot be combined with --pages or --split-pages".to_string(),
+                        "--include-bbox, --extract-math, and --extract-figures cannot be combined with --pages or --split-pages".to_string(),
                     ));
                 }
-                let out = paperpilot_pdf::operations::multiformat::to_markdown_with_math_options(
+                let out = paperpilot_pdf::operations::multiformat::to_markdown_with_full_options(
                     &bytes,
                     hint,
                     *include_bbox,
                     *extract_math,
+                    *extract_figures,
                 )
                 .map_err(|e| paperpilot_core::error::PdfError::Other(e.to_string()))?;
                 std::fs::write(output, out).map_err(paperpilot_core::error::PdfError::IoError)?;

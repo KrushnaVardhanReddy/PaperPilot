@@ -37,6 +37,7 @@ def to_markdown(
     pages: str | None = None,
     include_bbox: bool = False,
     extract_math: bool = False,
+    extract_figures: bool = False,
 ) -> str | list[str] | list[dict[str, Any]]: ...
 def iter_pages(data: bytes, format: str | None = None) -> Iterator[dict[str, Any]]: ...
 def read_form(pdf: bytes) -> dict[str, str]: ...
@@ -197,6 +198,7 @@ def document_to_markdown(
     pages: str | None = None,
     include_bbox: bool = False,
     extract_math: bool = False,
+    extract_figures: bool = False,
 ) -> str | list[str] | list[dict[str, Any]]: ...
 def document_to_markdown_bytes(
     data: bytes,
