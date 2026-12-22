@@ -1,0 +1,24 @@
+PaperPilot v0.13.0 is officially live on PyPI and npm.
+
+100% pure Rust. Zero cloud uploads. Apache-2.0.
+
+If you're building RAG pipelines, AI agents, or document workflows over real-world PDFs, v0.13.0 brings major upgrades across every surface:
+
+• Full `include_bbox` / `bbox_citation` parity — now consistent across Python, CLI, MCP, REST, and Desktop so every extracted chunk can be traced back to exact page coordinates.
+• Stronger tables & multi-column reading order — multi-page and same-page table stitching, ~15× faster `extract_tables`, and verso/recto running-header filtering.
+• Self-healing PDFs & new tooling — in-memory xref recovery for damaged files, `pdf_ua_lint` (PDF/UA-1 accessibility checks), and `pdf_fingerprint` for fast document identity.
+• Battle-tested end-to-end — 101/101 E2E tools passing.
+
+Try it right now in Google Colab (no setup needed):
+• Tables showcase: https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_tables.ipynb
+• Multi-column & footnotes: https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_edge_cases.ipynb
+
+Quick install:
+pip install -U usepaperpilot
+npx -y @usepaperpilot/mcp@latest
+
+Learn more: https://usepaperpilot.com
+
+What's next? v0.14.0 is already in the works with even deeper document extraction and multimodal capabilities — stay tuned!
+
+#Rust #PDF #RAG #AI #OpenSource #MCP #Python #DocumentAI #PaperPilot #LocalFirst
