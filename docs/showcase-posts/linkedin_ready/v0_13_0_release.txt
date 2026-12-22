@@ -10,7 +10,6 @@ If you're building RAG pipelines, AI agents, or document workflows over real-wor
 • Battle-tested end-to-end — 101/101 E2E tools passing.
 
 Try it right now in Google Colab (no setup needed):
-• Tables showcase: https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_tables.ipynb
 • Multi-column & footnotes: https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_edge_cases.ipynb
 
 Quick install:
