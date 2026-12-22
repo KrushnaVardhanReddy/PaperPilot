@@ -25,7 +25,7 @@
   let isDownloadModalOpen = $state(false);
   let isQuickFinderOpen = $state(false);
   let downloadCount = $state<number | null>(null);
-  let githubDownloads = $state<number>(0);
+  let githubDownloads = $state<number | null>(null);
   let npmDownloads = $state<number>(0);
   let pypiDownloads = $state<number>(0);
 
@@ -44,9 +44,9 @@
         const parsed = JSON.parse(cached);
         if (Date.now() - parsed.timestamp < 1000 * 60 * 15) {
           downloadCount = parsed.count;
-          githubDownloads = parsed.ghCount || 0;
+          githubDownloads = typeof parsed.ghCount === 'number' ? parsed.ghCount : null;
           npmDownloads = parsed.npmCount || 0;
-          pypiDownloads = parsed.pypiCount ?? Math.max(0, parsed.count - githubDownloads - npmDownloads);
+          pypiDownloads = parsed.pypiCount ?? Math.max(0, parsed.count - (githubDownloads ?? 0) - npmDownloads);
           return;
         }
       }
@@ -69,18 +69,22 @@
       ]);
 
       let ghTotal = 0;
+      let ghAvailable = false;
       let npmTotal = 0;
       let pypiTotal = 0;
       let latestReleaseTag: string | null = null;
 
       if (ghRes.status === 'fulfilled' && ghRes.value.ok) {
         const releases = await ghRes.value.json();
-        if (Array.isArray(releases) && releases.length > 0) {
-          latestReleaseTag = releases[0].tag_name || releases[0].name;
-          for (const rel of releases) {
-            if (Array.isArray(rel.assets)) {
-              for (const asset of rel.assets) {
-                ghTotal += Number(asset.download_count) || 0;
+        if (Array.isArray(releases)) {
+          ghAvailable = true;
+          if (releases.length > 0) {
+            latestReleaseTag = releases[0].tag_name || releases[0].name;
+            for (const rel of releases) {
+              if (Array.isArray(rel.assets)) {
+                for (const asset of rel.assets) {
+                  ghTotal += Number(asset.download_count) || 0;
+                }
               }
             }
           }
@@ -112,14 +116,14 @@
       const total = ghTotal + npmTotal + pypiTotal;
       if (total > 0) {
         downloadCount = total;
-        githubDownloads = ghTotal;
+        githubDownloads = ghAvailable ? ghTotal : null;
         npmDownloads = npmTotal;
         pypiDownloads = pypiTotal;
         sessionStorage.setItem(
           cacheKey,
           JSON.stringify({
             count: total,
-            ghCount: ghTotal,
+            ghCount: ghAvailable ? ghTotal : null,
             npmCount: npmTotal,
             pypiCount: pypiTotal,
             tag: latestReleaseTag,
@@ -270,7 +274,7 @@
           <div id="downloads-breakdown-tooltip" class="downloads-popover" role="tooltip">
             <div class="popover-title">Total downloads ({formatCount(downloadCount)})</div>
             <ul>
-              <li><span>Desktop &amp; CLI (GitHub)</span><strong>{githubDownloads.toLocaleString()}</strong></li>
+              <li><span>Desktop &amp; CLI (GitHub)</span><strong>{githubDownloads !== null ? githubDownloads.toLocaleString() : 'Unavailable'}</strong></li>
               <li><span>Python packages (PyPI)</span><strong>{pypiDownloads.toLocaleString()}</strong></li>
               <li><span>MCP package (npm)</span><strong>{npmDownloads.toLocaleString()}</strong></li>
             </ul>

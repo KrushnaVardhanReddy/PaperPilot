@@ -24,7 +24,7 @@ paperpilot compare \
   --input tests/e2e_fixtures/real/merge_a.pdf \
   --input-b tests/e2e_fixtures/real/merge_b.pdf \
   --mode text \
-  --output /tmp/diff_report.json \
+  --output /tmp/diff_report_text.json \
   --json
 
 # Write structured diff report directly to JSON file

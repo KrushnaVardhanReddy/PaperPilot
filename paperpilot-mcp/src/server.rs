@@ -1538,6 +1538,36 @@ impl PaperPilotMcpServer {
             }),
         );
 
+        add_tool(
+            &mut tools,
+            "pdf_ua_lint",
+            "Lint a PDF for PDF/UA accessibility issues and write a structured JSON report. Key parameters: input, output. [Input: PDF (.pdf) | Output: JSON]",
+            serde_json::json!({
+                "type": "object",
+                "required": ["input", "output"],
+                "properties": {
+                    "input": { "type": "string", "description": "Path to the input PDF file." },
+                    "output": { "type": "string", "description": "Path to write the JSON lint report (must not already exist)." }
+                }
+            }),
+        );
+        add_tool(
+            &mut tools,
+            "pdf_fingerprint",
+            "Embed or extract a steganographic HMAC-SHA256 fingerprint in a PDF. Key parameters: input, output; optional mode ('embed' or 'extract'), recipient_id, secret. [Input: PDF (.pdf) | Output: PDF or JSON]",
+            serde_json::json!({
+                "type": "object",
+                "required": ["input", "output"],
+                "properties": {
+                    "input": { "type": "string", "description": "Path to the input PDF file." },
+                    "output": { "type": "string", "description": "Path to write the fingerprinted PDF or extracted JSON report (must not already exist)." },
+                    "mode": { "type": "string", "enum": ["embed", "extract"], "default": "embed", "description": "Operation mode: embed or extract." },
+                    "recipient_id": { "type": "string", "description": "Recipient identifier when embedding (default: 'default')." },
+                    "secret": { "type": "string", "description": "Optional HMAC secret for signing or verifying the fingerprint." }
+                }
+            }),
+        );
+
         Ok(ListToolsResult {
             tools,
             ..Default::default()
@@ -4084,6 +4114,12 @@ impl PaperPilotMcpServer {
                 };
 
                 let (md_data, per_page) = if include_bbox {
+                    if split_pages || pages.is_some() {
+                        return Err(ErrorData::invalid_params(
+                            "include_bbox cannot be combined with split_pages or pages",
+                            None,
+                        ));
+                    }
                     let md = paperpilot_pdf::operations::multiformat::to_markdown_with_options(
                         &raw_bytes,
                         effective_hint,
@@ -5936,8 +5972,19 @@ impl PaperPilotMcpServer {
                 let json_bytes = serde_json::to_vec_pretty(&result)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
 
-                std::fs::write(&output, json_bytes)
-                    .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                {
+                    use std::io::Write;
+                    let mut file = std::fs::OpenOptions::new()
+                        .write(true)
+                        .create_new(true)
+                        .open(&output)
+                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                    if let Err(e) = file.write_all(&json_bytes) {
+                        drop(file);
+                        let _ = std::fs::remove_file(&output);
+                        return Err(rmcp::ErrorData::internal_error(e.to_string(), None));
+                    }
+                }
 
                 Ok(OperationResult {
                     data: Some(serde_json::json!({ "output_path": output, "result": result })),
@@ -5955,14 +6002,12 @@ impl PaperPilotMcpServer {
                 let input_bytes = std::fs::read(&input)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
                 let mode = args.get("mode").and_then(|v| v.as_str()).unwrap_or("embed");
-                if mode == "extract" {
+                let out_bytes = if mode == "extract" {
                     let secret = args.get("secret").and_then(|v| v.as_str());
                     let payload = paperpilot_pdf::operations::pdf_fingerprint::pdf_fingerprint_extract_bytes(&input_bytes, secret)
                         .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
-                    let json_bytes = serde_json::to_vec_pretty(&payload)
-                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
-                    std::fs::write(&output, json_bytes)
-                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                    serde_json::to_vec_pretty(&payload)
+                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?
                 } else {
                     let mut options = paperpilot_pdf::operations::pdf_fingerprint::PdfFingerprintOptions::default();
                     if let Some(recipient_id) = args.get("recipient_id").and_then(|v| v.as_str()) {
@@ -5973,10 +6018,21 @@ impl PaperPilotMcpServer {
                     if let Some(secret) = args.get("secret").and_then(|v| v.as_str()) {
                         options.secret = Some(secret.to_string());
                     }
-                    let result = paperpilot_pdf::operations::pdf_fingerprint::pdf_fingerprint_embed_bytes(&input_bytes, &options)
+                    paperpilot_pdf::operations::pdf_fingerprint::pdf_fingerprint_embed_bytes(&input_bytes, &options)
+                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?
+                };
+                {
+                    use std::io::Write;
+                    let mut file = std::fs::OpenOptions::new()
+                        .write(true)
+                        .create_new(true)
+                        .open(&output)
                         .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
-                    std::fs::write(&output, result)
-                        .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+                    if let Err(e) = file.write_all(&out_bytes) {
+                        drop(file);
+                        let _ = std::fs::remove_file(&output);
+                        return Err(rmcp::ErrorData::internal_error(e.to_string(), None));
+                    }
                 }
 
                 Ok(OperationResult {

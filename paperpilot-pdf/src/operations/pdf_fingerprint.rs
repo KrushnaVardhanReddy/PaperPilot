@@ -278,12 +278,14 @@ pub fn pdf_fingerprint_embed_path(
                 output_path.display()
             ))
         })?;
-    file.write_all(&out).map_err(|e| {
-        PdfError::InvalidInput(format!(
+    if let Err(e) = file.write_all(&out) {
+        drop(file);
+        let _ = std::fs::remove_file(output_path);
+        return Err(PdfError::InvalidInput(format!(
             "failed to write {}: {e}",
             output_path.display()
-        ))
-    })?;
+        )));
+    }
     Ok(())
 }
 

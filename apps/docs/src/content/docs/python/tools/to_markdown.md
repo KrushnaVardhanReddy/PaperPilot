@@ -17,7 +17,7 @@ Extracts text, headings, and document structure from a PDF and formats it as Mar
 
 ```python
 to_markdown(pdf: bytes, include_bbox: bool = False) -> str
-to_markdown_bytes(data: bytes, format: str = "markdown") -> str
+to_markdown_bytes(data: bytes, format: str | None = None) -> str
 ```
 
 #### Parameters
@@ -27,7 +27,7 @@ to_markdown_bytes(data: bytes, format: str = "markdown") -> str
 #### Returns
 - `str` — Markdown representation of the PDF, or a JSON string containing `markdown` and a `bboxes` array when `include_bbox=True`.
 
-> **Note**: `to_markdown_bytes` accepts `(data, format="markdown")` and does not expose `include_bbox`. Use `to_markdown(..., include_bbox=True)` or `document_to_markdown(..., include_bbox=True)` for bounding-box citations.
+> **Note**: `to_markdown_bytes` accepts `(data, format=None)` and does not expose `include_bbox`. `format` selects the *input* format (`None` auto-detects PDF bytes; passing `"markdown"` treats the input as Markdown). Use `to_markdown(..., include_bbox=True)` or `document_to_markdown(..., include_bbox=True)` for bounding-box citations.
 
 ---
 
