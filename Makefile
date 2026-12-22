@@ -612,9 +612,10 @@ tool-files:
 		fi; \
 	done
 
-# Real 6-PDF complex arXiv corpus regression E2E (tables, math, figures, BERT, ResNet, Bahdanau)
+# Real 8-PDF complex corpus regression E2E (6 arXiv papers + 2 Postext 2-col magazines)
 test-corpus:
 	cargo test -j 4 -p paperpilot-pdf --test real_arxiv_corpus_e2e -- --nocapture
+	cargo test -j 4 -p paperpilot-pdf --test postext_headers_e2e -- --nocapture
 
 # Automated Release Version Bumper (e.g. make bump-version VERSION=0.8.2)
 bump-version:
