@@ -1444,7 +1444,8 @@ impl PdfOperation for PdfToMarkdownOperation {
                 }
 
                 if let Ok(raw_page_md) = pdf.to_markdown(i) {
-                    md.push_str(&format!("# Page {}\n\n", page_id));
+                    let page_header = format!("# Page {}\n\n", page_id);
+                    md.push_str(&page_header);
 
                     let (spans, layout_spans, page_height) = &page_spans_cache[idx];
                     let xycut_md =
@@ -1517,13 +1518,14 @@ impl PdfOperation for PdfToMarkdownOperation {
 
                     let doc_ast = crate::operations::docast::LayoutExtractor::parse_text(&final_md);
                     let structured_md = doc_ast.to_markdown();
-                    let mut page_block = if !structured_md.is_empty() {
-                        structured_md
+                    let mut page_block = page_header;
+                    if !structured_md.is_empty() {
+                        page_block.push_str(&structured_md);
                     } else {
-                        final_md.trim().to_string()
-                    };
+                        page_block.push_str(final_md.trim());
+                    }
                     page_block.push_str("\n\n");
-                    md.push_str(&page_block);
+                    md.push_str(&page_block[format!("# Page {}\n\n", page_id).len()..]);
                     extracted_pages_vec.push(page_block);
                 }
             }
