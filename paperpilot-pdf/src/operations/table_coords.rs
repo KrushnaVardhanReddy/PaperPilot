@@ -472,6 +472,54 @@ fn build_table_from_segment(
         .map(|row| row[col_start..col_end].to_vec())
         .collect();
 
+    // Reject tables where fewer than 2 rows actually populate >= 2 columns
+    // (e.g., single-column math appendices with stray right-hand equation numbers).
+    let multi_cell_rows = grid
+        .iter()
+        .filter(|row| row.iter().filter(|c| !c.trim().is_empty()).count() >= 2)
+        .count();
+    if multi_cell_rows < 2 || multi_cell_rows * 2 < grid.len() {
+        return None;
+    }
+
+    // Reject 2-column body prose blocks (e.g., two-column academic paper paragraphs
+    // with citation years like "(2013)" that otherwise look numeric-like).
+    if num_cols == 2 {
+        let non_empty_cells: Vec<&str> = grid
+            .iter()
+            .flat_map(|row| row.iter())
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect();
+        let prose_like_cells = non_empty_cells
+            .iter()
+            .filter(|s| {
+                s.split_whitespace().count() >= 5
+                    || s.ends_with('-')
+                    || s.contains("et al.")
+            })
+            .count();
+        let short_numeric_rows = grid
+            .iter()
+            .filter(|row| {
+                row.iter().any(|c| {
+                    let t = c.trim();
+                    !t.is_empty()
+                        && t.split_whitespace().count() <= 2
+                        && t.chars().any(|ch| ch.is_ascii_digit())
+                        && !t.contains("201")
+                        && !t.contains("202")
+                })
+            })
+            .count();
+        if !non_empty_cells.is_empty()
+            && prose_like_cells * 3 >= non_empty_cells.len()
+            && short_numeric_rows * 2 < grid.len()
+        {
+            return None;
+        }
+    }
+
     let mut min_x = f32::INFINITY;
     let mut min_y = f32::INFINITY;
     let mut max_x = f32::NEG_INFINITY;
@@ -621,6 +669,28 @@ mod tests {
             "Expected Tables 5 & 6 to be vertically separated, got bboxes {:?} and {:?}",
             b0,
             b1
+        );
+    }
+
+    #[test]
+    fn test_no_2col_prose_false_positives_on_arxiv_papers() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures");
+        let bert = root.join("bert/1810.04805.pdf");
+        let bytes = std::fs::read(&bert).unwrap();
+        let tables = extract_tables_coords_bytes(&bytes, None).unwrap();
+        assert!(
+            tables.len() <= 12,
+            "BERT 1810.04805.pdf should not have ~18-20 prose false-positive tables, got {}",
+            tables.len()
+        );
+
+        let bahdanau = root.join("corpus/1409.0473.pdf");
+        let bytes = std::fs::read(&bahdanau).unwrap();
+        let tables = extract_tables_coords_bytes(&bytes, Some(&[13])).unwrap();
+        assert!(
+            tables.is_empty(),
+            "1409.0473.pdf p13 math appendix should not be detected as a table, got {:?}",
+            tables
         );
     }
 }

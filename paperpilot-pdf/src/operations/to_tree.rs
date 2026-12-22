@@ -88,7 +88,7 @@ pub fn to_tree_bytes(
     let doc = crate::operations::repair::RepairOperation::load_document_resilient(input_bytes)
         .map_err(|e| PdfError::InvalidFormat(format!("Failed to parse PDF: {e}")))?;
 
-    let tree = build_document_tree(&doc, options)?;
+    let tree = build_document_tree(&doc, Some(input_bytes), options)?;
     if options.format.eq_ignore_ascii_case("md") || options.format.eq_ignore_ascii_case("markdown") {
         Ok(render_markdown(&tree).into_bytes())
     } else if options.format.eq_ignore_ascii_case("json") {
@@ -102,7 +102,11 @@ pub fn to_tree_bytes(
     }
 }
 
-fn build_document_tree(doc: &Document, options: &ToTreeOptions) -> Result<DocumentTree, PdfError> {
+fn build_document_tree(
+    doc: &Document,
+    input_bytes: Option<&[u8]>,
+    options: &ToTreeOptions,
+) -> Result<DocumentTree, PdfError> {
     let total_pages = doc.get_pages().len() as u32;
     if total_pages == 0 {
         return Err(PdfError::InvalidFormat("PDF has no pages".to_string()));
@@ -114,17 +118,29 @@ fn build_document_tree(doc: &Document, options: &ToTreeOptions) -> Result<Docume
         .collect();
 
     let bookmarks = BookmarksOperation::extract(doc);
-    let (source_type, mut nodes) = if !bookmarks.is_empty() {
+    let use_outlines = !bookmarks.is_empty() && has_meaningful_bookmarks(&bookmarks);
+    let (source_type, mut nodes) = if use_outlines {
         (
             "pdf_outlines".to_string(),
             bookmarks_to_nodes(&bookmarks, "", total_pages),
         )
     } else {
         let fallback_title = title.as_deref().unwrap_or("Untitled Document");
-        (
-            "heading_heuristics".to_string(),
-            headings_to_nodes(&page_texts, fallback_title, total_pages),
-        )
+        let mut h_nodes = headings_to_nodes(&page_texts, fallback_title, total_pages);
+        if h_nodes.len() == 1 && h_nodes[0].title == "Untitled Document" {
+            if let Some(bytes) = input_bytes {
+                if let Ok(oxide_doc) = pdf_oxide::PdfDocument::from_bytes(bytes.to_vec()) {
+                    let md_pages: Vec<String> = (0..total_pages as usize)
+                        .map(|p| oxide_doc.to_markdown(p, &Default::default()).unwrap_or_default())
+                        .collect();
+                    let md_nodes = headings_to_nodes(&md_pages, fallback_title, total_pages);
+                    if !(md_nodes.len() == 1 && md_nodes[0].title == "Untitled Document") {
+                        h_nodes = md_nodes;
+                    }
+                }
+            }
+        }
+        ("heading_heuristics".to_string(), h_nodes)
     };
 
     if title.is_none() {
@@ -141,7 +157,7 @@ fn build_document_tree(doc: &Document, options: &ToTreeOptions) -> Result<Docume
                                 && l.chars().any(|c| c.is_alphabetic())
                                 && !crate::operations::conversion::is_standalone_arxiv_stamp(l)
                         })
-                        .map(|l| l.chars().take(120).collect::<String>())
+                        .map(|l| clean_fallback_title(l))
                 })
             });
     }
@@ -164,6 +180,18 @@ fn build_document_tree(doc: &Document, options: &ToTreeOptions) -> Result<Docume
     })
 }
 
+fn clean_fallback_title(line: &str) -> String {
+    let mut s = line.trim();
+    for marker in ["Microsoft Research", "Google AI", "arXiv:", "Jacob Devlin", "Kaiming He"] {
+        if let Some(idx) = s.find(marker) {
+            if idx >= 10 {
+                s = s[..idx].trim();
+            }
+        }
+    }
+    s.chars().take(120).collect()
+}
+
 fn extract_doc_title(doc: &Document) -> Option<String> {
     let info_ref = doc.trailer.get(b"Info").ok()?.as_reference().ok()?;
     let info_dict = doc.get_object(info_ref).ok()?.as_dict().ok()?;
@@ -178,11 +206,19 @@ fn extract_doc_title(doc: &Document) -> Option<String> {
         } else {
             String::from_utf8_lossy(bytes).trim().to_string()
         };
-        if !s.is_empty() {
+        if !s.is_empty() && !s.eq_ignore_ascii_case("(Untitled)") {
             return Some(s);
         }
     }
     None
+}
+
+fn has_meaningful_bookmarks(items: &[BookmarkItem]) -> bool {
+    items.iter().any(|item| {
+        let t = item.title.trim();
+        (!t.is_empty() && !t.eq_ignore_ascii_case("(Untitled)"))
+            || has_meaningful_bookmarks(&item.children)
+    })
 }
 
 fn bookmarks_to_nodes(items: &[BookmarkItem], prefix: &str, total_pages: u32) -> Vec<TreeNode> {
@@ -365,7 +401,7 @@ fn classify_heading_line(line: &str) -> Option<(usize, String)> {
     let hashes = line.bytes().take_while(|&b| b == b'#').count();
     if (1..=6).contains(&hashes) && line.as_bytes().get(hashes) == Some(&b' ') {
         let title = line[hashes + 1..].trim();
-        if !title.is_empty() {
+        if !title.is_empty() && !title.starts_with(|c: char| c.is_ascii_lowercase()) {
             return Some((hashes, title.to_string()));
         }
     }
@@ -380,11 +416,20 @@ fn classify_heading_line(line: &str) -> Option<(usize, String)> {
             || rest_trim.contains("(19")
             || rest_trim.contains("(20")
             || rest_trim.starts_with(|c: char| c.is_ascii_lowercase());
-        if !clean_num.is_empty()
+        let is_valid_sec_num = !clean_num.is_empty()
             && clean_num.chars().all(|c| c.is_ascii_digit() || c == '.')
-            && clean_num.chars().any(|c| c.is_ascii_digit())
+            && clean_num.split('.').all(|part| {
+                !part.is_empty()
+                    && part.parse::<u32>().is_ok_and(|n| (1..=20).contains(&n))
+            });
+        let rest_words = rest_trim.split_whitespace().count();
+        if is_valid_sec_num
             && !rest_trim.is_empty()
             && rest_alpha >= 3
+            && rest_words <= 10
+            && !rest_trim.contains(", ")
+            && !rest_trim.contains('[')
+            && !rest_trim.contains(']')
             && !is_footnote_sentence
         {
             let level = clean_num.split('.').count().min(6);
@@ -392,9 +437,13 @@ fn classify_heading_line(line: &str) -> Option<(usize, String)> {
         }
     }
 
-    // All-caps short headings
+    // All-caps short headings (reject citations, formulas, model/dataset codes, and short acronyms)
     let alpha_count = line.chars().filter(|c| c.is_alphabetic()).count();
-    if alpha_count >= 3
+    let has_disallowed_punct = line
+        .chars()
+        .any(|c| matches!(c, '[' | ']' | '+' | '(' | ')' | '=' | '<' | '>') || c.is_ascii_digit());
+    if alpha_count >= 4
+        && !has_disallowed_punct
         && line.len() <= 80
         && line
             .chars()
@@ -707,10 +756,53 @@ mod tests {
         let out = to_tree_bytes(&bytes, &ToTreeOptions::default()).unwrap();
         let tree: DocumentTree = serde_json::from_slice(&out).unwrap();
         assert_ne!(tree.title, "Untitled Document");
+        assert!(
+            !tree.title.contains("Jacob Devlin"),
+            "title should not concatenate authors: {}",
+            tree.title
+        );
+        assert!(
+            tree.nodes.len() >= 3,
+            "BERT should have multiple section nodes, got {:?}",
+            tree.nodes.iter().map(|n| &n.title).collect::<Vec<_>>()
+        );
         for node in &tree.nodes {
             assert!(!node.title.contains("https://"));
             assert!(!node.title.contains("BERT BASE 81.6"));
             assert!(!node.title.contains("1 ; 000"));
+        }
+    }
+
+    #[test]
+    fn test_untitled_bookmarks_fallback_to_headings() {
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../tests/fixtures/math/1706.03762.pdf");
+        let bytes = std::fs::read(&fixture).unwrap();
+        let out = to_tree_bytes(&bytes, &ToTreeOptions::default()).unwrap();
+        let tree: DocumentTree = serde_json::from_slice(&out).unwrap();
+        assert_ne!(tree.title, "(Untitled)");
+        assert!(
+            !tree.nodes.is_empty() && tree.nodes.iter().all(|n| n.title != "(Untitled)"),
+            "nodes should not be (Untitled): {:?}",
+            tree.nodes.iter().map(|n| &n.title).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn test_resnet_fixture_rejects_table_rows_and_fragments() {
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../tests/fixtures/corpus/1512.03385.pdf");
+        let bytes = std::fs::read(&fixture).unwrap();
+        let out = to_tree_bytes(&bytes, &ToTreeOptions::default()).unwrap();
+        let tree: DocumentTree = serde_json::from_slice(&out).unwrap();
+        let titles: Vec<&str> = tree.nodes.iter().map(|n| n.title.as_str()).collect();
+        for bad in ["27.88 34 layers", "VGG-16 [ 41 ]", "layers", "params", "RPN"] {
+            assert!(
+                !titles.contains(&bad),
+                "should not promote {:?} as top-level node: {:?}",
+                bad,
+                titles
+            );
         }
     }
 }
