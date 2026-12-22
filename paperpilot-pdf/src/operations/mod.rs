@@ -27,6 +27,7 @@ pub mod images_to_pdf;
 pub mod info;
 pub mod linearize;
 pub mod merge;
+pub mod math_latex;
 pub mod metadata;
 #[cfg(feature = "ocr")]
 pub mod ocr;

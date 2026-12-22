@@ -106,7 +106,7 @@
   - **Document AI & Layout (vs Docling, Marker, Unstructured)**:
     - ✅ Complex table reconstruction (Spec 204 — ragged row normalization, `colspan`/`rowspan` expansion, multi-page header deduplication; accuracy benchmark Cell Exact-Match & F1: `1.0000`).
     - ✅ Coordinate-based `(x, y)` span table detector (Spec 207 — `table_coords.rs` using `extract_spans`; resolves all Issue #428 cases: borderless Table 4 on `2201.09044` p9, distinct tight bboxes for stacked Tables 5 & 6 on p10, multi-page `9-10`, and model-names header + `AvgRank` row on `2109.15103` p7; 305/305 `paperpilot-pdf --lib` tests passing).
-    - Formula / math equation OCR to LaTeX for academic PDFs.
+    - ✅ Formula / math equation OCR to LaTeX for academic PDFs (Spec 209 — pure-Rust `math_latex.rs` using `extract_spans`; detects display & inline equations, Greek/math symbols, `\sqrt{...}`, subscripts/superscripts, and equation numbers; verified on *Attention Is All You Need* `1706.03762.pdf`, `2201.09044.pdf`, and `2109.15103.pdf`).
     - Figure / chart / diagram caption pairing and structured extraction.
     - Improved multilingual & skewed/noisy scan OCR (open-core default vs `oar-ocr` / `oar-ocr-vl` in Enterprise).
   - **Forms & Collaboration (vs Acrobat, PDFgear, Foxit)**:
