@@ -160,9 +160,12 @@ fn extract_tables_document(
     options: &TableExtractOptions,
 ) -> Result<TableExtractResult, PdfError> {
     let html_op = PdfToHtmlOperation::without_images();
-    let _ = html_op.execute(lopdf_doc);
+    html_op.execute(lopdf_doc)?;
     let html = {
-        let guard = html_op.extracted_html.lock().unwrap();
+        let guard = html_op
+            .extracted_html
+            .lock()
+            .map_err(|_| PdfError::Other("HTML mutex poisoned".to_string()))?;
         guard.clone().unwrap_or_default()
     };
 
@@ -228,6 +231,18 @@ fn populate_tight_bboxes(lopdf_doc: &LopdfDocument, tables: &mut [ExtractedTable
     }
 }
 
+fn is_significant_table_token(tok: &str) -> bool {
+    const STOP_WORDS: &[&str] = &[
+        "in", "of", "to", "is", "on", "at", "by", "as", "an", "or", "no", "if", "it", "be", "do",
+        "go", "so", "up", "we", "us", "he", "me",
+    ];
+    let lower = tok.to_ascii_lowercase();
+    if STOP_WORDS.contains(&lower.as_str()) {
+        return false;
+    }
+    tok.len() >= 3 || tok.chars().any(|c| c.is_ascii_digit())
+}
+
 fn compute_table_bbox_from_spans(
     table: &ExtractedTable,
     spans: &[pdf_oxide::layout::TextSpan],
@@ -239,11 +254,11 @@ fn compute_table_bbox_from_spans(
         .chain(table.data.iter().flat_map(|r| r.iter()))
     {
         let trimmed = cell.trim();
-        if trimmed.len() >= 2 {
+        if is_significant_table_token(trimmed) {
             tokens.insert(trimmed.to_string());
         }
         for tok in trimmed.split_whitespace() {
-            if tok.len() >= 2 {
+            if is_significant_table_token(tok) {
                 tokens.insert(tok.to_string());
             }
         }
@@ -263,10 +278,10 @@ fn compute_table_bbox_from_spans(
         if text.is_empty() {
             continue;
         }
-        let is_match = tokens.contains(text)
+        let is_match = (is_significant_table_token(text) && tokens.contains(text))
             || text
                 .split_whitespace()
-                .any(|tok| tok.len() >= 2 && tokens.contains(tok));
+                .any(|tok| is_significant_table_token(tok) && tokens.contains(tok));
         if is_match {
             let x0 = span.bbox.x;
             let y0 = span.bbox.y;
