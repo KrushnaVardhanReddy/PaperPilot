@@ -5,7 +5,7 @@ PaperPilot v0.13.0 is officially live on PyPI and npm.
 If you're building RAG pipelines, AI agents, or document workflows over real-world PDFs, v0.13.0 brings major upgrades across every surface:
 
 • Full `include_bbox` / `bbox_citation` parity — now consistent across Python, CLI, MCP, REST, and Desktop so every extracted chunk can be traced back to exact page coordinates.
-• Stronger tables & multi-column reading order — multi-page and same-page table stitching, ~15× faster `extract_tables`, and verso/recto running-header filtering.
+• Stronger tables & multi-column reading order — multi-page and same-page table stitching, much faster `extract_tables` on image-heavy PDFs, and verso/recto running-header filtering.
 • Self-healing PDFs & new tooling — in-memory xref recovery for damaged files, `pdf_ua_lint` (PDF/UA-1 accessibility checks), and `pdf_fingerprint` for fast document identity.
 • Battle-tested end-to-end — 101/101 E2E tools passing.
 
