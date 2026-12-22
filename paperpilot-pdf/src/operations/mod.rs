@@ -18,6 +18,7 @@ pub mod encrypt;
 pub mod extract;
 pub mod extract_images;
 pub mod extract_text;
+pub mod figure_captions;
 pub mod flatten;
 pub mod form;
 pub mod form_fill;
