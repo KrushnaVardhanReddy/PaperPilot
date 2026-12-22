@@ -170,9 +170,6 @@ fn extract_tables_document(
     };
 
     let mut tables = extract_tables_from_html(&html, options);
-    if options.include_bbox {
-        populate_tight_bboxes(lopdf_doc, &mut tables);
-    }
 
     if lopdf_doc.is_safe_for_pdf_oxide() {
         if let Some(bytes) = lopdf_doc.source_bytes() {
@@ -182,31 +179,55 @@ fn extract_tables_document(
                 .collect();
 
             if !selected_pages.is_empty() {
-                if let Ok(coord_tables) =
-                    crate::operations::table_coords::extract_tables_coords_bytes(
-                        bytes,
-                        Some(&selected_pages),
-                    )
-                {
+                if let Ok(mut pdf) = pdf_oxide::api::Pdf::from_bytes(bytes.to_vec()) {
+                    let mut page_spans_cache: std::collections::HashMap<
+                        u32,
+                        Vec<pdf_oxide::layout::TextSpan>,
+                    > = std::collections::HashMap::new();
+
                     let mut html_by_page: std::collections::HashMap<u32, Vec<ExtractedTable>> =
                         std::collections::HashMap::new();
                     for t in tables {
                         html_by_page.entry(t.page).or_default().push(t);
                     }
 
-                    let mut coord_by_page: std::collections::HashMap<u32, Vec<ExtractedTable>> =
-                        std::collections::HashMap::new();
-                    for t in coord_tables {
-                        coord_by_page.entry(t.page).or_default().push(t);
-                    }
-
                     let mut merged: Vec<ExtractedTable> = Vec::new();
+                    let mut next_table_index: usize = 0;
+
                     for page_num in selected_pages {
-                        let html_page = html_by_page.remove(&page_num).unwrap_or_default();
-                        let coord_page = coord_by_page.remove(&page_num).unwrap_or_default();
-                        if page_needs_coord_refinement(&html_page, &coord_page, options.include_bbox) {
+                        let spans = page_spans_cache.entry(page_num).or_insert_with(|| {
+                            if page_num == 0 {
+                                return Vec::new();
+                            }
+                            pdf.extract_spans((page_num - 1) as usize)
+                                .unwrap_or_default()
+                        });
+
+                        let coord_page = if spans.is_empty() {
+                            Vec::new()
+                        } else {
+                            crate::operations::table_coords::extract_tables_from_spans(
+                                page_num,
+                                spans,
+                                &mut next_table_index,
+                            )
+                        };
+
+                        let mut html_page = html_by_page.remove(&page_num).unwrap_or_default();
+                        if page_needs_coord_refinement(
+                            &html_page,
+                            &coord_page,
+                            options.include_bbox,
+                        ) {
                             merged.extend(coord_page);
                         } else {
+                            if options.include_bbox && !spans.is_empty() {
+                                for t in &mut html_page {
+                                    if let Some(bbox) = compute_table_bbox_from_spans(t, spans) {
+                                        t.bbox = bbox;
+                                    }
+                                }
+                            }
                             merged.extend(html_page);
                         }
                     }
@@ -343,38 +364,6 @@ fn page_needs_coord_refinement(
         return true;
     }
     false
-}
-
-fn populate_tight_bboxes(lopdf_doc: &LopdfDocument, tables: &mut [ExtractedTable]) {
-    if tables.is_empty() || !lopdf_doc.is_safe_for_pdf_oxide() {
-        return;
-    }
-    let bytes = match lopdf_doc.source_bytes() {
-        Some(b) => b,
-        None => return,
-    };
-    let mut pdf = match pdf_oxide::api::Pdf::from_bytes(bytes.to_vec()) {
-        Ok(p) => p,
-        Err(_) => return,
-    };
-
-    let mut page_spans_cache: std::collections::HashMap<u32, Vec<pdf_oxide::layout::TextSpan>> =
-        std::collections::HashMap::new();
-
-    for t in tables.iter_mut() {
-        let spans = page_spans_cache.entry(t.page).or_insert_with(|| {
-            if t.page == 0 {
-                return Vec::new();
-            }
-            pdf.extract_spans((t.page - 1) as usize).unwrap_or_default()
-        });
-        if spans.is_empty() {
-            continue;
-        }
-        if let Some(bbox) = compute_table_bbox_from_spans(t, spans) {
-            t.bbox = bbox;
-        }
-    }
 }
 
 fn is_significant_table_token(tok: &str) -> bool {
