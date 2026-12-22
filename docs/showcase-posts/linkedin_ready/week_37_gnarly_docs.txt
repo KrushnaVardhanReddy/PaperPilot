@@ -1,0 +1,33 @@
+Most document parsers look great on clean, synthetic demos.
+
+Real PDFs are a different story.
+
+Dense borderless tables with no gridlines. Multi-column academic layouts. Display LaTeX equations wedged between figures and captions. Malformed `/xref` tables that crash naive readers before page 2.
+
+That's why we built **PaperPilot** — 100% pure Rust, local-first, zero cloud uploads, and Apache-2.0 open source.
+
+Here's what it handles out of the box, completely in-process:
+
+1️⃣ **Borderless multi-column tables**
+On real NeurIPS papers (`2201.09044` & `2109.15103`), PaperPilot separates dense stacked tables with exact columns and summary rows like `AvgRank` — no gridlines required.
+
+2️⃣ **LaTeX math & figure–caption pairs**
+On *Attention Is All You Need* (`1706.03762`), it extracts **159 LaTeX equations** plus **Figures 1–5** paired with their captions and coordinates.
+
+3️⃣ **Self-healing + tight bounding-box grounding**
+Corrupted headers and broken cross-reference tables are recovered in-memory, and every extracted number maps back to its exact `{ page, x, y, w, h }` spot in the PDF for verifiable RAG citations.
+
+One engine. Runs everywhere — **CLI, Python, MCP, Desktop, and WASM**. No API keys. No data leaving your machine.
+
+Try **`v0.14.0`** in 10 seconds:
+`pip install -U usepaperpilot`
+
+Or run all 3 real arXiv papers live in Google Colab (zero setup):
+https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_real_arxiv_papers.ipynb
+
+Explore docs & benchmarks:
+https://usepaperpilot.com
+
+What's the nastiest PDF you've had to parse lately?
+
+#RAG #AI #Rust #Python #OpenSource #DocumentAI #MCP #PaperPilot
