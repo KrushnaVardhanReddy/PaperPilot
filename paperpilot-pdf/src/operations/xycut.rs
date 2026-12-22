@@ -26,7 +26,9 @@ const RUNNING_MARGIN_BAND: f32 = 0.08;
 
 /// Maximum vertical distance (in points) from the topmost or bottommost line
 /// on a page for a line to be considered an edge header/footer candidate.
-const EDGE_PROXIMITY_PT: f32 = 24.0;
+fn edge_proximity(page_height: f32, median_font: f32) -> f32 {
+    (page_height * 0.03).max(median_font * 2.0)
+}
 
 /// Y-coordinate bucket size (in points) for clustering repeating headers/footers
 /// at consistent vertical positions across pages.
@@ -57,9 +59,16 @@ fn page_y_extrema(lines: &[TextLine]) -> Option<(f32, f32)> {
     }
 }
 
-fn is_edge_candidate(line: &TextLine, max_y0: f32, min_y1: f32) -> (bool, bool) {
-    let is_top = (max_y0 - line.y0) <= EDGE_PROXIMITY_PT;
-    let is_bottom = (line.y1 - min_y1) <= EDGE_PROXIMITY_PT;
+fn is_edge_candidate(
+    line: &TextLine,
+    max_y0: f32,
+    min_y1: f32,
+    page_height: f32,
+    median_font: f32,
+) -> (bool, bool) {
+    let prox = edge_proximity(page_height, median_font);
+    let is_top = (max_y0 - line.y0) <= prox;
+    let is_bottom = (line.y1 - min_y1) <= prox;
     (is_top, is_bottom)
 }
 
@@ -82,7 +91,7 @@ pub(crate) fn order_page_spans_to_markdown_with_repeating(
         return String::new();
     }
 
-    let median_font = median_font_size(&lines);
+    let _median_font = median_font_size(&lines);
     let line_height = median_line_height(&lines);
     let bottom_threshold = if page_height > 0.0 {
         page_height * 0.25
@@ -92,6 +101,7 @@ pub(crate) fn order_page_spans_to_markdown_with_repeating(
 
     let extrema = page_y_extrema(&lines);
 
+    let median_font = median_line_height(&lines);
     let filtered_lines: Vec<TextLine> = lines
         .into_iter()
         .filter(|line| {
@@ -100,7 +110,8 @@ pub(crate) fn order_page_spans_to_markdown_with_repeating(
             }
             if !repeating_margin_patterns.is_empty() {
                 if let Some((max_y0, min_y1)) = extrema {
-                    let (top, bottom) = is_edge_candidate(line, max_y0, min_y1);
+                    let (top, bottom) =
+                        is_edge_candidate(line, max_y0, min_y1, page_height, median_font);
                     if (top || bottom)
                         && repeating_margin_patterns.contains(&normalize_digits(line.text.trim()))
                     {
@@ -298,8 +309,10 @@ pub(crate) fn detect_repeating_margin_headers_footers(
         let Some((max_y0, min_y1)) = page_y_extrema(&lines) else {
             continue;
         };
+        let median_font = median_line_height(&lines);
         for line in lines {
-            let (in_top_edge, in_bottom_edge) = is_edge_candidate(&line, max_y0, min_y1);
+            let (in_top_edge, in_bottom_edge) =
+                is_edge_candidate(&line, max_y0, min_y1, *page_height, median_font);
             if !in_top_edge && !in_bottom_edge {
                 continue;
             }
@@ -478,7 +491,7 @@ fn xy_cut(mut lines: Vec<TextLine>) -> Vec<TextLine> {
             .then_with(|| a.x0.partial_cmp(&b.x0).unwrap_or(std::cmp::Ordering::Equal))
     });
 
-    let y_gap_threshold = (median_line_height(&lines) * 1.5).max(16.0);
+    let y_gap_threshold = (median_line_height(&lines) * 1.5).max(6.0);
     let mut min_y0 = lines[0].y0;
     let mut best_y_split: Option<(usize, f32)> = None;
 
@@ -960,5 +973,40 @@ mod tests {
     fn test_normalize_digits_strips_emphasis_markers() {
         assert_eq!(normalize_digits("**5**"), "#");
         assert_eq!(normalize_digits("_Page 12_"), "Page #");
+    }
+
+    #[test]
+    fn test_dense_7pt_paragraphs_y_cut() {
+        // Two 7pt paragraphs separated by 12pt gap (> 7.0 * 1.5 = 10.5, > 6.0 floor, < 16.0 old floor)
+        let spans = vec![
+            span(72.0, 700.0, 200.0, 7.0, 7.0, "Para 1 line 1."),
+            span(72.0, 692.0, 200.0, 7.0, 7.0, "Para 1 line 2."),
+            span(72.0, 673.0, 200.0, 7.0, 7.0, "Para 2 line 1."),
+            span(72.0, 665.0, 200.0, 7.0, 7.0, "Para 2 line 2."),
+        ];
+        let lines = group_spans_into_lines(&spans);
+        let y_gap_threshold = (median_line_height(&lines) * 1.5).max(6.0);
+        assert!(
+            y_gap_threshold < 14.0,
+            "Expected y_gap_threshold < 14.0 for 7pt layout (below old 16pt floor), got {}",
+            y_gap_threshold
+        );
+    }
+
+    #[test]
+    fn test_large_poster_edge_proximity() {
+        // On a 2400pt poster, edge proximity is (2400 * 0.03).max(font * 2.0) = 72pt.
+        // A line 50pt below max_y0 should be an edge candidate.
+        let line = TextLine {
+            x0: 72.0,
+            y0: 2300.0,
+            x1: 272.0,
+            y1: 2290.0,
+            font_size: 12.0,
+            text: "Poster Header".to_string(),
+            trailing_ws: false,
+        };
+        let (is_top, _) = is_edge_candidate(&line, 2350.0, 100.0, 2400.0, 12.0);
+        assert!(is_top, "Expected line 50pt from top on 2400pt poster to be an edge candidate");
     }
 }

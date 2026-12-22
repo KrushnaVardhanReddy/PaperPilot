@@ -174,8 +174,13 @@ pub fn extract_figure_captions_from_spans(
                     break;
                 }
                 // Require reasonable horizontal alignment with the caption block.
-                let aligned = (next.bbox.x0 - base_x0).abs() <= 120.0
-                    || next.bbox.horizontal_overlap(&caption_bbox) > 10.0;
+                let page_width = lines
+                    .iter()
+                    .map(|l| l.bbox.x1)
+                    .fold(0.0_f32, f32::max)
+                    .max(612.0);
+                let aligned = (next.bbox.x0 - base_x0).abs() <= page_width * 0.20
+                    || next.bbox.horizontal_overlap(&caption_bbox) > base_font * 1.0;
                 if !aligned {
                     break;
                 }
@@ -193,8 +198,19 @@ pub fn extract_figure_captions_from_spans(
             }
 
             if caption_bbox.is_valid() {
+                let page_width = lines
+                    .iter()
+                    .map(|l| l.bbox.x1)
+                    .fold(0.0_f32, f32::max)
+                    .max(612.0);
+                let page_height = lines
+                    .iter()
+                    .map(|l| l.bbox.y1)
+                    .fold(0.0_f32, f32::max)
+                    .max(792.0);
                 let caption = caption_parts.join(" ").trim().to_string();
-                let figure_bbox = find_nearby_figure_bbox(&caption_bbox, &valid_images);
+                let figure_bbox =
+                    find_nearby_figure_bbox(&caption_bbox, &valid_images, page_width, page_height);
                 let combined_bbox = figure_bbox.map_or(caption_bbox, |fb| caption_bbox.union(&fb));
                 pairs.push(FigureCaptionPair {
                     page,
@@ -405,18 +421,20 @@ fn strip_prefix_ascii_case<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
 fn find_nearby_figure_bbox(
     caption_bbox: &FigureBBox,
     images: &[FigureBBox],
+    page_width: f32,
+    page_height: f32,
 ) -> Option<FigureBBox> {
     let mut best: Option<(f32, FigureBBox)> = None;
     for &img in images {
         // In PDF bottom-up coordinates, an image above the caption has img.y0 near or above caption.y1.
         let vertical_gap = img.y0 - caption_bbox.y1;
-        if vertical_gap < -12.0 || vertical_gap > 450.0 {
+        if vertical_gap < -12.0 || vertical_gap > page_height * 0.55 {
             continue;
         }
         let overlap = img.horizontal_overlap(caption_bbox);
         let center_dist =
             ((img.x0 + img.x1) * 0.5 - (caption_bbox.x0 + caption_bbox.x1) * 0.5).abs();
-        if overlap <= 0.0 && center_dist > 200.0 {
+        if overlap <= 0.0 && center_dist > page_width * 0.35 {
             continue;
         }
         let score = vertical_gap.max(0.0) + center_dist * 0.1;
@@ -704,5 +722,25 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn test_wide_poster_figure_caption_matching() {
+        // On a 1800x2400 poster, an image 600pt above and 300pt horizontally offset
+        // is within page_height * 0.55 (1320pt) and page_width * 0.35 (630pt).
+        let caption = FigureBBox {
+            x0: 200.0,
+            y0: 200.0,
+            x1: 500.0,
+            y1: 220.0,
+        };
+        let image = FigureBBox {
+            x0: 550.0,
+            y0: 820.0, // vertical_gap = 600.0
+            x1: 750.0, // center = 650 vs caption center = 350 -> center_dist = 300.0
+            y1: 1200.0,
+        };
+        let matched = find_nearby_figure_bbox(&caption, &[image], 1800.0, 2400.0);
+        assert!(matched.is_some(), "Expected poster image within dynamic thresholds to match");
     }
 }

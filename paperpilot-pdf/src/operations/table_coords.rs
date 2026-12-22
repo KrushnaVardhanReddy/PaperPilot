@@ -81,10 +81,16 @@ pub fn extract_tables_from_spans(
 
     let median_row_h = compute_median_row_height(&rows);
     let segments = split_rows_into_segments(&rows, median_row_h);
+    let page_width = spans
+        .iter()
+        .filter(|s| s.bbox.x.is_finite() && s.bbox.width.is_finite())
+        .map(|s| s.bbox.x + s.bbox.width)
+        .fold(0.0_f32, f32::max)
+        .max(612.0);
 
     let mut tables = Vec::new();
     for seg in segments {
-        if let Some(table) = build_table_from_segment(page_num, &seg, next_table_index) {
+        if let Some(table) = build_table_from_segment(page_num, &seg, next_table_index, page_width) {
             tables.push(table);
         }
     }
@@ -230,7 +236,7 @@ fn row_is_numeric_like(row: &TextRow) -> bool {
 }
 
 fn split_rows_into_segments<'a>(rows: &'a [TextRow], median_row_h: f32) -> Vec<Vec<&'a TextRow>> {
-    let gap_threshold = (2.5 * median_row_h).max(18.0);
+    let gap_threshold = (2.5 * median_row_h).max(6.0);
     let mut segments: Vec<Vec<&'a TextRow>> = Vec::new();
     let mut current: Vec<&'a TextRow> = Vec::new();
 
@@ -256,7 +262,7 @@ fn split_rows_into_segments<'a>(rows: &'a [TextRow], median_row_h: f32) -> Vec<V
     segments
 }
 
-fn detect_column_bands(rows: &[&TextRow]) -> Vec<(f32, f32)> {
+fn detect_column_bands(rows: &[&TextRow], page_width: f32) -> Vec<(f32, f32)> {
     let mut intervals: Vec<(f32, f32)> = Vec::new();
     for r in rows {
         if r.cells.len() >= 2 {
@@ -264,7 +270,7 @@ fn detect_column_bands(rows: &[&TextRow]) -> Vec<(f32, f32)> {
                 // Skip overly wide cells (e.g. prose/spanning header lines) so they
                 // cannot bridge separate narrow column bands into a single band.
                 let w = c.x1 - c.x0;
-                if w > 180.0 {
+                if w > page_width * 0.30 {
                     continue;
                 }
                 intervals.push((c.x0, c.x1));
@@ -326,10 +332,10 @@ fn contains_table_caption(text: &str) -> bool {
     false
 }
 
-fn is_prose_cell(cell: &SpanCell) -> bool {
+fn is_prose_cell(cell: &SpanCell, page_width: f32) -> bool {
     let w = cell.x1 - cell.x0;
     let words = cell.text.split_whitespace().count();
-    w > 180.0 && words >= 5
+    w > page_width * 0.30 && words >= 5
 }
 
 fn is_prose_fragment(text: &str) -> bool {
@@ -372,6 +378,7 @@ fn build_table_from_segment(
     page_num: u32,
     seg: &[&TextRow],
     next_table_index: &mut usize,
+    page_width: f32,
 ) -> Option<ExtractedTable> {
     // If a row inside the segment contains a "Table N:" caption (e.g. merged
     // horizontally with adjacent column prose), start the table after it.
@@ -396,7 +403,7 @@ fn build_table_from_segment(
             if r.cells.len() < 2 {
                 return false;
             }
-            if r.cells.iter().any(is_prose_cell) {
+            if r.cells.iter().any(|c| is_prose_cell(c, page_width)) {
                 return false;
             }
             true
@@ -415,7 +422,7 @@ fn build_table_from_segment(
         return None;
     }
 
-    let bands = detect_column_bands(&candidate_rows);
+    let bands = detect_column_bands(&candidate_rows, page_width);
     if bands.len() < 2 {
         return None;
     }
@@ -692,5 +699,63 @@ mod tests {
             "1409.0473.pdf p13 math appendix should not be detected as a table, got {:?}",
             tables
         );
+    }
+
+    #[test]
+    fn test_dense_small_font_tables_split() {
+        // Dense 4pt-height rows with a 12pt gap between two tables:
+        // (2.5 * 4.0).max(6.0) = 10.0 < 12.0, so they should split into 2 segments.
+        let make_row = |y_center: f32, text: &str| TextRow {
+            y_center,
+            y0: y_center - 2.0,
+            y1: y_center + 2.0,
+            cells: vec![SpanCell {
+                x0: 50.0,
+                x1: 90.0,
+                y0: y_center - 2.0,
+                y1: y_center + 2.0,
+                text: text.to_string(),
+            }],
+            full_text: text.to_string(),
+        };
+        let rows = vec![
+            make_row(200.0, "ColA"),
+            make_row(196.0, "10"),
+            make_row(180.0, "ColC"),
+            make_row(176.0, "30"),
+        ];
+        let median_row_h = compute_median_row_height(&rows);
+        let segments = split_rows_into_segments(&rows, median_row_h);
+        assert_eq!(segments.len(), 2, "Expected 2 split segments for dense 7pt layout, got {}", segments.len());
+    }
+
+    #[test]
+    fn test_wide_landscape_table_column_bands() {
+        // On a 1600pt wide page, a 220pt cell is 13.75% of page width (< 30%) and should form a column band.
+        let make_span = |x: f32, y: f32, w: f32, text: &str| TextSpan {
+            text: text.to_string(),
+            bbox: pdf_oxide::geometry::Rect::new(x, y, w, 10.0),
+            font_name: "Helvetica".to_string(),
+            font_size: 10.0,
+            font_weight: pdf_oxide::layout::FontWeight::Normal,
+            is_italic: false,
+            is_monospace: false,
+            color: pdf_oxide::layout::Color::black(),
+            mcid: None,
+            sequence: 0,
+            ..Default::default()
+        };
+        let spans = vec![
+            make_span(50.0, 500.0, 220.0, "Wide Metric Name"),
+            make_span(1300.0, 500.0, 100.0, "Score A"),
+            make_span(1450.0, 500.0, 100.0, "Score B"),
+            make_span(50.0, 485.0, 220.0, "Model Alpha"),
+            make_span(1300.0, 485.0, 100.0, "99.5"),
+            make_span(1450.0, 485.0, 100.0, "98.1"),
+        ];
+        let mut next_idx = 0;
+        let tables = extract_tables_from_spans(1, &spans, &mut next_idx);
+        assert_eq!(tables.len(), 1, "Expected 1 table on wide landscape page");
+        assert_eq!(tables[0].cols, 3, "Expected 3 columns on wide landscape page");
     }
 }
