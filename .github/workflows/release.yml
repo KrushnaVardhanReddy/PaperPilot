@@ -829,9 +829,22 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm run build
 
-      - name: Deploy to Cloudflare Pages
+      - name: Deploy Web Studio to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy apps/web/dist --project-name=paperpilot-web --branch=main
+
+      - name: Install dependencies & build apps/docs
+        working-directory: apps/docs
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+
+      - name: Deploy Docs to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy apps/docs/dist --project-name=paperpilot-docs --branch=main
