@@ -596,6 +596,22 @@ gemini-pair:
 new-tool:
 	cargo run -p penta-scaffold -- --name $(NAME) --title "$(TITLE)" --category $(CATEGORY) --icon "$(ICON)" --input-format $(IN) --output-format $(OUT) --description "$(DESC)"
 
+# Inspect all files referencing an existing tool across Core, CLI, MCP, Gateway, Python, UI, WASM, Edge, and Docs
+tool-files:
+	@if [ -z "$(NAME)" ]; then \
+		echo "Usage: make tool-files NAME=pdf_to_markdown"; \
+		exit 1; \
+	fi
+	@echo "=== Files referencing '$(NAME)' ==="
+	@for dir in paperpilot-pdf/src paperpilot-cli/src paperpilot-mcp/src paperpilot-gateway/src paperpilot-py/src paperpilot-py/python paperpilot-wasm/src apps/edge/src apps/desktop/src apps/web/src apps/docs/src; do \
+		matches=$$(git grep -l -- "$(NAME)" "$$dir" 2>/dev/null || true); \
+		if [ -n "$$matches" ]; then \
+			echo ""; \
+			echo "[$$dir]"; \
+			echo "$$matches" | sed 's/^/  - /'; \
+		fi; \
+	done
+
 # Automated Release Version Bumper (e.g. make bump-version VERSION=0.8.2)
 bump-version:
 	@if [ -z "$(VERSION)" ]; then \
