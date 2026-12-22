@@ -85,7 +85,7 @@ pub fn to_tree_bytes(
             "Object stream has indirect /Length reference (potential cycle)".to_string(),
         ));
     }
-    let doc = Document::load_mem(input_bytes)
+    let doc = crate::operations::repair::RepairOperation::load_document_resilient(input_bytes)
         .map_err(|e| PdfError::InvalidFormat(format!("Failed to parse PDF: {e}")))?;
 
     let tree = build_document_tree(&doc, options)?;

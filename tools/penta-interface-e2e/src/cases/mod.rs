@@ -41,3 +41,5 @@ pub mod showcase_gif;
 pub mod table;
 pub mod ocr_image;
 pub mod to_tree;
+pub mod pdf_ua_lint;
+pub mod pdf_fingerprint;

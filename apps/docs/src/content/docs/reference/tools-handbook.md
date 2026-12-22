@@ -4464,3 +4464,129 @@ curl -s -X POST http://127.0.0.1:7823/api/v1/pdf/to-tree \
     "output": "tests/e2e_fixtures/out/penta_e2e/to_tree_out.json"
   }'
 ```
+
+## 104. `pdf_diff` *(Added in v0.8.0+)*
+
+**Status**: ✅ Verified  |  **Format**: PDF $\to$ .json
+
+**Compare two PDFs structurally at the page and line level**
+
+---
+
+### CLI
+```bash
+paperpilot diff \
+  --input tests/e2e_fixtures/real/single_page.pdf \
+  --output tests/e2e_fixtures/out/penta_e2e/pdf_diff_out.json \
+  --json
+```
+
+### MCP JSON-RPC
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "tools/call",
+  "params": {
+    "name": "pdf_diff",
+    "arguments": {
+      "input": "tests/e2e_fixtures/real/single_page.pdf",
+      "output": "tests/e2e_fixtures/out/penta_e2e/pdf_diff_out.json"
+    }
+  },
+  "id": 1
+}
+```
+
+### REST API
+```bash
+curl -s -X POST http://127.0.0.1:7823/api/v1/pdf/diff \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "input": "tests/e2e_fixtures/real/single_page.pdf",
+    "output": "tests/e2e_fixtures/out/penta_e2e/pdf_diff_out.json"
+  }'
+```
+
+## 105. `pdf_ua_lint` *(Added in v0.8.0+)*
+
+**Status**: ✅ Verified  |  **Format**: PDF $\to$ .json
+
+**Audit a PDF against PDF/UA-1 (ISO 14289-1) accessibility requirements**
+
+---
+
+### CLI
+```bash
+paperpilot ua-lint \
+  --input tests/e2e_fixtures/real/single_page.pdf \
+  --output tests/e2e_fixtures/out/penta_e2e/pdf_ua_lint_out.json \
+  --json
+```
+
+### MCP JSON-RPC
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "tools/call",
+  "params": {
+    "name": "pdf_ua_lint",
+    "arguments": {
+      "input": "tests/e2e_fixtures/real/single_page.pdf",
+      "output": "tests/e2e_fixtures/out/penta_e2e/pdf_ua_lint_out.json"
+    }
+  },
+  "id": 1
+}
+```
+
+### REST API
+```bash
+curl -s -X POST http://127.0.0.1:7823/api/v1/pdf/ua-lint \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "input": "tests/e2e_fixtures/real/single_page.pdf",
+    "output": "tests/e2e_fixtures/out/penta_e2e/pdf_ua_lint_out.json"
+  }'
+```
+
+## 106. `pdf_fingerprint` *(Added in v0.8.0+)*
+
+**Status**: ✅ Verified  |  **Format**: PDF $\to$ .pdf
+
+**Embed or extract an invisible HMAC-SHA256 recipient fingerprint in a PDF**
+
+---
+
+### CLI
+```bash
+paperpilot fingerprint \
+  --input tests/e2e_fixtures/real/single_page.pdf \
+  --output tests/e2e_fixtures/out/penta_e2e/pdf_fingerprint_out.pdf \
+  --json
+```
+
+### MCP JSON-RPC
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "tools/call",
+  "params": {
+    "name": "pdf_fingerprint",
+    "arguments": {
+      "input": "tests/e2e_fixtures/real/single_page.pdf",
+      "output": "tests/e2e_fixtures/out/penta_e2e/pdf_fingerprint_out.pdf"
+    }
+  },
+  "id": 1
+}
+```
+
+### REST API
+```bash
+curl -s -X POST http://127.0.0.1:7823/api/v1/pdf/fingerprint \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "input": "tests/e2e_fixtures/real/single_page.pdf",
+    "output": "tests/e2e_fixtures/out/penta_e2e/pdf_fingerprint_out.pdf"
+  }'
+```

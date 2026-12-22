@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 pub mod assertions;
 pub mod operations;
 
@@ -588,6 +590,20 @@ impl WasmPdfEngine {
             .map_err(|e| JsValue::from_str(&e.to_string()))?;
         Ok(js_sys::Uint8Array::from(&result[..]))
     }
+
+    #[wasm_bindgen]
+    pub fn pdf_ua_lint(input_bytes: &[u8], options_json: &str) -> Result<js_sys::Uint8Array, JsValue> {
+        let result = operations::pdf_ua_lint(input_bytes, options_json)
+            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        Ok(js_sys::Uint8Array::from(&result[..]))
+    }
+
+    #[wasm_bindgen]
+    pub fn pdf_fingerprint(input_bytes: &[u8], options_json: &str) -> Result<js_sys::Uint8Array, JsValue> {
+        let result = operations::pdf_fingerprint(input_bytes, options_json)
+            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        Ok(js_sys::Uint8Array::from(&result[..]))
+    }
     pub fn list_tools() -> String {
         serde_json::json!([
             {"id": "merge", "name": "Merge PDFs", "status": "stable"},
@@ -604,6 +620,8 @@ impl WasmPdfEngine {
             {"id": "reorder_pages", "name": "Reorder Pages", "status": "stable"},
             {"id": "crop", "name": "Crop Pages", "status": "stable"},
             {"id": "flatten", "name": "Flatten PDF", "status": "stable"},
+            {"id": "pdf_ua_lint", "name": "PDF/UA Accessibility Linter", "status": "preview"},
+            {"id": "pdf_fingerprint", "name": "PDF Steganographic Fingerprint", "status": "preview"},
             {"id": "set_metadata", "name": "Edit Metadata", "status": "stable"},
             {"id": "images_to_pdf", "name": "Images to PDF", "status": "stable"},
             {"id": "extract_images", "name": "Extract Images", "status": "stable"},

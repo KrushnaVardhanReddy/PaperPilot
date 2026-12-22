@@ -176,7 +176,7 @@ fn compress<'py>(
 /// When `page_chunks=True`, returns a list of per-page dicts (`page`, `text`, `char_count`).
 /// When `split_pages=True`, returns a list of per-page Markdown strings.
 #[pyfunction]
-#[pyo3(signature = (data, format=None, page_chunks=false, split_pages=false, pages=None))]
+#[pyo3(signature = (data, format=None, page_chunks=false, split_pages=false, pages=None, include_bbox=false))]
 fn to_markdown<'py>(
     py: Python<'py>,
     data: Vec<u8>,
@@ -184,6 +184,7 @@ fn to_markdown<'py>(
     page_chunks: bool,
     split_pages: bool,
     pages: Option<String>,
+    include_bbox: bool,
 ) -> PyResult<Py<PyAny>> {
     if page_chunks {
         if pages.is_some() {
@@ -206,21 +207,31 @@ fn to_markdown<'py>(
             .map_err(map_pdf_err)?;
         return Ok(pages.into_pyobject(py)?.into_any().unbind());
     }
-    let md = py
-        .allow_threads(|| {
+    let md = if include_bbox && pages.is_none() {
+        py.allow_threads(|| {
+            paperpilot_pdf::operations::multiformat::to_markdown_with_options(
+                &data,
+                format.as_deref(),
+                true,
+            )
+        })
+        .map_err(map_pdf_err)?
+    } else {
+        py.allow_threads(|| {
             paperpilot_pdf::operations::multiformat::to_markdown_bytes_with_pages(
                 &data,
                 format.as_deref(),
                 pages.as_deref(),
             )
         })
-        .map_err(map_pdf_err)?;
+        .map_err(map_pdf_err)?
+    };
     Ok(md.into_pyobject(py)?.into_any().unbind())
 }
 
 /// Alias for `to_markdown`: convert a document (PDF, Office, Web, Data, Image) to Markdown.
 #[pyfunction]
-#[pyo3(signature = (data, format=None, page_chunks=false, split_pages=false, pages=None))]
+#[pyo3(signature = (data, format=None, page_chunks=false, split_pages=false, pages=None, include_bbox=false))]
 fn document_to_markdown<'py>(
     py: Python<'py>,
     data: Vec<u8>,
@@ -228,8 +239,9 @@ fn document_to_markdown<'py>(
     page_chunks: bool,
     split_pages: bool,
     pages: Option<String>,
+    include_bbox: bool,
 ) -> PyResult<Py<PyAny>> {
-    to_markdown(py, data, format, page_chunks, split_pages, pages)
+    to_markdown(py, data, format, page_chunks, split_pages, pages, include_bbox)
 }
 
 #[pyclass(unsendable)]
@@ -915,7 +927,7 @@ fn compare<'py>(
                 .map_err(PdfError::IoError)?;
             let op = CompareOperation {
                 input_b: Some(tmp_b.path().to_string_lossy().into_owned()),
-                result: std::sync::Mutex::new(None),
+                ..Default::default()
             };
             op.execute(&mut doc_a)?;
             let res = op
@@ -982,16 +994,18 @@ fn extract_pages_bytes<'py>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (pdf, format = "json".to_string(), pages = None))]
+#[pyo3(signature = (pdf, format = "json".to_string(), pages = None, include_bbox = false))]
 fn extract_tables(
     py: Python<'_>,
     pdf: Vec<u8>,
     format: String,
     pages: Option<String>,
+    include_bbox: bool,
 ) -> PyResult<String> {
     py.allow_threads(|| {
         let mut options = TableExtractOptions {
             format,
+            include_bbox,
             ..Default::default()
         };
         if let Some(p) = pages {
@@ -1647,6 +1661,18 @@ const TOOL_CATALOG: &[ToolCatalogEntry] = &[
         description: "Scaffolded to_tree operation.",
         category: "pdf",
     },
+        ToolCatalogEntry {
+        id: "pdf_ua_lint",
+        name: "pdf_ua_lint",
+        description: "Scaffolded pdf_ua_lint operation.",
+        category: "pdf",
+    },
+        ToolCatalogEntry {
+        id: "pdf_fingerprint",
+        name: "pdf_fingerprint",
+        description: "Scaffolded pdf_fingerprint operation.",
+        category: "pdf",
+    },
     // PENTA_SCAFFOLD_TOOL_CATALOG_MARKER
 ];
 
@@ -1710,6 +1736,70 @@ fn run_tool_impl(tool_id: &str, params_json: &str) -> Result<String, PdfError> {
             serde_json::to_string(&serde_json::json!({ "text": text }))
                 .map_err(|e| PdfError::InvalidInput(format!("Serialization error: {e}")))
         }
+        "pdf_ua_lint" => {
+            let path = params
+                .get("input_path")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| PdfError::InvalidInput("Missing 'input_path' string".to_string()))?;
+            let bytes = std::fs::read(path)
+                .map_err(|e| PdfError::InvalidInput(format!("Failed to read {path}: {e}")))?;
+            let result = paperpilot_pdf::pdf_ua_lint_bytes(&bytes)?;
+            serde_json::to_string(&result)
+                .map_err(|e| PdfError::InvalidInput(format!("Serialization error: {e}")))
+        }
+        "pdf_fingerprint" => {
+            let path = params
+                .get("input_path")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| PdfError::InvalidInput("Missing 'input_path' string".to_string()))?;
+            let bytes = std::fs::read(path)
+                .map_err(|e| PdfError::InvalidInput(format!("Failed to read {path}: {e}")))?;
+            let options_val = params.get("options").unwrap_or(&params);
+            let mode = options_val
+                .get("mode")
+                .and_then(|v| v.as_str())
+                .unwrap_or("embed");
+            if mode == "extract" {
+                let secret = options_val.get("secret").and_then(|v| v.as_str());
+                let payload = paperpilot_pdf::pdf_fingerprint_extract_bytes(&bytes, secret)?;
+                serde_json::to_string(&payload)
+                    .map_err(|e| PdfError::InvalidInput(format!("Serialization error: {e}")))
+            } else {
+                let recipient_id = options_val
+                    .get("recipient_id")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| {
+                        PdfError::InvalidInput("Missing 'recipient_id' string".to_string())
+                    })?
+                    .to_string();
+                let opts = paperpilot_pdf::PdfFingerprintOptions {
+                    recipient_id,
+                    secret: options_val
+                        .get("secret")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string),
+                    issued_at: options_val
+                        .get("issued_at")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string),
+                    metadata: options_val
+                        .get("metadata")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string),
+                };
+                let out = paperpilot_pdf::pdf_fingerprint_embed_bytes(&bytes, &opts)?;
+                if let Some(out_path) = params.get("output_path").and_then(|v| v.as_str()) {
+                    std::fs::write(out_path, &out).map_err(|e| {
+                        PdfError::InvalidInput(format!("Failed to write {out_path}: {e}"))
+                    })?;
+                }
+                serde_json::to_string(&serde_json::json!({
+                    "embedded": true,
+                    "bytes_len": out.len(),
+                }))
+                .map_err(|e| PdfError::InvalidInput(format!("Serialization error: {e}")))
+            }
+        }
         _ => {
             if TOOL_CATALOG.iter().any(|t| t.id == tool_id) {
                 Err(PdfError::InvalidInput(format!(
@@ -1745,6 +1835,54 @@ fn list_tools(py: Python<'_>) -> PyResult<Py<PyList>> {
 fn run_tool(py: Python<'_>, tool_id: &str, params_json: &str) -> PyResult<String> {
     py.allow_threads(|| run_tool_impl(tool_id, params_json))
         .map_err(map_pdf_err)
+}
+
+/// Lint PDF bytes against PDF/UA-1 accessibility requirements, returning JSON.
+#[pyfunction]
+fn pdf_ua_lint_bytes(py: Python<'_>, pdf: Vec<u8>) -> PyResult<String> {
+    let result = py
+        .allow_threads(|| paperpilot_pdf::pdf_ua_lint_bytes(&pdf))
+        .map_err(map_pdf_err)?;
+    serde_json::to_string(&result)
+        .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+}
+
+/// Embed a steganographic fingerprint into PDF bytes.
+#[pyfunction]
+#[pyo3(signature = (pdf, recipient_id, secret = None, issued_at = None, metadata = None))]
+fn pdf_fingerprint_embed_bytes(
+    py: Python<'_>,
+    pdf: Vec<u8>,
+    recipient_id: String,
+    secret: Option<String>,
+    issued_at: Option<String>,
+    metadata: Option<String>,
+) -> PyResult<Py<PyBytes>> {
+    let opts = paperpilot_pdf::PdfFingerprintOptions {
+        recipient_id,
+        secret,
+        issued_at,
+        metadata,
+    };
+    let out = py
+        .allow_threads(|| paperpilot_pdf::pdf_fingerprint_embed_bytes(&pdf, &opts))
+        .map_err(map_pdf_err)?;
+    Ok(PyBytes::new(py, &out).unbind())
+}
+
+/// Extract and verify a steganographic fingerprint from PDF bytes, returning JSON.
+#[pyfunction]
+#[pyo3(signature = (pdf, secret = None))]
+fn pdf_fingerprint_extract_bytes(
+    py: Python<'_>,
+    pdf: Vec<u8>,
+    secret: Option<String>,
+) -> PyResult<String> {
+    let result = py
+        .allow_threads(|| paperpilot_pdf::pdf_fingerprint_extract_bytes(&pdf, secret.as_deref()))
+        .map_err(map_pdf_err)?;
+    serde_json::to_string(&result)
+        .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
 }
 
 /// Native Python bindings for PaperPilot.
@@ -1838,6 +1976,9 @@ fn _paperpilot(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(to_tree_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(ocr_image, m)?)?;
     m.add_function(wrap_pyfunction!(to_pdfa, m)?)?;
+    m.add_function(wrap_pyfunction!(pdf_ua_lint_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(pdf_fingerprint_embed_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(pdf_fingerprint_extract_bytes, m)?)?;
     Ok(())
 }
 
@@ -2037,5 +2178,48 @@ mod tests {
         assert!(text_out.contains("RunTool Rust Test"));
 
         assert!(run_tool_impl("nonexistent_tool", "{}").is_err());
+    }
+
+    #[test]
+    fn test_pdf_ua_lint_and_fingerprint_roundtrip() {
+        let pdf = make_minimal_pdf("Fingerprint & UA Lint Test");
+        let tmp_in = tempfile::NamedTempFile::new().unwrap();
+        let tmp_out = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(tmp_in.path(), &pdf).unwrap();
+
+        // pdf_ua_lint via run_tool_impl
+        let lint_params = serde_json::json!({
+            "input_path": tmp_in.path().to_string_lossy()
+        })
+        .to_string();
+        let lint_out = run_tool_impl("pdf_ua_lint", &lint_params).unwrap();
+        assert!(lint_out.contains("\"compliant\""));
+        assert!(lint_out.contains("\"score\""));
+
+        // pdf_fingerprint embed via run_tool_impl
+        let embed_params = serde_json::json!({
+            "input_path": tmp_in.path().to_string_lossy(),
+            "output_path": tmp_out.path().to_string_lossy(),
+            "options": {
+                "recipient_id": "user-42",
+                "secret": "top-secret"
+            }
+        })
+        .to_string();
+        let embed_out = run_tool_impl("pdf_fingerprint", &embed_params).unwrap();
+        assert!(embed_out.contains("\"embedded\":true"));
+
+        // pdf_fingerprint extract via run_tool_impl
+        let extract_params = serde_json::json!({
+            "input_path": tmp_out.path().to_string_lossy(),
+            "options": {
+                "mode": "extract",
+                "secret": "top-secret"
+            }
+        })
+        .to_string();
+        let extract_out = run_tool_impl("pdf_fingerprint", &extract_params).unwrap();
+        assert!(extract_out.contains("\"recipient_id\":\"user-42\""));
+        assert!(extract_out.contains("\"valid\":true"));
     }
 }

@@ -1003,7 +1003,9 @@ impl PdfChunkOperation {
         if include_bbox
             && !crate::operations::repair::RepairOperation::has_objstm_indirect_length(bytes)
         {
-            if let Ok(doc) = lopdf::Document::load_mem(bytes) {
+            if let Ok(doc) =
+                crate::operations::repair::RepairOperation::load_document_resilient(bytes)
+            {
                 for c in &mut res.chunks {
                     c.bbox = Some(crate::operations::to_tree::page_media_box(&doc, c.page_start));
                 }

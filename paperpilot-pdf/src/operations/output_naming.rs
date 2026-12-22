@@ -155,7 +155,7 @@ impl OutputNameTemplate {
             .iter()
             .any(|token| matches!(token, Token::Metadata(_)))
         {
-            let doc = lopdf::Document::load_mem(bytes)
+            let doc = crate::operations::repair::RepairOperation::load_document_resilient(bytes)
                 .map_err(|e| invalid(format!("Cannot read naming metadata: {e}")))?;
             if doc.is_encrypted() {
                 return Err(invalid("Metadata naming requires a decrypted input PDF"));

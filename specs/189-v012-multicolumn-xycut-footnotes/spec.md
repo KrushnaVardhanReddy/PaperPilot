@@ -28,8 +28,9 @@ Community feedback from Ignacio Ferro Picón highlighted two major PDF-to-Markdo
 ### 3. Hardening Edge Cases
 1. **3-Column & Mixed-Layout Pages**: Support 3-column layouts and mixed layouts (e.g., full-width title/abstract -> 2-column body -> full-width block -> 2-column conclusion).
 2. **Multi-Line Footnotes & Varied Markers**: Support footnote markers such as `1.`, `[1]`, `*`, `†`, and keep wrapped continuation lines (2-3 lines) grouped with their footnote rather than separating them into distinct blocks or treating them as body text.
-3. **Running Headers, Footers & Page Numbers**: Detect running headers, footers, and page numbers (e.g., `Page 3 of 12`, `CONFIDENTIAL`) at the very top/bottom of a page so they are not misclassified as footnotes or spliced into body paragraphs.
+3. **Running Headers, Footers & Page Numbers**: Detect running headers, footers, and page numbers (e.g., `Page 3 of 12`, `CONFIDENTIAL`, as well as verso/recto running headers/footers that share a line with a page number such as `12  Magazine Title` or `Chapter 3  13`) at the very top/bottom of a page so they are not misclassified as footnotes or spliced into body paragraphs.
 4. **Wide Spanning Tables/Lines**: A wide spanning row or table across multiple columns must not be split down the middle by XY-cut.
+5. **Column-Break Ordering**: Prefer vertical column cuts over horizontal band splits when a clear column gutter exists across the region, so a line at a column break is not hoisted above the preceding paragraph.
 
 ## Verification
 Unit tests in `paperpilot-pdf/src/operations/conversion.rs` (or a dedicated layout module):

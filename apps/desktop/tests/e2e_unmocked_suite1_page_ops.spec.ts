@@ -573,7 +573,7 @@ test('pdf_delete_pages — Page Subtraction Invariant', async ({ page }) => {
 
   expect(fs.existsSync(outFile)).toBe(true);
   const result = await PdfInspector.inspect(outFile);
-  expect(result.numPages).toBe(7);
+  expect(result.numPages).toBe(original.numPages - 1);
   // Original page 1 text should not appear in new page 1
   if (originalPage1Text.trim().length > 0) {
     expect(result.textByPage[0]).not.toContain(originalPage1Text.trim());

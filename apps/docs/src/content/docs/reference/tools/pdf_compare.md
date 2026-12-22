@@ -19,6 +19,14 @@ paperpilot compare \
   --input-b tests/e2e_fixtures/real/merge_b.pdf \
   --json
 
+# Compare two PDFs in text mode (writes unified_diff to --output)
+paperpilot compare \
+  --input tests/e2e_fixtures/real/merge_a.pdf \
+  --input-b tests/e2e_fixtures/real/merge_b.pdf \
+  --mode text \
+  --output /tmp/diff_report_text.json \
+  --json
+
 # Write structured diff report directly to JSON file
 paperpilot compare \
   --input tests/e2e_fixtures/real/merge_a.pdf \
@@ -89,6 +97,7 @@ curl -s -X POST http://127.0.0.1:7823/api/v1/pdf/pdf_compare \
 | `input_a` / `file1` | `--input` | `string` | Yes | Path to the baseline PDF document. |
 | `input_b` / `file2` | `--input-b` | `string` | Yes | Path to the candidate PDF document to compare against. |
 | `output` | `--output` | `string` | No | Path to write the JSON difference report (default in MCP: `diff_report.json`). |
+| `mode` | `--mode` | `string` | No | *(CLI-only)* Comparison mode: `default`/`visual` (checks extracted text and reports page 1 when text differs) or `text` (line-level `unified_diff` via `pdf_diff_bytes`, written to `--output`). MCP and REST currently use the default comparison mode regardless of `mode`. |
 
 ### Known Limitations & Troubleshooting
 - **Input Parameter Aliases**: The CLI uses `--input` and `--input-b`. MCP accepts `input_a`/`input_b`, `file_a`/`file_b`, or `file1`/`file2`. REST API supports both `file1`/`file2` and `input_a`/`input_b`.

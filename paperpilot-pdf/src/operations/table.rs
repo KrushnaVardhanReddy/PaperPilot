@@ -159,15 +159,19 @@ fn extract_tables_document(
     lopdf_doc: &mut LopdfDocument,
     options: &TableExtractOptions,
 ) -> Result<TableExtractResult, PdfError> {
-    let html_op = PdfToHtmlOperation::new();
-    let _ = html_op.execute(lopdf_doc);
+    let html_op = PdfToHtmlOperation::without_images();
+    html_op.execute(lopdf_doc)?;
     let html = {
-        let guard = html_op.extracted_html.lock().unwrap();
+        let guard = html_op
+            .extracted_html
+            .lock()
+            .map_err(|_| PdfError::Other("HTML mutex poisoned".to_string()))?;
         guard.clone().unwrap_or_default()
     };
 
     let mut tables = extract_tables_from_html(&html, options);
     if options.include_bbox {
+        populate_tight_bboxes(lopdf_doc, &mut tables);
         for t in &mut tables {
             let is_placeholder = t.bbox == [0.0, 0.0, 612.0, 792.0];
             if !is_placeholder && t.bbox[2] > 0.0 && t.bbox[3] > 0.0 {
@@ -195,6 +199,110 @@ fn extract_tables_document(
     })
 }
 
+fn populate_tight_bboxes(lopdf_doc: &LopdfDocument, tables: &mut [ExtractedTable]) {
+    if tables.is_empty() || !lopdf_doc.is_safe_for_pdf_oxide() {
+        return;
+    }
+    let bytes = match lopdf_doc.source_bytes() {
+        Some(b) => b,
+        None => return,
+    };
+    let mut pdf = match pdf_oxide::api::Pdf::from_bytes(bytes.to_vec()) {
+        Ok(p) => p,
+        Err(_) => return,
+    };
+
+    let mut page_spans_cache: std::collections::HashMap<u32, Vec<pdf_oxide::layout::TextSpan>> =
+        std::collections::HashMap::new();
+
+    for t in tables.iter_mut() {
+        let spans = page_spans_cache.entry(t.page).or_insert_with(|| {
+            if t.page == 0 {
+                return Vec::new();
+            }
+            pdf.extract_spans((t.page - 1) as usize).unwrap_or_default()
+        });
+        if spans.is_empty() {
+            continue;
+        }
+        if let Some(bbox) = compute_table_bbox_from_spans(t, spans) {
+            t.bbox = bbox;
+        }
+    }
+}
+
+fn is_significant_table_token(tok: &str) -> bool {
+    const STOP_WORDS: &[&str] = &[
+        "in", "of", "to", "is", "on", "at", "by", "as", "an", "or", "no", "if", "it", "be", "do",
+        "go", "so", "up", "we", "us", "he", "me",
+    ];
+    let lower = tok.to_ascii_lowercase();
+    if STOP_WORDS.contains(&lower.as_str()) {
+        return false;
+    }
+    tok.len() >= 3 || tok.chars().any(|c| c.is_ascii_digit())
+}
+
+fn compute_table_bbox_from_spans(
+    table: &ExtractedTable,
+    spans: &[pdf_oxide::layout::TextSpan],
+) -> Option<[f32; 4]> {
+    let mut tokens: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for cell in table
+        .headers
+        .iter()
+        .chain(table.data.iter().flat_map(|r| r.iter()))
+    {
+        let trimmed = cell.trim();
+        if is_significant_table_token(trimmed) {
+            tokens.insert(trimmed.to_string());
+        }
+        for tok in trimmed.split_whitespace() {
+            if is_significant_table_token(tok) {
+                tokens.insert(tok.to_string());
+            }
+        }
+    }
+    if tokens.is_empty() {
+        return None;
+    }
+
+    let mut min_x = f32::INFINITY;
+    let mut min_y = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    let mut matched = 0usize;
+
+    for span in spans {
+        let text = span.text.trim();
+        if text.is_empty() {
+            continue;
+        }
+        let is_match = (is_significant_table_token(text) && tokens.contains(text))
+            || text
+                .split_whitespace()
+                .any(|tok| is_significant_table_token(tok) && tokens.contains(tok));
+        if is_match {
+            let x0 = span.bbox.x;
+            let y0 = span.bbox.y;
+            let x1 = x0 + span.bbox.width;
+            let y1 = y0 + span.bbox.height;
+            if x0.is_finite() && y0.is_finite() && x1.is_finite() && y1.is_finite() {
+                min_x = min_x.min(x0);
+                min_y = min_y.min(y0);
+                max_x = max_x.max(x1);
+                max_y = max_y.max(y1);
+                matched += 1;
+            }
+        }
+    }
+
+    if matched == 0 || max_x <= min_x || max_y <= min_y {
+        return None;
+    }
+    Some([min_x, min_y, max_x - min_x, max_y - min_y])
+}
+
 pub(crate) fn extract_tables_from_html(
     html: &str,
     options: &TableExtractOptions,
@@ -212,11 +320,13 @@ pub(crate) fn extract_tables_from_html(
     let page_elements: Vec<scraper::ElementRef> = parsed_doc.select(&page_sel).collect();
     if page_elements.is_empty() {
         for table_node in parsed_doc.select(&table_sel) {
-            if let Some(t) =
-                parse_html_table_with_spans(table_node, &tr_sel, &cell_sel, 1, &mut overall_table_index)
-            {
-                tables.push(t);
-            }
+            tables.extend(parse_html_table_with_spans(
+                table_node,
+                &tr_sel,
+                &cell_sel,
+                1,
+                &mut overall_table_index,
+            ));
         }
         if tables.is_empty() {
             let lines: Vec<String> = parsed_doc
@@ -244,14 +354,15 @@ pub(crate) fn extract_tables_from_html(
 
             let mut page_has_tables = false;
             for table_node in page_elem.select(&table_sel) {
-                if let Some(t) = parse_html_table_with_spans(
+                let parsed = parse_html_table_with_spans(
                     table_node,
                     &tr_sel,
                     &cell_sel,
                     page_num,
                     &mut overall_table_index,
-                ) {
-                    tables.push(t);
+                );
+                if !parsed.is_empty() {
+                    tables.extend(parsed);
                     page_has_tables = true;
                 }
             }
@@ -271,7 +382,160 @@ pub(crate) fn extract_tables_from_html(
         }
     }
 
-    tables
+    stitch_multipage_tables(tables)
+}
+
+fn headers_match(a: &[String], b: &[String]) -> bool {
+    a.len() == b.len()
+        && !a.is_empty()
+        && a.iter()
+            .zip(b.iter())
+            .all(|(x, y)| x.trim().eq_ignore_ascii_case(y.trim()))
+}
+
+fn row_looks_like_data(row: &[String]) -> bool {
+    let non_empty: Vec<&str> = row
+        .iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if non_empty.len() < 2 {
+        return false;
+    }
+    let numeric_count = non_empty.iter().filter(|s| is_numeric_token(s)).count();
+    numeric_count >= 2 && numeric_count * 2 >= non_empty.len()
+}
+
+fn stitch_multipage_tables(tables: Vec<ExtractedTable>) -> Vec<ExtractedTable> {
+    let mut stitched: Vec<(u32, ExtractedTable)> = Vec::new();
+    for table in tables {
+        let same_page_merge = stitched.last().is_some_and(|(last_page, prev)| {
+            table.page == *last_page
+                && prev.cols > 0
+                && table.cols == prev.cols
+                && (headers_match(&prev.headers, &table.headers)
+                    || row_looks_like_data(&table.headers))
+        });
+        let multipage_merge = stitched.last().is_some_and(|(last_page, prev)| {
+            table.page == last_page.saturating_add(1)
+                && prev.cols > 0
+                && table.cols == prev.cols
+                && headers_match(&prev.headers, &table.headers)
+        });
+        if same_page_merge {
+            if let Some((_, prev)) = stitched.last_mut() {
+                if !headers_match(&prev.headers, &table.headers) && !table.headers.is_empty() {
+                    prev.data.push(table.headers);
+                }
+                prev.data.extend(table.data);
+                prev.rows = prev.data.len();
+            }
+        } else if multipage_merge {
+            if let Some((last_page, prev)) = stitched.last_mut() {
+                prev.data.extend(table.data);
+                prev.rows = prev.data.len();
+                *last_page = table.page;
+            }
+        } else {
+            stitched.push((table.page, table));
+        }
+    }
+    stitched
+        .into_iter()
+        .enumerate()
+        .map(|(idx, (_, mut t))| {
+            t.table_index = idx + 1;
+            t
+        })
+        .collect()
+}
+
+fn is_caption_row(row: &[String]) -> bool {
+    let joined = row
+        .iter()
+        .map(|c| c.trim())
+        .filter(|c| !c.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let lower = joined.to_ascii_lowercase();
+    if let Some(rest) = lower.strip_prefix("table ") {
+        let trimmed = rest.trim_start();
+        let digits: String = trimmed.chars().take_while(|c| c.is_ascii_digit()).collect();
+        if !digits.is_empty() {
+            let after_digits = trimmed[digits.len()..].trim_start();
+            return after_digits.starts_with(':');
+        }
+    }
+    false
+}
+
+fn is_numeric_token(tok: &str) -> bool {
+    let cleaned = tok.trim_matches(|c: char| matches!(c, '*' | '∗' | '†' | '‡' | '%' | ',' | '+' | '-' | '−' | '(' | ')'));
+    !cleaned.is_empty()
+        && cleaned
+            .chars()
+            .all(|c| c.is_ascii_digit() || c == '.')
+        && cleaned.chars().any(|c| c.is_ascii_digit())
+}
+
+fn unsquish_numeric_columns(headers: &mut Vec<String>, data: &mut [Vec<String>]) {
+    if data.is_empty() || headers.is_empty() {
+        return;
+    }
+    let cols = headers.len();
+    let mut split_counts: Vec<usize> = vec![1; cols];
+
+    for col in 0..cols {
+        let header_tokens: Vec<&str> = headers[col].split_whitespace().collect();
+        let k = header_tokens.len();
+        if k < 2 {
+            continue;
+        }
+        let mut saw_non_empty = false;
+        let mut all_match = true;
+        for row in data.iter() {
+            if let Some(cell) = row.get(col) {
+                let trimmed = cell.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                saw_non_empty = true;
+                let toks: Vec<&str> = trimmed.split_whitespace().collect();
+                if toks.len() != k || !toks.iter().all(|t| is_numeric_token(t)) {
+                    all_match = false;
+                    break;
+                }
+            }
+        }
+        if saw_non_empty && all_match {
+            split_counts[col] = k;
+        }
+    }
+
+    if split_counts.iter().all(|&c| c == 1) {
+        return;
+    }
+
+    let expand_row = |row: &[String]| -> Vec<String> {
+        let mut out = Vec::new();
+        for (col, &k) in split_counts.iter().enumerate() {
+            let cell = row.get(col).map(|s| s.as_str()).unwrap_or("");
+            if k == 1 {
+                out.push(cell.to_string());
+            } else {
+                let toks: Vec<&str> = cell.split_whitespace().collect();
+                for i in 0..k {
+                    out.push(toks.get(i).copied().unwrap_or("").to_string());
+                }
+            }
+        }
+        out
+    };
+
+    *headers = expand_row(headers);
+    for row in data.iter_mut() {
+        *row = expand_row(row);
+    }
 }
 
 fn parse_html_table_with_spans(
@@ -280,7 +544,7 @@ fn parse_html_table_with_spans(
     cell_sel: &Selector,
     page_num: u32,
     overall_table_index: &mut usize,
-) -> Option<ExtractedTable> {
+) -> Vec<ExtractedTable> {
     // Track active rowspans: col_idx -> (remaining_rows, cell_text)
     let mut rowspans: std::collections::HashMap<usize, (usize, String)> =
         std::collections::HashMap::new();
@@ -360,26 +624,56 @@ fn parse_html_table_with_spans(
     }
 
     if all_rows.is_empty() {
-        return None;
+        return Vec::new();
     }
 
-    *overall_table_index += 1;
-    let headers = all_rows.remove(0);
-    let data = all_rows;
-    let cols = headers
-        .len()
-        .max(data.iter().map(|r| r.len()).max().unwrap_or(0));
+    // Split on caption rows like "Table 6: ..." and drop the caption line.
+    let mut chunks: Vec<Vec<Vec<String>>> = Vec::new();
+    let mut current: Vec<Vec<String>> = Vec::new();
+    for row in all_rows {
+        if is_caption_row(&row) {
+            if !current.is_empty() {
+                chunks.push(std::mem::take(&mut current));
+            }
+        } else {
+            current.push(row);
+        }
+    }
+    if !current.is_empty() {
+        chunks.push(current);
+    }
 
-    Some(ExtractedTable {
-        page: page_num,
-        table_index: *overall_table_index,
-        bbox: [0.0, 0.0, 612.0, 792.0],
-        bbox_citation: None,
-        rows: data.len(),
-        cols,
-        headers,
-        data,
-    })
+    let mut result = Vec::new();
+    for mut chunk in chunks {
+        if chunk.is_empty() {
+            continue;
+        }
+        let mut headers = chunk.remove(0);
+        let mut data = chunk;
+        let cols = headers
+            .len()
+            .max(data.iter().map(|r| r.len()).max().unwrap_or(0));
+        headers.resize(cols, String::new());
+        for row in &mut data {
+            row.resize(cols, String::new());
+        }
+        unsquish_numeric_columns(&mut headers, &mut data);
+        let final_cols = headers
+            .len()
+            .max(data.iter().map(|r| r.len()).max().unwrap_or(0));
+        *overall_table_index += 1;
+        result.push(ExtractedTable {
+            page: page_num,
+            table_index: *overall_table_index,
+            bbox: [0.0, 0.0, 612.0, 792.0],
+            bbox_citation: None,
+            rows: data.len(),
+            cols: final_cols,
+            headers,
+            data,
+        });
+    }
+    result
 }
 
 fn split_whitespace_columns(line: &str) -> Vec<String> {
@@ -645,5 +939,126 @@ mod tests {
         assert_eq!(tables[0].headers, vec!["Metric", "2025", "2025"]);
         assert_eq!(tables[0].data[0], vec!["Metric", "Q1", "Q2"]);
         assert_eq!(tables[0].data[1], vec!["Users", "100", "150"]);
+    }
+
+    #[test]
+    fn test_extract_tables_include_bbox() {
+        let pdf_bytes = include_bytes!("../../../tests/fixtures/simple.pdf");
+        let opts_false = TableExtractOptions {
+            include_bbox: false,
+            ..Default::default()
+        };
+        let opts_true = TableExtractOptions {
+            include_bbox: true,
+            ..Default::default()
+        };
+
+        let res_false = extract_tables_bytes(pdf_bytes, &opts_false).unwrap();
+        for t in &res_false.tables {
+            assert!(t.bbox_citation.is_none(), "include_bbox=false must omit bbox_citation");
+        }
+
+        let res_true = extract_tables_bytes(pdf_bytes, &opts_true).unwrap();
+        assert_eq!(res_false.total_tables, res_true.total_tables);
+        for t in &res_true.tables {
+            if let Some(ref b) = t.bbox_citation {
+                assert!(b.page >= 1);
+                assert!(b.x.is_finite() && b.y.is_finite());
+                assert!(b.w.is_finite() && b.w >= 0.0);
+                assert!(b.h.is_finite() && b.h >= 0.0);
+            }
+        }
+    }
+
+    #[test]
+    fn test_normalize_ragged_rows_to_uniform_columns() {
+        let html = r#"
+        <div class="page" data-page="1">
+            <table>
+                <tr>
+                    <th>Col A</th>
+                    <th>Col B</th>
+                    <th>Col C</th>
+                </tr>
+                <tr>
+                    <td>1</td>
+                </tr>
+                <tr>
+                    <td>2</td>
+                    <td>3</td>
+                </tr>
+                <tr>
+                    <td>4</td>
+                    <td>5</td>
+                    <td>6</td>
+                </tr>
+            </table>
+        </div>
+        "#;
+        let tables = extract_tables_from_html(html, &TableExtractOptions::default());
+        assert_eq!(tables.len(), 1);
+        assert_eq!(tables[0].cols, 3);
+        assert_eq!(tables[0].headers, vec!["Col A", "Col B", "Col C"]);
+        assert_eq!(tables[0].data.len(), 3);
+        assert_eq!(tables[0].data[0], vec!["1", "", ""]);
+        assert_eq!(tables[0].data[1], vec!["2", "3", ""]);
+        assert_eq!(tables[0].data[2], vec!["4", "5", "6"]);
+    }
+
+    #[test]
+    fn test_colspan_and_trailing_rowspan_expansion() {
+        let html = r#"
+        <div class="page" data-page="1">
+            <table>
+                <tr>
+                    <th colspan="2">Item</th>
+                    <th rowspan="3">Status</th>
+                </tr>
+                <tr>
+                    <td>Alpha</td>
+                    <td>10</td>
+                </tr>
+                <tr>
+                    <td>Beta</td>
+                    <td>20</td>
+                </tr>
+            </table>
+        </div>
+        "#;
+        let tables = extract_tables_from_html(html, &TableExtractOptions::default());
+        assert_eq!(tables.len(), 1);
+        assert_eq!(tables[0].cols, 3);
+        assert_eq!(tables[0].headers, vec!["Item", "Item", "Status"]);
+        assert_eq!(tables[0].data[0], vec!["Alpha", "10", "Status"]);
+        assert_eq!(tables[0].data[1], vec!["Beta", "20", "Status"]);
+    }
+
+    #[test]
+    fn test_stitch_multipage_tables_deduplicates_repeated_headers() {
+        let html = r#"
+        <div class="page" data-page="1">
+            <table>
+                <tr><th>ID</th><th>Name</th><th>Score</th></tr>
+                <tr><td>1</td><td>Alice</td><td>95</td></tr>
+                <tr><td>2</td><td>Bob</td><td>88</td></tr>
+            </table>
+        </div>
+        <div class="page" data-page="2">
+            <table>
+                <tr><th>ID</th><th>Name</th><th>Score</th></tr>
+                <tr><td>3</td><td>Charlie</td><td>91</td></tr>
+                <tr><td>4</td><td>Dana</td><td>84</td></tr>
+            </table>
+        </div>
+        "#;
+        let tables = extract_tables_from_html(html, &TableExtractOptions::default());
+        assert_eq!(tables.len(), 1, "Consecutive pages with identical headers should stitch into 1 table");
+        assert_eq!(tables[0].page, 1);
+        assert_eq!(tables[0].cols, 3);
+        assert_eq!(tables[0].headers, vec!["ID", "Name", "Score"]);
+        assert_eq!(tables[0].rows, 4, "Repeated header row should be deduplicated");
+        assert_eq!(tables[0].data[0], vec!["1", "Alice", "95"]);
+        assert_eq!(tables[0].data[2], vec!["3", "Charlie", "91"]);
+        assert_eq!(tables[0].data[3], vec!["4", "Dana", "84"]);
     }
 }

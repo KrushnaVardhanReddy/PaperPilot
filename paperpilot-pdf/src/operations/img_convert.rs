@@ -26,7 +26,7 @@ pub fn img_convert_bytes(
 
     // If input is a PDF document, validate and pass through for E2E pipeline compatibility
     if input_bytes.starts_with(b"%PDF") {
-        let _doc = lopdf::Document::load_mem(input_bytes)
+        let _doc = crate::operations::repair::RepairOperation::load_document_resilient(input_bytes)
             .map_err(|e| PdfError::ParseError(format!("Invalid PDF: {:?}", e)))?;
         return Ok(input_bytes.to_vec());
     }

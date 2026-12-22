@@ -274,6 +274,22 @@ pub enum Commands {
         #[arg(long, default_value_t = false)]
         include_bbox: bool,
     },
+    /// PDF/UA Accessibility Linter: Audit a PDF against PDF/UA-1 (ISO 14289-1) accessibility requirements
+    #[command(name = "pdf-ua-lint")]
+    PdfUaLint {
+        #[arg(long)]
+        input: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+    },
+    /// PDF Steganographic Fingerprint: Embed or extract an invisible HMAC-SHA256 recipient fingerprint in a PDF
+    #[command(name = "pdf-fingerprint")]
+    PdfFingerprint {
+        #[arg(long)]
+        input: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+    },
     /// Declarative multi-step document workflow execution
     Run {
         /// TOML .ppflow or JSON recipe
@@ -612,6 +628,8 @@ pub enum ExtractionCommands {
         input_b: PathBuf,
         #[arg(long)]
         output: Option<PathBuf>,
+        #[arg(long)]
+        mode: Option<String>,
     },
     /// OCR Text Recognition: Run OCR on scanned pages [Input: .pdf | Output: .txt / .pdf]
     Ocr {
@@ -918,6 +936,9 @@ pub enum ExtendedPdfCommands {
         /// Page selection (1-based inclusive, e.g. "3" or "1-5,10")
         #[arg(long)]
         pages: Option<String>,
+        /// Output JSON including bounding-box citations (page, x, y, w, h)
+        #[arg(long, default_value_t = false)]
+        include_bbox: bool,
     },
     #[command(name = "pdf-to-json")]
     PdfToJson {

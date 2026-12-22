@@ -389,7 +389,10 @@ pub struct PdfStitchCanvasJsonRequest {}
 pub struct PdfToHtmlJsonRequest {}
 
 #[derive(Serialize, Deserialize, ToSchema)]
-pub struct PdfToMarkdownJsonRequest {}
+pub struct PdfToMarkdownJsonRequest {
+    #[schema(example = false)]
+    pub include_bbox: Option<bool>,
+}
 
 #[derive(Serialize, Deserialize, ToSchema)]
 pub struct PdfToJsonJsonRequest {}
@@ -482,7 +485,18 @@ pub struct PdfChunkJsonRequest {
     pub strip_boilerplate: Option<bool>,
     #[schema(example = true)]
     pub break_on_headings: Option<bool>,
+    #[schema(example = false)]
+    pub include_bbox: Option<bool>,
     pub output: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct ChunkBoundingBoxSchema {
+    pub page: u32,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -493,6 +507,8 @@ pub struct DocumentChunkSchema {
     pub estimated_tokens: usize,
     pub text: String,
     pub headings_context: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bbox: Option<ChunkBoundingBoxSchema>,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -3656,13 +3672,14 @@ pub async fn pdf_chunk_endpoint(req: axum::extract::Request) -> impl IntoRespons
         let overlap_tokens = payload.overlap_tokens.unwrap_or(50);
         let strip_boilerplate = payload.strip_boilerplate.unwrap_or(true);
         let break_on_headings = payload.break_on_headings.unwrap_or(true);
+        let include_bbox = payload.include_bbox.unwrap_or(false);
 
         let options = paperpilot_pdf::operations::pdf_chunk::ChunkOptions {
             target_tokens,
             overlap_tokens,
             strip_boilerplate,
             break_on_headings,
-            include_bbox: false,
+            include_bbox,
         };
 
         let doc_source =
@@ -3969,4 +3986,32 @@ pub async fn ocr_image(req: axum::extract::Request) -> impl IntoResponse {
 )]
 pub async fn to_tree(req: axum::extract::Request) -> impl IntoResponse {
     handle_tool(Path("to_tree".to_string()), req).await
+}
+/// PDF/UA Accessibility Linter [Audit a PDF against PDF/UA-1 (ISO 14289-1) accessibility requirements] [Input: .pdf | Output: .json]
+#[utoipa::path(
+    post,
+    path = "/api/v1/pdf/ua-lint",
+    tag = "PDF Operations",
+    responses(
+        (status = 200, description = "PDF/UA Accessibility Linter completed", body = ApiResponse),
+        (status = 400, description = "Invalid request arguments"),
+        (status = 500, description = "Execution error")
+    )
+)]
+pub async fn pdf_ua_lint(req: axum::extract::Request) -> impl IntoResponse {
+    handle_tool(Path("pdf_ua_lint".to_string()), req).await
+}
+/// PDF Steganographic Fingerprint [Embed or extract an invisible HMAC-SHA256 recipient fingerprint in a PDF] [Input: .pdf | Output: .pdf]
+#[utoipa::path(
+    post,
+    path = "/api/v1/pdf/fingerprint",
+    tag = "PDF Operations",
+    responses(
+        (status = 200, description = "PDF Steganographic Fingerprint completed", body = ApiResponse),
+        (status = 400, description = "Invalid request arguments"),
+        (status = 500, description = "Execution error")
+    )
+)]
+pub async fn pdf_fingerprint(req: axum::extract::Request) -> impl IntoResponse {
+    handle_tool(Path("pdf_fingerprint".to_string()), req).await
 }

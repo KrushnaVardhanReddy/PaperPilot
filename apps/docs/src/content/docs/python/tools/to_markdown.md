@@ -16,17 +16,18 @@ Extracts text, headings, and document structure from a PDF and formats it as Mar
 ### Inputs & Outputs
 
 ```python
-to_markdown(pdf: bytes) -> str
-to_markdown_bytes(pdf: bytes) -> str
+to_markdown(pdf: bytes, include_bbox: bool = False) -> str
+to_markdown_bytes(data: bytes, format: str | None = None) -> str
 ```
 
 #### Parameters
 - `pdf` *(`bytes`, required)*: Input PDF document as raw `bytes`.
+- `include_bbox` *(`bool`, default: `False`)*: *(v0.13.0+, Spec 200)* Supported on `to_markdown` and `document_to_markdown`. When `True`, returns JSON with a `markdown` field and a `bboxes` array (`{"markdown": ..., "bboxes": [...]}`).
 
 #### Returns
-- `str` — Markdown representation of the PDF.
+- `str` — Markdown representation of the PDF, or a JSON string containing `markdown` and a `bboxes` array when `include_bbox=True`.
 
-> **Note**: `to_markdown_bytes` is an explicit `_bytes` alias for `to_markdown` with identical parameters and return type.
+> **Note**: `to_markdown_bytes` accepts `(data, format=None)` and does not expose `include_bbox`. `format` selects the *input* format (`None` auto-detects PDF bytes; passing `"markdown"` treats the input as Markdown). Use `to_markdown(..., include_bbox=True)` or `document_to_markdown(..., include_bbox=True)` for bounding-box citations.
 
 ---
 
@@ -40,4 +41,8 @@ with open("document.pdf", "rb") as f:
 
 md = paperpilot.to_markdown(pdf)
 print(md)
+
+# With bounding-box citations (returns JSON with markdown and a bboxes array)
+md_with_bbox = paperpilot.to_markdown(pdf, include_bbox=True)
+print(md_with_bbox)
 ```
