@@ -939,6 +939,9 @@ pub enum ExtendedPdfCommands {
         /// Output JSON including bounding-box citations (page, x, y, w, h)
         #[arg(long, default_value_t = false)]
         include_bbox: bool,
+        /// Extract LaTeX equations from PDF inputs (appends '## Extracted Equations' or 'equations' JSON field)
+        #[arg(long, default_value_t = false)]
+        extract_math: bool,
     },
     #[command(name = "pdf-to-json")]
     PdfToJson {

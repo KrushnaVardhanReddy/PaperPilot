@@ -176,7 +176,7 @@ fn compress<'py>(
 /// When `page_chunks=True`, returns a list of per-page dicts (`page`, `text`, `char_count`).
 /// When `split_pages=True`, returns a list of per-page Markdown strings.
 #[pyfunction]
-#[pyo3(signature = (data, format=None, page_chunks=false, split_pages=false, pages=None, include_bbox=false))]
+#[pyo3(signature = (data, format=None, page_chunks=false, split_pages=false, pages=None, include_bbox=false, extract_math=false))]
 fn to_markdown<'py>(
     py: Python<'py>,
     data: Vec<u8>,
@@ -185,6 +185,7 @@ fn to_markdown<'py>(
     split_pages: bool,
     pages: Option<String>,
     include_bbox: bool,
+    extract_math: bool,
 ) -> PyResult<Py<PyAny>> {
     if page_chunks {
         if pages.is_some() {
@@ -207,12 +208,18 @@ fn to_markdown<'py>(
             .map_err(map_pdf_err)?;
         return Ok(pages.into_pyobject(py)?.into_any().unbind());
     }
-    let md = if include_bbox && pages.is_none() {
+    if (include_bbox || extract_math) && pages.is_some() {
+        return Err(pyo3::exceptions::PyValueError::new_err(
+            "include_bbox and extract_math cannot be combined with pages",
+        ));
+    }
+    let md = if include_bbox || extract_math {
         py.allow_threads(|| {
-            paperpilot_pdf::operations::multiformat::to_markdown_with_options(
+            paperpilot_pdf::operations::multiformat::to_markdown_with_math_options(
                 &data,
                 format.as_deref(),
-                true,
+                include_bbox,
+                extract_math,
             )
         })
         .map_err(map_pdf_err)?
@@ -231,7 +238,7 @@ fn to_markdown<'py>(
 
 /// Alias for `to_markdown`: convert a document (PDF, Office, Web, Data, Image) to Markdown.
 #[pyfunction]
-#[pyo3(signature = (data, format=None, page_chunks=false, split_pages=false, pages=None, include_bbox=false))]
+#[pyo3(signature = (data, format=None, page_chunks=false, split_pages=false, pages=None, include_bbox=false, extract_math=false))]
 fn document_to_markdown<'py>(
     py: Python<'py>,
     data: Vec<u8>,
@@ -240,8 +247,18 @@ fn document_to_markdown<'py>(
     split_pages: bool,
     pages: Option<String>,
     include_bbox: bool,
+    extract_math: bool,
 ) -> PyResult<Py<PyAny>> {
-    to_markdown(py, data, format, page_chunks, split_pages, pages, include_bbox)
+    to_markdown(
+        py,
+        data,
+        format,
+        page_chunks,
+        split_pages,
+        pages,
+        include_bbox,
+        extract_math,
+    )
 }
 
 #[pyclass(unsendable)]

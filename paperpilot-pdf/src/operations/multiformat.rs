@@ -177,11 +177,46 @@ pub fn to_markdown_with_options(
     format_hint: Option<&str>,
     include_bbox: bool,
 ) -> OperationResult<String> {
-    let markdown = to_markdown_bytes(data, format_hint)?;
-    if !include_bbox {
+    to_markdown_with_math_options(data, format_hint, include_bbox, false)
+}
+
+fn format_equations_markdown(
+    equations: &[crate::operations::math_latex::ExtractedEquation],
+) -> String {
+    if equations.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("\n\n## Extracted Equations\n\n");
+    for eq in equations {
+        if let Some(ref num) = eq.equation_number {
+            out.push_str(&format!("- (p. {}, {}) {}\n", eq.page, num, eq.latex));
+        } else {
+            out.push_str(&format!("- (p. {}) {}\n", eq.page, eq.latex));
+        }
+    }
+    out
+}
+
+pub fn to_markdown_with_math_options(
+    data: &[u8],
+    format_hint: Option<&str>,
+    include_bbox: bool,
+    extract_math: bool,
+) -> OperationResult<String> {
+    let mut markdown = to_markdown_bytes(data, format_hint)?;
+    if !include_bbox && !extract_math {
         return Ok(markdown);
     }
     let fmt = detect_format(data, format_hint)?;
+    let equations = if extract_math && fmt == DocumentFormat::Pdf {
+        crate::operations::math_latex::extract_equations_bytes(data, None)?
+    } else {
+        Vec::new()
+    };
+    if !include_bbox {
+        markdown.push_str(&format_equations_markdown(&equations));
+        return Ok(markdown);
+    }
     let bboxes: Vec<crate::operations::to_tree::BBox> = if fmt == DocumentFormat::Pdf {
         if let Ok(doc) = crate::operations::repair::RepairOperation::load_document_resilient(data) {
             let total_pages = doc.get_pages().len() as u32;
@@ -194,10 +229,18 @@ pub fn to_markdown_with_options(
     } else {
         Vec::new()
     };
-    let payload = serde_json::json!({
-        "markdown": markdown,
-        "bboxes": bboxes,
-    });
+    let payload = if extract_math {
+        serde_json::json!({
+            "markdown": markdown,
+            "bboxes": bboxes,
+            "equations": equations,
+        })
+    } else {
+        serde_json::json!({
+            "markdown": markdown,
+            "bboxes": bboxes,
+        })
+    };
     serde_json::to_string(&payload)
         .map_err(|e| paperpilot_core::error::PdfError::InvalidFormat(e.to_string()))
 }
@@ -1304,5 +1347,32 @@ mod tests {
             assert!(w.is_finite() && w >= 0.0);
             assert!(h.is_finite() && h >= 0.0);
         }
+    }
+
+    #[test]
+    fn test_to_markdown_with_math_options_extract_math() {
+        let pdf_bytes = include_bytes!("../../../tests/fixtures/math/1706.03762.pdf");
+        let legacy = to_markdown_bytes(pdf_bytes, Some("pdf")).unwrap();
+        let opt_false = to_markdown_with_math_options(pdf_bytes, Some("pdf"), false, false).unwrap();
+        assert_eq!(legacy, opt_false, "extract_math=false must be byte-identical");
+
+        let opt_math = to_markdown_with_math_options(pdf_bytes, Some("pdf"), false, true).unwrap();
+        assert!(
+            opt_math.starts_with(&legacy),
+            "extract_math=true must preserve existing markdown output"
+        );
+        assert!(
+            opt_math.contains("## Extracted Equations"),
+            "extract_math=true must append '## Extracted Equations' on math PDF"
+        );
+
+        let opt_both = to_markdown_with_math_options(pdf_bytes, Some("pdf"), true, true).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&opt_both).unwrap();
+        assert!(parsed["markdown"].is_string());
+        assert!(parsed["bboxes"].is_array());
+        let equations = parsed["equations"]
+            .as_array()
+            .expect("equations must be array when extract_math=true and include_bbox=true");
+        assert!(!equations.is_empty(), "math PDF should emit at least one equation");
     }
 }

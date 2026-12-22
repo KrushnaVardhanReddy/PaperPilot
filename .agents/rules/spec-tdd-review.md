@@ -35,6 +35,8 @@ Audit strictly for high-impact Rust and domain-specific issues:
    - Redundant page passes (e.g., calling `extract_spans` more than once per page), unnecessary `.clone()`s inside hot loops, and avoidable heap allocations.
 5. **Idiomatic Rust & Maintainability**:
    - Error propagation (`?` vs. silent swallowing), overly complex state machines, and unclear invariants (skip formatting or clippy-style nitpicks).
+6. **Svelte / TypeScript / UI (when frontend files change)**:
+   - Svelte 5 runes reactivity (`$state`, `$derived`, `$effect`), missing control-to-context wiring (e.g., `OperationsPanel.svelte` → `operationArgsBuilder.ts`), TypeScript type mismatches, null/empty/loading states, and keyboard/hover accessibility.
 
 Output structured Markdown with exact `file:line` references:
 - **Walkthrough & Summary** (concise architectural overview of the changes)
