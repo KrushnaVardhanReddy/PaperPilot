@@ -14,19 +14,29 @@
   let selectedIndex = $state(0);
   let searchInputRef: HTMLInputElement | null = $state(null);
 
+  function closeModal() {
+    isOpen = false;
+    onClose?.();
+  }
+
   let filteredTools = $derived.by(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) {
-      return ALL_101_TOOLS.slice(0, 15);
-    }
-    return ALL_101_TOOLS.filter((tool: CatalogTool) => {
-      return (
-        tool.name.toLowerCase().includes(q) ||
-        tool.id.toLowerCase().includes(q) ||
-        tool.description.toLowerCase().includes(q) ||
-        tool.categoryLabel.toLowerCase().includes(q)
-      );
+    const matches = !q
+      ? [...ALL_101_TOOLS]
+      : ALL_101_TOOLS.filter((tool: CatalogTool) => {
+          return (
+            tool.name.toLowerCase().includes(q) ||
+            tool.id.toLowerCase().includes(q) ||
+            tool.description.toLowerCase().includes(q) ||
+            tool.categoryLabel.toLowerCase().includes(q)
+          );
+        });
+    matches.sort((a, b) => {
+      const aDesktop = a.runtime === 'desktop' ? 1 : 0;
+      const bDesktop = b.runtime === 'desktop' ? 1 : 0;
+      return aDesktop - bDesktop;
     });
+    return !q ? matches.slice(0, 15) : matches;
   });
 
   $effect(() => {
@@ -44,7 +54,7 @@
 
     if (e.key === 'Escape') {
       e.preventDefault();
-      onClose();
+      closeModal();
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
       if (filteredTools.length > 0) {
@@ -66,12 +76,12 @@
 
   function handleSelect(tool: CatalogTool) {
     if (tool.runtime === 'desktop' && onOpenDesktopModal) {
-      onClose();
+      closeModal();
       onOpenDesktopModal();
       return;
     }
     selectToolAndScroll(tool.id, tool.wasmToolId);
-    onClose();
+    closeModal();
   }
 
   onMount(() => {
@@ -91,7 +101,7 @@
 <svelte:window onkeydown={handleKeyDown} />
 
 {#if isOpen}
-  <div class="finder-backdrop" onclick={onClose} role="presentation">
+  <div class="finder-backdrop" onclick={closeModal} role="presentation">
     <!-- svelte-ignore a11y_interactive_supports_focus -->
     <div
       class="finder-modal"
@@ -110,7 +120,7 @@
           placeholder="Search all 101 tools... (e.g. Merge, Edit Text, OCR, Compress, Watermark)"
           bind:value={searchQuery}
         />
-        <span class="esc-badge" onclick={onClose} role="button" tabindex="0">ESC</span>
+        <span class="esc-badge" onclick={closeModal} role="button" tabindex="0">ESC</span>
       </div>
 
       <div class="finder-body">
