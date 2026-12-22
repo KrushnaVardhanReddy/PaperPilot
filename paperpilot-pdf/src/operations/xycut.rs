@@ -206,11 +206,15 @@ fn median_line_height(lines: &[TextLine]) -> f32 {
     heights[heights.len() / 2]
 }
 
-/// Normalizes contiguous ASCII digit runs (`\d+`) to `#` and trims whitespace.
+/// Normalizes contiguous ASCII digit runs (`\d+`) to `#`, strips inline
+/// Markdown emphasis markers (`*`, `_`), and trims whitespace.
 pub(crate) fn normalize_digits(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut in_digits = false;
     for ch in s.trim().chars() {
+        if matches!(ch, '*' | '_') {
+            continue;
+        }
         if ch.is_ascii_digit() {
             if !in_digits {
                 out.push('#');
@@ -241,8 +245,8 @@ pub(crate) fn detect_repeating_margin_headers_footers(
         }
         let lines = group_spans_into_lines(spans);
         for line in lines {
-            let in_top_margin = line.y0 > page_height * 0.92;
-            let in_bottom_margin = line.y1 < page_height * 0.08;
+            let in_top_margin = line.y0 > page_height * 0.88;
+            let in_bottom_margin = line.y1 < page_height * 0.12;
             if !in_top_margin && !in_bottom_margin {
                 continue;
             }
