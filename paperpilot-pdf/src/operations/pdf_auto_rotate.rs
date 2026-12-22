@@ -96,7 +96,8 @@ pub fn pdf_auto_rotate_bytes(
     options: &PdfAutoRotateOptions,
 ) -> Result<Vec<u8>, PdfError> {
     let mut doc =
-        lopdf::Document::load_mem(input_bytes).map_err(|e| PdfError::ParseError(e.to_string()))?;
+        crate::operations::repair::RepairOperation::load_document_resilient(input_bytes)
+            .map_err(|e| PdfError::ParseError(e.to_string()))?;
 
     let pages = doc.get_pages();
 
@@ -283,5 +284,49 @@ mod tests {
             Err(PdfError::ParseError(_)) => (),
             _ => panic!("Expected ParseError"),
         }
+    }
+
+    #[test]
+    fn test_auto_rotate_heals_corrupted_xref() {
+        let media_box = vec![
+            lopdf::Object::Real(0.0),
+            lopdf::Object::Real(0.0),
+            lopdf::Object::Real(595.0),
+            lopdf::Object::Real(842.0),
+        ];
+        let mut corrupted = create_test_doc(media_box);
+        // Corrupt the xref / startxref section so raw lopdf::Document::load_mem fails
+        if let Some(pos) = corrupted.windows(4).rposition(|w| w == b"xref") {
+            corrupted.truncate(pos);
+            corrupted.extend_from_slice(b"xref\n0 1\n9999999999 00000 n \nstartxref\n999999\n%%EOF\n");
+        } else {
+            panic!("Expected xref section in generated test PDF");
+        }
+
+        let options = PdfAutoRotateOptions {
+            target_orientation: "portrait".to_string(),
+            pages: None,
+        };
+
+        let result_bytes = pdf_auto_rotate_bytes(&corrupted, &options)
+            .expect("auto_rotate should heal PDF with corrupted xref");
+        assert!(!result_bytes.is_empty());
+    }
+
+    #[test]
+    fn test_auto_rotate_heals_real_fixture_with_junk_prefix() {
+        let fixture_path = std::path::Path::new("../tests/fixtures/simple.pdf");
+        let raw = std::fs::read(fixture_path).expect("tests/fixtures/simple.pdf should exist");
+        let mut corrupted = b"GARBAGE_HEADER\n".to_vec();
+        corrupted.extend_from_slice(&raw);
+
+        let options = PdfAutoRotateOptions {
+            target_orientation: "portrait".to_string(),
+            pages: None,
+        };
+
+        let result_bytes = pdf_auto_rotate_bytes(&corrupted, &options)
+            .expect("auto_rotate should heal real fixture PDF with junk prefix");
+        assert!(result_bytes.starts_with(b"%PDF-"));
     }
 }

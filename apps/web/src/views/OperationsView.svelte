@@ -5,6 +5,7 @@
   import { getToolRouteById, resolveToolRoute } from '../lib/toolRoutes';
   import DropZone from '../components/DropZone.svelte';
   import ToolDocsPanel from '../components/ToolDocsPanel.svelte';
+  import VisualPreviewCanvas from '../components/VisualPreviewCanvas.svelte';
 
   const DEFAULT_TITLE = 'PaperPilot — 100% Private Client-Side PDF & Document Tools (No Upload)';
   const DEFAULT_DESCRIPTION = '100% private client-side PDF and document tools powered by WebAssembly. Zero file uploads.';
@@ -167,6 +168,7 @@
     { id: 'pdf_timestamp', title: 'Cryptographic Timestamp', icon: '⏱️', category: 'security', releaseStatus: 'preview', description: 'Apply cryptographic document timestamping to prove existence at a specific time' },
     { id: 'pdf_change_permissions', title: 'Permissions', icon: '🛡️', category: 'security', releaseStatus: 'preview', description: 'Configure fine-grained PDF permission flags (printing, copying, annotations)' },
     { id: 'img_redact', title: 'Redact Image', icon: '⬛', category: 'security', releaseStatus: 'preview', description: 'Burn permanent opaque redaction boxes over sensitive image regions' },
+    { id: 'pdf_fingerprint', title: 'PDF Steganographic Fingerprint', icon: 'fingerprint', category: 'security', releaseStatus: 'preview', description: 'Embed or extract an invisible HMAC-SHA256 recipient fingerprint in a PDF' },
 
     { id: 'pdf_to_epub', title: 'PDF to EPUB', icon: '📚', category: 'convert', releaseStatus: 'preview', description: 'Convert PDF text and structure into a reflowable EPUB eBook format' },
     { id: 'pdf_extract_patterns', title: 'Extract Patterns', icon: '🔎', category: 'convert', releaseStatus: 'preview', description: 'Extract structured data, regex patterns (emails, URLs, phones), and keywords' },
@@ -178,6 +180,7 @@
     { id: 'img_convert', title: 'Convert Image', icon: '🔄', category: 'convert', releaseStatus: 'preview', description: 'Convert image formats between PNG, JPEG, WebP, BMP, and TIFF' },
     { id: 'img_crop_to_content', title: 'Crop to Content', icon: '✂️', category: 'convert', releaseStatus: 'preview', description: 'Automatically trim empty borders and margins around visual content' },
     { id: 'to_tree', title: 'Document to Tree', icon: '🌳', category: 'convert', releaseStatus: 'preview', description: 'Build a deterministic hierarchical bookmark and heading tree index with page ranges and token estimates for vectorless RAG.' },
+    { id: 'pdf_ua_lint', title: 'PDF/UA Accessibility Linter', icon: 'shield-check', category: 'convert', releaseStatus: 'preview', description: 'Audit a PDF against PDF/UA-1 (ISO 14289-1) accessibility requirements' },
   ];
 
   const currentToolObj = $derived(tools.find((t) => t.id === activeTool));
@@ -1554,6 +1557,8 @@ let metadataFile: File | null = $state(null);
                 <input id="rotatePages" type="text" bind:value={rotatePages} placeholder="all" />
             </div>
 
+            <VisualPreviewCanvas mode="rotate" fileName={rotateFiles[0].name} angle={rotateAngle} />
+
             <button class="action-btn" onclick={handleRotate} disabled={isProcessing}>
                 {isProcessing ? 'Processing...' : `Rotate & Download (${rotateFiles.length} file${rotateFiles.length > 1 ? 's' : ''})`}
             </button>
@@ -1638,6 +1643,8 @@ let metadataFile: File | null = $state(null);
                 <label for="watermarkText">Watermark Text</label>
                 <input id="watermarkText" type="text" bind:value={watermarkText} />
             </div>
+
+            <VisualPreviewCanvas mode="watermark" fileName={watermarkFiles[0].name} watermarkText={watermarkText || 'CONFIDENTIAL'} />
 
             <button class="action-btn" onclick={handleWatermark} disabled={isProcessing || !watermarkText}>
                 {isProcessing ? 'Processing...' : `Watermark & Download (${watermarkFiles.length} file${watermarkFiles.length > 1 ? 's' : ''})`}
@@ -1996,6 +2003,9 @@ let metadataFile: File | null = $state(null);
                     <option value="top-right">Top Right</option>
                 </select>
             </div>
+
+            <VisualPreviewCanvas mode="bates" fileName={pageNumbersFile.name} batesLabel={pageNumbersFormat || 'Page 1'} batesPosition={pageNumbersPosition as 'bottom-center' | 'bottom-right' | 'top-center' | 'top-right'} />
+
             <button class="action-btn" onclick={handlePageNumbers} disabled={isProcessing}>
                 {isProcessing ? 'Processing...' : 'Add Numbers & Download'}
             </button>
@@ -2869,6 +2879,9 @@ let metadataFile: File | null = $state(null);
                     <input id="redH" type="number" min="10" bind:value={redactBoxH} style="width: 100%; padding: 6px;" />
                 </div>
             </div>
+
+            <VisualPreviewCanvas mode="redact" fileName={redactImageFile.name} imageFile={redactImageFile} redactX={redactBoxX} redactY={redactBoxY} redactW={redactBoxW} redactH={redactBoxH} />
+
             <button class="action-btn" onclick={handleRedactImage} disabled={isProcessing}>
                 {isProcessing ? 'Processing...' : 'Burn Permanent Redaction'}
             </button>

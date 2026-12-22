@@ -144,10 +144,12 @@ pub fn handle_compare(
     input: &std::path::Path,
     input_b: &std::path::Path,
     output: Option<&std::path::Path>,
+    mode: Option<&str>,
 ) -> OperationResult<()> {
     let mut doc = super::load_document(input)?;
     let mut op = paperpilot_pdf::operations::compare::CompareOperation::new();
     op.input_b = Some(input_b.to_string_lossy().to_string());
+    op.mode = mode.map(|m| m.to_string());
     op.execute(&mut doc)?;
 
     if let Some(out) = output {

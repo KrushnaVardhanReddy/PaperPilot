@@ -684,4 +684,20 @@ describe('operationArgsBuilder', () => {
             output: '/docs/test_tree.json'
         });
     });
+
+    it('builds args for pdf_ua_lint', async () => {
+        const args = await buildOperationArgs('pdf_ua_lint', defaultContext);
+        expect(args).toEqual({
+            input: '/docs/test.pdf',
+            output: '/docs/test_output.json'
+        });
+    });
+
+    it('builds args for pdf_fingerprint', async () => {
+        const args = await buildOperationArgs('pdf_fingerprint', defaultContext);
+        expect(args).toEqual({
+            input: '/docs/test.pdf',
+            output: '/docs/test_output.pdf'
+        });
+    });
 });

@@ -2,16 +2,27 @@
 
 > **Single Source of Truth** for resuming work on PaperPilot.  
 > Start any new agent or human session by reading this document.  
-> **Date of Last Update:** December 17, 2026
+> **Date of Last Update:** December 20, 2026
 >
-> **Active Target (Milestone: `v0.12.0` — In Progress; `v0.11.0`–`v0.11.2` Released):**
+> **Active Target (Milestone: `v0.13.0` — Ready to Ship; `v0.12.0` Released):**
 > 1. **`v0.11.0`–`v0.11.2` Completed & Published**: Unified multi-format ingestion (PDF, DOCX, PPTX, XLSX, HTML, EPUB, CSV, JSON, MD, TXT, XML, Images), LaTeX math & complex table reconstruction, `page_chunks=True` streaming, `document_to_markdown` alias across Python/CLI/REST/MCP/Desktop UI, LangChain `BaseLoader` + `PaperPilotDirectoryLoader`, PyPI releases (`usepaperpilot==0.11.1`, `langchain-paperpilot==0.11.1`, `llama-index-readers-paperpilot==0.11.2`, `haystack-paperpilot==0.11.2`), interactive WASM blog + Colab notebooks, **Vectorless Tree-Traversal RAG (`to_tree`)** across all 5 interfaces + Python SDK, optional **`bbox` citations** (`specs/185-v012-bbox-citations/`), **public accuracy benchmarks** (`specs/186-v012-accuracy-benchmarks/`), Python release benchmarks (`0.68ms–3.2ms`), QPDF edge-case corpus QA (`519/519` passing + `/ObjStm` cycle fix), Desktop E2E (`16/16` passing), SEO/`llms.txt` updates, and Dependabot PRs #412–#416 synced.
-> 2. **`v0.12.0` In Progress (`feature/v0.12.0`)**:
->    - **Pluggable `OcrBackend` Trait** (`specs/187-v012-pluggable-ocr-backend/spec.md`): Implemented `OcrBackend` trait with `OcrsBackend` default and `OcrOperationImpl::with_backend`.
->    - **Full PAdES / X.509 Cryptographic Signing & Verification** (`specs/188-v012-pades-x509-signing/spec.md`): Implemented `SigningConfig`, `SignatureVerificationResult`, `sign_pdf_bytes`, and `verify_signatures`.
->    - **`paperpilot-pdf --lib`**: 268 passing tests.
+> 2. **`v0.13.0` Ready to Ship (All 15 packages bumped to `0.13.0`)**:
+>    - **Verso/recto running header filtering & column-break ordering** (`xycut.rs`).
+>    - **Cross-page running header/footer frequency pass** (`Spec 195`).
+>    - **Multi-page Markdown table stitching** (`Spec 196`).
+>    - **`compare --mode text`** (`pdf_diff_bytes` unified diff, `Spec 197`).
+>    - **`pdf_ua_lint`** PDF/UA-1 accessibility linter (`Spec 198`).
+>    - **`pdf_fingerprint`** steganographic HMAC-SHA256 fingerprinting (`Spec 199`).
+>    - **Full `include_bbox` parity** across Core, CLI (`pdf-to-markdown --include-bbox`), MCP (`pdf_to_markdown`, `document_to_markdown`), REST Gateway (`handlers.rs`), Python SDK (`paperpilot-py`), and Desktop UI (`operationArgsBuilder.ts`) (`Spec 200`).
+>    - **Automatic in-memory PDF healing** (`RepairOperation::load_document_resilient`) across the remaining 14 operations + `to_tree` (`Spec 201`).
+>    - **Rich Web Studio sample gallery** (`Document`, `Invoice / Memo`, `Fillable Form` pills in `DropZone.svelte`) (`Spec 202`).
+>    - **Interactive pre-download visual preview** (`VisualPreviewCanvas.svelte` — Before/After canvas preview for Rotate, Watermark, Bates Numbering, and Redact) (`Spec 203`).
+>    - **Complex table reconstruction** (ragged row normalization, `colspan`/`rowspan` expansion, multi-page header deduplication; Cell Exact-Match & F1: `1.0000`) (`Spec 204`).
+>    - **Performance**: `extract_tables` skips image extraction/encoding (~15.7× faster on image-heavy PDFs); `to_html` uses fast PNG encoding (`CompressionType::Fast` / `FilterType::NoFilter`) and parallel `rayon` encoding on native targets.
+>    - **E2E**: Added Suite 4 (`e2e_unmocked_suite4_missing_tools.spec.ts`, 101/101 passing), fixed 4 stale assertions/locators in Suites 1–2, and dynamic `pdf_merge` page count in `top12_cleanroom_audit.rs`.
+>    - **Release**: All 15 workspace crates, Python packages, and MCP npm package bumped to `0.13.0`.
 >    - **Next Up**: Enterprise expansion. See [`ROADMAP.md`](ROADMAP.md) and [`PHASES.md`](PHASES.md).
-> 3. **Active Branch**: `feature/v0.12.0`.
+> 3. **Active Branch**: `fix/xycut-verso-recto-column-break`.
 
 ---
 

@@ -1,6 +1,21 @@
 <script lang="ts">
+  type SamplePdf = {
+    id: string;
+    label: string;
+    fileName: string;
+    path: string;
+  };
+
+  const SAMPLES: SamplePdf[] = [
+    { id: 'document', label: 'Document', fileName: 'sample_document.pdf', path: '/samples/sample_document.pdf' },
+    { id: 'invoice', label: 'Invoice / Memo', fileName: 'sample.pdf', path: '/samples/sample.pdf' },
+    { id: 'form', label: 'Fillable Form', fileName: 'sample_form.pdf', path: '/samples/sample_form.pdf' },
+  ];
+
   let isDragging = $state(false);
   let isLoadingSample = $state(false);
+  let selectedSampleId = $state('document');
+  let selectedSample = $derived(SAMPLES.find((s) => s.id === selectedSampleId) ?? SAMPLES[0]);
   let { ondrop, multiple = true }: { ondrop: (files: File[]) => void; multiple?: boolean } = $props();
 
   async function loadSamplePdf(samplePath: string, fileName: string) {
@@ -95,20 +110,36 @@
         type="button"
         class="sample-btn"
         disabled={isLoadingSample}
-        onclick={() => loadSamplePdf('/samples/sample_document.pdf', 'sample_document.pdf')}
+        onclick={() => loadSamplePdf(selectedSample.path, selectedSample.fileName)}
       >
         <span class="sparkle">✨</span> {isLoadingSample ? 'Loading...' : 'Try with Sample PDF'}
       </button>
 
       <a
-        href="/samples/sample_document.pdf"
+        href={selectedSample.path}
         target="_blank"
         rel="noopener noreferrer"
         class="view-sample-link"
-        title="View or preview sample PDF in a new tab"
+        title={`View or preview ${selectedSample.label} sample PDF in a new tab`}
       >
         👁️ View Sample
       </a>
+    </div>
+
+    <div class="sample-gallery" role="group" aria-label="Choose a sample PDF">
+      <span class="sample-gallery-label">Sample:</span>
+      {#each SAMPLES as sample (sample.id)}
+        <button
+          type="button"
+          class="sample-pill"
+          class:active={selectedSampleId === sample.id}
+          aria-pressed={selectedSampleId === sample.id}
+          disabled={isLoadingSample}
+          onclick={() => { selectedSampleId = sample.id; }}
+        >
+          {sample.label}
+        </button>
+      {/each}
     </div>
 
     <div class="privacy-pill">
@@ -249,6 +280,50 @@
 
   .view-sample-link:hover {
     color: var(--accent-primary, #4F46E5);
+  }
+
+  .sample-gallery {
+    margin-top: 14px;
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .sample-gallery-label {
+    font-size: 0.78rem;
+    color: var(--text-muted, #6B7280);
+    font-weight: 500;
+    margin-right: 2px;
+  }
+
+  .sample-pill {
+    padding: 4px 10px;
+    border-radius: 9999px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--text-secondary, #4B5563);
+    background-color: var(--bg-surface, #FFFFFF);
+    border: 1px solid var(--border-color, #D1D5DB);
+    cursor: pointer;
+    transition: all var(--transition-fast, 150ms ease);
+  }
+
+  .sample-pill:hover:not(:disabled) {
+    border-color: var(--accent-primary, #4F46E5);
+    color: var(--accent-primary, #4F46E5);
+  }
+
+  .sample-pill.active {
+    background-color: rgba(79, 70, 229, 0.1);
+    border-color: var(--accent-primary, #4F46E5);
+    color: var(--accent-primary, #4F46E5);
+  }
+
+  .sample-pill:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
   }
 
   .browse-btn {

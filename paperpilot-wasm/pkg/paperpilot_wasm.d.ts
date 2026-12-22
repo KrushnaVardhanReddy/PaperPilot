@@ -75,7 +75,7 @@ export class OcrEngine {
      * API. Supported channel combinations are RGB and RGBA. The number of
      * channels is inferred from the length of `data`.
      */
-    loadImage(width: number, height: number, data: Uint8Array): Image;
+    loadImage(width: number, height: number, data: Uint8Array | number[]): Image;
     /**
      * Construct a new `OcrEngine` using the models and other settings given
      * by `init`.
@@ -103,11 +103,11 @@ export class OcrEngineInit {
     /**
      * Load a model for text detection.
      */
-    setDetectionModel(data: Uint8Array): void;
+    setDetectionModel(data: Uint8Array | number[]): void;
     /**
      * Load a model for text recognition.
      */
-    setRecognitionModel(data: Uint8Array): void;
+    setRecognitionModel(data: Uint8Array | number[]): void;
 }
 
 export class PdfInspector {
@@ -117,7 +117,7 @@ export class PdfInspector {
     form_fields(): any;
     get_text(page: number): string;
     is_encrypted(): boolean;
-    constructor(bytes: Uint8Array);
+    constructor(bytes: Uint8Array | number[]);
     page_count(): number;
     page_dimensions(page: number): any;
     sha256_hex(): string;
@@ -174,26 +174,26 @@ export class WasmPdfEngine {
     /**
      * Compress PDF by removing unneeded metadata, deflating streams, and cleaning cross-references
      */
-    static compress(input_bytes: Uint8Array, quality?: string | null): Uint8Array;
-    static crop(input_bytes: Uint8Array, left: number, bottom: number, right: number, top: number): Uint8Array;
-    static decrypt(input_bytes: Uint8Array, password: string): Uint8Array;
-    static delete_pages(input_bytes: Uint8Array, pages: string): Uint8Array;
+    static compress(input_bytes: Uint8Array | number[], quality?: string | null): Uint8Array;
+    static crop(input_bytes: Uint8Array | number[], left: number, bottom: number, right: number, top: number): Uint8Array;
+    static decrypt(input_bytes: Uint8Array | number[], password: string): Uint8Array;
+    static delete_pages(input_bytes: Uint8Array | number[], pages: string): Uint8Array;
     /**
      * Encrypt PDF with user password (standard 128/256-bit)
      */
-    static encrypt(input_bytes: Uint8Array, password: string): Uint8Array;
-    static extract_images(input_bytes: Uint8Array): Array<any>;
-    static extract_pages(input_bytes: Uint8Array, pages: string): Uint8Array;
-    static extract_text(input_bytes: Uint8Array): string;
-    static flatten(input_bytes: Uint8Array): Uint8Array;
-    static header_footer(input_bytes: Uint8Array, header: string, footer: string): Uint8Array;
+    static encrypt(input_bytes: Uint8Array | number[], password: string): Uint8Array;
+    static extract_images(input_bytes: Uint8Array | number[]): Array<any>;
+    static extract_pages(input_bytes: Uint8Array | number[], pages: string): Uint8Array;
+    static extract_text(input_bytes: Uint8Array | number[]): string;
+    static flatten(input_bytes: Uint8Array | number[]): Uint8Array;
+    static header_footer(input_bytes: Uint8Array | number[], header: string, footer: string): Uint8Array;
     static images_to_gif(buffers: Array<any>, options_json: string): Uint8Array;
     static images_to_pdf(image_buffers: Array<any>): Uint8Array;
-    static img_convert(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static img_crop_to_content(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static img_deskew(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static img_optimize_for_llm(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static img_redact(input_bytes: Uint8Array, options_json: string): Uint8Array;
+    static img_convert(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static img_crop_to_content(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static img_deskew(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static img_optimize_for_llm(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static img_redact(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
     /**
      * Convert JSON document into a PDF Uint8Array
      */
@@ -203,55 +203,59 @@ export class WasmPdfEngine {
      * Merge multiple PDF buffers (Array of Uint8Array) into a single PDF Uint8Array
      */
     static merge(buffers: Array<any>): Uint8Array;
-    static ocr(image_or_pdf_bytes: Uint8Array): string;
-    static page_numbers(input_bytes: Uint8Array, format: string, position: string): Uint8Array;
-    static pdf_attachments(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static pdf_auto_rotate(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static pdf_booklet(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static pdf_change_permissions(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static pdf_comic_archive(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static pdf_dedup_streams(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static pdf_edit_text(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static pdf_extract_patterns(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static pdf_hash(input_bytes: Uint8Array): string;
-    static pdf_info(input_bytes: Uint8Array): string;
+    static ocr(image_or_pdf_bytes: Uint8Array | number[]): string;
+    static ocr_image(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static page_numbers(input_bytes: Uint8Array | number[], format: string, position: string): Uint8Array;
+    static pdf_attachments(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static pdf_auto_rotate(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static pdf_booklet(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static pdf_change_permissions(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static pdf_comic_archive(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static pdf_dedup_streams(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static pdf_edit_text(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static pdf_extract_patterns(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static pdf_fingerprint(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static pdf_hash(input_bytes: Uint8Array | number[]): string;
+    static pdf_info(input_bytes: Uint8Array | number[]): string;
     static pdf_merge_alternate(buffers: Array<any>, options_json: string): Uint8Array;
-    static pdf_nup(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static pdf_overlay_underlay(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static pdf_posterize(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static pdf_remove_signatures(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static pdf_scale_pages(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static pdf_split_by_outline(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static pdf_split_scanned_book(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static pdf_stamp(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static pdf_stitch_canvas(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static pdf_timestamp(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static pdf_to_docx(input_bytes: Uint8Array): Uint8Array;
-    static pdf_to_epub(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static pdf_to_gif(input_bytes: Uint8Array, options_json: string): Uint8Array;
+    static pdf_nup(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static pdf_overlay_underlay(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static pdf_posterize(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static pdf_remove_signatures(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static pdf_scale_pages(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static pdf_split_by_outline(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static pdf_split_scanned_book(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static pdf_stamp(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static pdf_stitch_canvas(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static pdf_timestamp(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static pdf_to_docx(input_bytes: Uint8Array | number[]): Uint8Array;
+    static pdf_to_epub(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static pdf_to_gif(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static pdf_ua_lint(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
     /**
      * List all registered tools and their availability in the WASM engine
      */
-    static pdf_validate_signatures(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static pii_scan(input_bytes: Uint8Array, options_json: string): string;
-    static render_page(input_bytes: Uint8Array, page_index: number, scale: number): Uint8Array;
-    static reorder_pages(input_bytes: Uint8Array, new_order: Uint32Array): Uint8Array;
+    static pdf_validate_signatures(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static pii_scan(input_bytes: Uint8Array | number[], options_json: string): string;
+    static render_page(input_bytes: Uint8Array | number[], page_index: number, scale: number): Uint8Array;
+    static reorder_pages(input_bytes: Uint8Array | number[], new_order: Uint32Array | number[]): Uint8Array;
     /**
      * Rotate specific pages ("all", "1,2", or "1") by angle (90, 180, 270)
      */
-    static rotate(input_bytes: Uint8Array, angle: number, pages: string): Uint8Array;
-    static sanitize(input_bytes: Uint8Array, options_json: string): Uint8Array;
-    static set_metadata(input_bytes: Uint8Array, title?: string | null, author?: string | null, subject?: string | null, keywords?: string | null): Uint8Array;
-    static showcase_gif(input_bytes: Uint8Array, options_json: string): Uint8Array;
+    static rotate(input_bytes: Uint8Array | number[], angle: number, pages: string): Uint8Array;
+    static sanitize(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
+    static set_metadata(input_bytes: Uint8Array | number[], title?: string | null, author?: string | null, subject?: string | null, keywords?: string | null): Uint8Array;
+    static showcase_gif(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
     /**
      * Split PDF by page ranges (e.g. "1-2, 3-4") returning an Array of Uint8Arrays
      */
-    static split(input_bytes: Uint8Array, ranges: string): Array<any>;
+    static split(input_bytes: Uint8Array | number[], ranges: string): Array<any>;
+    static to_tree(input_bytes: Uint8Array | number[], options_json: string): Uint8Array;
     /**
      * Add watermark text across pages
      */
-    static watermark(input_bytes: Uint8Array, text: string, angle?: number | null, opacity?: number | null): Uint8Array;
-    static workflow(input_bytes: Uint8Array, recipe_json: string): Uint8Array;
+    static watermark(input_bytes: Uint8Array | number[], text: string, angle?: number | null, opacity?: number | null): Uint8Array;
+    static workflow(input_bytes: Uint8Array | number[], recipe_json: string): Uint8Array;
     static workflow_presets(): string;
 }
 
@@ -307,8 +311,8 @@ export interface InitOutput {
     readonly wasmpdfengine_extract_text: (a: number, b: number, c: number) => void;
     readonly wasmpdfengine_flatten: (a: number, b: number, c: number) => void;
     readonly wasmpdfengine_header_footer: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
-    readonly wasmpdfengine_images_to_gif: (a: number, b: number, c: number, d: number) => void;
-    readonly wasmpdfengine_images_to_pdf: (a: number, b: number) => void;
+    readonly wasmpdfengine_images_to_gif: (a: number, b: any, c: number, d: number) => void;
+    readonly wasmpdfengine_images_to_pdf: (a: number, b: any) => void;
     readonly wasmpdfengine_img_convert: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmpdfengine_img_crop_to_content: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmpdfengine_img_deskew: (a: number, b: number, c: number, d: number, e: number) => void;
@@ -316,8 +320,9 @@ export interface InitOutput {
     readonly wasmpdfengine_img_redact: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmpdfengine_json_to_pdf: (a: number, b: number, c: number) => void;
     readonly wasmpdfengine_list_tools: (a: number) => void;
-    readonly wasmpdfengine_merge: (a: number, b: number) => void;
+    readonly wasmpdfengine_merge: (a: number, b: any) => void;
     readonly wasmpdfengine_ocr: (a: number, b: number, c: number) => void;
+    readonly wasmpdfengine_ocr_image: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmpdfengine_page_numbers: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly wasmpdfengine_pdf_attachments: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmpdfengine_pdf_auto_rotate: (a: number, b: number, c: number, d: number, e: number) => void;
@@ -327,6 +332,9 @@ export interface InitOutput {
     readonly wasmpdfengine_pdf_dedup_streams: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmpdfengine_pdf_edit_text: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmpdfengine_pdf_extract_patterns: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmpdfengine_pdf_fingerprint: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmpdfengine_pdf_hash: (a: number, b: number, c: number) => void;
+    readonly wasmpdfengine_pdf_info: (a: number, b: number, c: number) => void;
     readonly rust_zstd_wasm_shim_calloc: (a: number, b: number) => number;
     readonly rust_zstd_wasm_shim_free: (a: number) => void;
     readonly rust_zstd_wasm_shim_malloc: (a: number) => number;
@@ -335,9 +343,7 @@ export interface InitOutput {
     readonly rust_zstd_wasm_shim_memmove: (a: number, b: number, c: number) => number;
     readonly rust_zstd_wasm_shim_memset: (a: number, b: number, c: number) => number;
     readonly rust_zstd_wasm_shim_qsort: (a: number, b: number, c: number, d: number) => void;
-    readonly wasmpdfengine_pdf_hash: (a: number, b: number, c: number) => void;
-    readonly wasmpdfengine_pdf_info: (a: number, b: number, c: number) => void;
-    readonly wasmpdfengine_pdf_merge_alternate: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmpdfengine_pdf_merge_alternate: (a: number, b: any, c: number, d: number) => void;
     readonly wasmpdfengine_pdf_nup: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmpdfengine_pdf_overlay_underlay: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmpdfengine_pdf_posterize: (a: number, b: number, c: number, d: number, e: number) => void;
@@ -351,6 +357,7 @@ export interface InitOutput {
     readonly wasmpdfengine_pdf_to_docx: (a: number, b: number, c: number) => void;
     readonly wasmpdfengine_pdf_to_epub: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmpdfengine_pdf_to_gif: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmpdfengine_pdf_ua_lint: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmpdfengine_pdf_validate_signatures: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmpdfengine_pii_scan: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmpdfengine_render_page: (a: number, b: number, c: number, d: number, e: number) => void;
@@ -360,14 +367,20 @@ export interface InitOutput {
     readonly wasmpdfengine_set_metadata: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly wasmpdfengine_showcase_gif: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmpdfengine_split: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmpdfengine_to_tree: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmpdfengine_watermark: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly wasmpdfengine_workflow: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmpdfengine_workflow_presets: (a: number) => void;
     readonly __wbindgen_export: (a: number) => void;
+    readonly __wbindgen_export2: () => number;
+    readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
-    readonly __wbindgen_export2: (a: number, b: number, c: number) => void;
-    readonly __wbindgen_export3: (a: number, b: number) => number;
-    readonly __wbindgen_export4: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_export3: (a: number, b: number) => void;
+    readonly __wbindgen_export4: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_export5: (a: number) => void;
+    readonly __wbindgen_export6: (a: number, b: number) => number;
+    readonly __wbindgen_export7: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_start: () => void;
 }
 
 export type SyncInitInput = BufferSource | WebAssembly.Module;

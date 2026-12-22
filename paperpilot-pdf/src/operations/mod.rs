@@ -78,12 +78,17 @@ pub use search::{search_pdf_bytes, search_pdf_path, search_pdf_source};
 pub use table::extract_tables_bytes;
 pub use workflow::run_workflow_bytes;
 pub mod pdf_dedup_streams;
+pub mod pdf_diff;
 pub mod pdf_invert_colors;
 pub mod pdf_merge_alternate;
 pub mod pdf_posterize;
 pub mod pdf_split_by_outline;
 pub mod pdf_to_epub;
+pub mod pdf_ua_lint;
 pub use pdf_invert_colors::{InvertColorsOptions, InvertMode, invert_pdf_colors};
+pub use pdf_ua_lint::{
+    PdfUaIssue, PdfUaLintResult, PdfUaSeverity, pdf_ua_lint_bytes, pdf_ua_lint_path,
+};
 
 pub mod images_to_gif;
 pub mod img_convert;
@@ -93,6 +98,7 @@ pub mod img_optimize_for_llm;
 pub mod img_redact;
 pub mod pdf_chunk;
 pub mod pdf_edit_text;
+pub mod pdf_fingerprint;
 pub mod pdf_extract_patterns;
 pub mod pdf_to_gif;
 pub mod showcase_gif;

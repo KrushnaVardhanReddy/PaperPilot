@@ -396,8 +396,9 @@ pub fn sign_pdf_bytes(input_bytes: &[u8], config: &SigningConfig) -> OperationRe
 
     let (cert_bytes, key_bytes) = match (&config.cert_bytes, &config.key_bytes) {
         (None, None) => {
-            let mut inner = lopdf::Document::load_mem(input_bytes)
-                .map_err(|e| PdfError::ParseError(e.to_string()))?;
+            let mut inner =
+                crate::operations::repair::RepairOperation::load_document_resilient(input_bytes)
+                    .map_err(|e| PdfError::ParseError(e.to_string()))?;
             let mut doc = LopdfDocument {
                 inner,
                 original_bytes: None,
@@ -421,7 +422,8 @@ pub fn sign_pdf_bytes(input_bytes: &[u8], config: &SigningConfig) -> OperationRe
     };
 
     let mut inner =
-        lopdf::Document::load_mem(input_bytes).map_err(|e| PdfError::ParseError(e.to_string()))?;
+        crate::operations::repair::RepairOperation::load_document_resilient(input_bytes)
+            .map_err(|e| PdfError::ParseError(e.to_string()))?;
 
     let mut doc = LopdfDocument {
         inner,
@@ -864,8 +866,8 @@ fn verify_sig_dict(
 }
 
 pub fn verify_signatures(input_bytes: &[u8]) -> OperationResult<Vec<SignatureVerificationResult>> {
-    let doc =
-        lopdf::Document::load_mem(input_bytes).map_err(|e| PdfError::ParseError(e.to_string()))?;
+    let doc = crate::operations::repair::RepairOperation::load_document_resilient(input_bytes)
+        .map_err(|e| PdfError::ParseError(e.to_string()))?;
 
     let mut results = Vec::new();
     let mut seen_sig_ids = std::collections::HashSet::new();
