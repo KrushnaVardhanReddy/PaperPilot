@@ -1683,6 +1683,9 @@ pub fn stitch_multipage_markdown_tables(pages_md: &[String]) -> String {
             (prev_table, next_table)
             && !prev_header.is_empty()
             && prev_header.len() == next_header.len()
+            && (next_header == prev_header
+                || !(next_start + 1 <= next_end
+                    && is_markdown_separator_row(page_lines[next_start + 1])))
         {
             acc_lines.truncate(prev_end);
             let mut skip_until = next_start;
