@@ -795,20 +795,48 @@ jobs:
             echo "Warning: No .dmg file found in release-assets. Skipping Homebrew Cask update."
           fi
 
+  publish-npm:
+    name: Publish MCP Package (npm)
+    needs: [publish-github-release]
+    runs-on: ubuntu-latest
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && !inputs.draft && !inputs.prerelease)
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Publish to npm (OIDC Trusted Publishing)
+        working-directory: packages/paperpilot-mcp
+        run: npm publish --provenance --access public
+
+  publish-pypi:
+    name: Publish Python Wheels (PyPI)
+    needs: [publish-github-release]
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && !inputs.draft && !inputs.prerelease)
+    uses: ./.github/workflows/pypi.yml
+    permissions:
+      contents: read
+      id-token: write
+
   deploy-pages:
     name: Deploy Web Studio (Cloudflare Pages)
+    needs: build-wasm-package
     runs-on: ubuntu-latest
     if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && !inputs.draft && !inputs.prerelease)
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install Rust & wasm32 target
-        uses: dtolnay/rust-toolchain@stable
+      - name: Download Prebuilt WASM Package
+        uses: actions/download-artifact@v8
         with:
-          targets: wasm32-unknown-unknown
-
-      - name: Install wasm-pack
-        run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+          name: wasm-pkg-dist
+          path: paperpilot-wasm/pkg
 
       - name: Setup pnpm & Node.js
         uses: pnpm/action-setup@v4
@@ -819,9 +847,6 @@ jobs:
           node-version: 22
           cache: 'pnpm'
           cache-dependency-path: apps/web/pnpm-lock.yaml
-
-      - name: Build WASM engine
-        run: wasm-pack build --target web --release paperpilot-wasm
 
       - name: Install dependencies & build apps/web
         working-directory: apps/web
