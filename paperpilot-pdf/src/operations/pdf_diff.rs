@@ -255,7 +255,7 @@ fn format_page_unified(page: &PageDiff, context_lines: usize, out: &mut String) 
     for (idx, hunk) in page.hunks.iter().enumerate() {
         if hunk.kind != DiffKind::Unchanged {
             let start = idx.saturating_sub(context_lines);
-            let end = (idx + context_lines + 1).min(total);
+            let end = idx.saturating_add(context_lines).saturating_add(1).min(total);
             for flag in &mut include[start..end] {
                 *flag = true;
             }

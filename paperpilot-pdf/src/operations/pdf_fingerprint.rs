@@ -123,7 +123,7 @@ pub fn pdf_fingerprint_embed_bytes(
         ));
     }
 
-    let mut doc = Document::load_mem(pdf_bytes)
+    let mut doc = crate::operations::repair::RepairOperation::load_document_resilient(pdf_bytes)
         .map_err(|e| PdfError::InvalidInput(format!("failed to load PDF: {e}")))?;
 
     let tag = options.secret.as_deref().map(|secret| {

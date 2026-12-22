@@ -246,6 +246,9 @@ pub(crate) fn detect_repeating_margin_headers_footers(
             if !in_top_margin && !in_bottom_margin {
                 continue;
             }
+            if in_bottom_margin && starts_with_footnote_marker(&line.text) {
+                continue;
+            }
             let norm = normalize_digits(&line.text);
             if !norm.is_empty() {
                 pattern_pages.entry(norm).or_default().insert(page_idx);
@@ -307,13 +310,26 @@ fn is_running_header_or_footer(line: &TextLine, page_height: f32) -> bool {
 
     // Match verso/recto running headers/footers sharing a line with a page number
     // separated by wide whitespace (2+ spaces or tab), e.g. "12  Postext Magazine" or "Chapter 3  13".
-    // Requiring 2+ spaces avoids stripping bottom-margin footnotes like "2 Second footnote...".
+    // Require the wide separator to adjoin the candidate page number token so internal
+    // spacing in bottom-margin footnotes like "1 Footnote text with  spacing." is preserved.
     if trimmed.contains("  ") || trimmed.contains('\t') {
-        let tokens: Vec<&str> = trimmed.split_whitespace().collect();
-        if tokens.len() >= 2 {
-            let is_page_num =
-                |t: &str| !t.is_empty() && t.len() <= 4 && t.chars().all(|c| c.is_ascii_digit());
-            if is_page_num(tokens[0]) || is_page_num(tokens[tokens.len() - 1]) {
+        let is_page_num =
+            |t: &str| !t.is_empty() && t.len() <= 4 && t.chars().all(|c| c.is_ascii_digit());
+        if let Some(ws_idx) = trimmed.find(|c: char| c.is_whitespace()) {
+            let first = &trimmed[..ws_idx];
+            let after_first = &trimmed[ws_idx..];
+            if is_page_num(first)
+                && (after_first.starts_with("  ") || after_first.starts_with('\t'))
+            {
+                return true;
+            }
+        }
+        if let Some(ws_idx) = trimmed.rfind(|c: char| c.is_whitespace()) {
+            let last = &trimmed[ws_idx + 1..];
+            let before_last = &trimmed[..=ws_idx];
+            if is_page_num(last)
+                && (before_last.ends_with("  ") || before_last.ends_with('\t'))
+            {
                 return true;
             }
         }
@@ -377,10 +393,18 @@ fn xy_cut(mut lines: Vec<TextLine>) -> Vec<TextLine> {
     }
 
     if let Some((split_idx, _)) = best_x_split {
-        let right = lines.split_off(split_idx);
-        let mut result = xy_cut(lines);
-        result.extend(xy_cut(right));
-        return result;
+        let (left_slice, right_slice) = lines.split_at(split_idx);
+        let left_min_y = left_slice.iter().map(|l| l.y0).fold(f32::INFINITY, f32::min);
+        let left_max_y = left_slice.iter().map(|l| l.y1).fold(f32::NEG_INFINITY, f32::max);
+        let right_min_y = right_slice.iter().map(|l| l.y0).fold(f32::INFINITY, f32::min);
+        let right_max_y = right_slice.iter().map(|l| l.y1).fold(f32::NEG_INFINITY, f32::max);
+        let vertically_overlapping = left_min_y <= right_max_y && right_min_y <= left_max_y;
+        if vertically_overlapping {
+            let right = lines.split_off(split_idx);
+            let mut result = xy_cut(lines);
+            result.extend(xy_cut(right));
+            return result;
+        }
     }
 
     // 2. Try Horizontal Cut (Y-projection): split at a clear vertical whitespace band.

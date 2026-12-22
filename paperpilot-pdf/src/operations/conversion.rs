@@ -1611,10 +1611,23 @@ fn parse_markdown_table_cells(line: &str) -> Vec<String> {
     let trimmed = line.trim();
     let inner = trimmed.strip_prefix('|').unwrap_or(trimmed);
     let inner = inner.strip_suffix('|').unwrap_or(inner);
-    inner
-        .split('|')
-        .map(|cell| cell.trim().to_string())
-        .collect()
+    let mut cells = Vec::new();
+    let mut current = String::new();
+    let mut chars = inner.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\\' && chars.peek() == Some(&'|') {
+            current.push('\\');
+            current.push('|');
+            chars.next();
+        } else if c == '|' {
+            cells.push(current.trim().to_string());
+            current.clear();
+        } else {
+            current.push(c);
+        }
+    }
+    cells.push(current.trim().to_string());
+    cells
 }
 
 fn is_markdown_separator_row(line: &str) -> bool {
@@ -1683,9 +1696,6 @@ pub fn stitch_multipage_markdown_tables(pages_md: &[String]) -> String {
             (prev_table, next_table)
             && !prev_header.is_empty()
             && prev_header.len() == next_header.len()
-            && (next_header == prev_header
-                || !(next_start + 1 <= next_end
-                    && is_markdown_separator_row(page_lines[next_start + 1])))
         {
             acc_lines.truncate(prev_end);
             let mut skip_until = next_start;

@@ -53,12 +53,20 @@ impl PdfOperation for CompareOperation {
                 .map_err(|e| PdfError::InvalidInput(format!("Failed to serialize document B: {}", e)))?;
 
             let diff_res = pdf_diff_bytes(&buf_a, &buf_b, &PdfDiffOptions::default())?;
-            let pages = diff_res
+            let max_pages = diff_res.left_page_count.max(diff_res.right_page_count) as u32;
+            let min_pages = diff_res.left_page_count.min(diff_res.right_page_count) as u32;
+            let mut pages: Vec<u32> = diff_res
                 .pages
                 .iter()
-                .filter(|p| p.added_lines > 0 || p.removed_lines > 0)
+                .filter(|p| p.added_lines > 0 || p.removed_lines > 0 || p.page_number > min_pages)
                 .map(|p| p.page_number)
                 .collect();
+            for p in (min_pages + 1)..=max_pages {
+                if !pages.contains(&p) {
+                    pages.push(p);
+                }
+            }
+            pages.sort_unstable();
 
             *self.result.lock().unwrap() = Some(CompareResult {
                 diff_detected: !diff_res.identical,

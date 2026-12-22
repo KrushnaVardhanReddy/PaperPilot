@@ -200,7 +200,7 @@ fn extract_tables_document(
 }
 
 fn populate_tight_bboxes(lopdf_doc: &LopdfDocument, tables: &mut [ExtractedTable]) {
-    if tables.is_empty() {
+    if tables.is_empty() || !lopdf_doc.is_safe_for_pdf_oxide() {
         return;
     }
     let bytes = match lopdf_doc.source_bytes() {

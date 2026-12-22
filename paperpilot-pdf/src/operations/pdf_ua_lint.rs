@@ -31,9 +31,43 @@ pub struct PdfUaLintResult {
     pub passed_checks: Vec<String>,
 }
 
+fn has_non_empty_xmp_title(xml: &str) -> bool {
+    let mut rest = xml;
+    while let Some(start) = rest.find("<dc:title") {
+        let after_tag = &rest[start + "<dc:title".len()..];
+        let Some(gt) = after_tag.find('>') else {
+            return false;
+        };
+        if gt > 0 && after_tag.as_bytes()[gt - 1] == b'/' {
+            rest = &after_tag[gt + 1..];
+            continue;
+        }
+        let inner_start = &after_tag[gt + 1..];
+        let Some(end) = inner_start.find("</dc:title>") else {
+            return false;
+        };
+        let inner = &inner_start[..end];
+        let mut text = String::new();
+        let mut in_tag = false;
+        for ch in inner.chars() {
+            match ch {
+                '<' => in_tag = true,
+                '>' => in_tag = false,
+                _ if !in_tag => text.push(ch),
+                _ => {}
+            }
+        }
+        if !text.trim().is_empty() {
+            return true;
+        }
+        rest = &inner_start[end + "</dc:title>".len()..];
+    }
+    false
+}
+
 /// Lint a PDF document in memory against PDF/UA-1 accessibility requirements.
 pub fn pdf_ua_lint_bytes(bytes: &[u8]) -> Result<PdfUaLintResult, PdfError> {
-    let doc = Document::load_mem(bytes)
+    let doc = crate::operations::repair::RepairOperation::load_document_resilient(bytes)
         .map_err(|e| PdfError::ParseError(format!("Failed to load PDF: {e}")))?;
     Ok(lint_document(&doc))
 }
@@ -121,7 +155,7 @@ fn lint_document(doc: &Document) -> PdfUaLintResult {
         .and_then(|obj| resolve_stream_bytes(doc, obj))
         .map(|bytes| {
             let text = String::from_utf8_lossy(&bytes);
-            text.contains("<dc:title") && !text.contains("<dc:title/>")
+            has_non_empty_xmp_title(&text)
         })
         .unwrap_or(false);
 
