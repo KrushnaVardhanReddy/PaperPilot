@@ -1,0 +1,21 @@
+Synthetic PDF benchmarks are easy. Real arXiv papers are where parsers break.
+
+We just published a zero-setup Google Colab notebook that runs **PaperPilot** (pure Rust, in-process, zero cloud calls) on **3 real open-access ML papers**:
+
+1️⃣ **Attention Is All You Need** (`1706.03762`)
+→ Extracts **159 LaTeX equations** + **Figures 1–5** with bounding boxes using `to_markdown(..., extract_math=True, extract_figures=True, include_bbox=True)`.
+
+2️⃣ **Good Classification Measures** (`2201.09044`, Issue #428)
+→ Separates **Table 4 (8×9)**, **Table 5 (2×10)**, and **Table 6 (7×11)** on pages 9–10 with distinct tight bounding boxes.
+
+3️⃣ **RRL** (`2109.15103`, Issue #428)
+→ Parses the dense **14×13** comparison table on page 7 with clean model-name headers and the `AvgRank` summary row.
+
+Ready for **`v0.14.0`** (`pip install -U usepaperpilot`).
+
+Try it in Colab in under 10 seconds:
+https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/feature/dev/paperpilot-py/examples/paperpilot_real_arxiv_papers.ipynb
+
+Which tricky paper should we benchmark next? Drop the arXiv ID below 👇
+
+#RAG #AI #Rust #Python #MachineLearning #arXiv #OpenSource #PaperPilot
