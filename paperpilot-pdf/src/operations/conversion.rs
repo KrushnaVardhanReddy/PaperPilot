@@ -1464,7 +1464,18 @@ impl PdfOperation for PdfToMarkdownOperation {
                             || t.starts_with("```")
                     });
                     let page_md = if has_structured_md || xycut_md.is_empty() {
-                        raw_page_md
+                        if repeating_margin_patterns.is_empty() {
+                            raw_page_md
+                        } else {
+                            raw_page_md
+                                .lines()
+                                .filter(|line| {
+                                    let norm = crate::operations::xycut::normalize_digits(line.trim());
+                                    norm.is_empty() || !repeating_margin_patterns.contains(&norm)
+                                })
+                                .collect::<Vec<_>>()
+                                .join("\n")
+                        }
                     } else {
                         xycut_md
                     };

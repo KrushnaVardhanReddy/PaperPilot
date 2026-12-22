@@ -20,6 +20,49 @@ struct TextLine {
     trailing_ws: bool,
 }
 
+/// Fraction of page height treated as a margin band for single-page running
+/// header/footer heuristics (page numbers, "CONFIDENTIAL", etc.).
+const RUNNING_MARGIN_BAND: f32 = 0.08;
+
+/// Maximum vertical distance (in points) from the topmost or bottommost line
+/// on a page for a line to be considered an edge header/footer candidate.
+const EDGE_PROXIMITY_PT: f32 = 24.0;
+
+/// Y-coordinate bucket size (in points) for clustering repeating headers/footers
+/// at consistent vertical positions across pages.
+const Y_BUCKET_PT: f32 = 6.0;
+
+/// Minimum number of distinct pages a margin line must appear on to be stripped.
+const MIN_REPEATING_PAGES: usize = 3;
+
+fn in_margin_band(line: &TextLine, page_height: f32, band: f32) -> (bool, bool) {
+    (line.y0 > page_height * (1.0 - band), line.y1 < page_height * band)
+}
+
+fn page_y_extrema(lines: &[TextLine]) -> Option<(f32, f32)> {
+    let mut max_y0 = f32::NEG_INFINITY;
+    let mut min_y1 = f32::INFINITY;
+    for line in lines {
+        if line.y0.is_finite() && line.y0 > max_y0 {
+            max_y0 = line.y0;
+        }
+        if line.y1.is_finite() && line.y1 < min_y1 {
+            min_y1 = line.y1;
+        }
+    }
+    if max_y0.is_finite() && min_y1.is_finite() {
+        Some((max_y0, min_y1))
+    } else {
+        None
+    }
+}
+
+fn is_edge_candidate(line: &TextLine, max_y0: f32, min_y1: f32) -> (bool, bool) {
+    let is_top = (max_y0 - line.y0) <= EDGE_PROXIMITY_PT;
+    let is_bottom = (line.y1 - min_y1) <= EDGE_PROXIMITY_PT;
+    (is_top, is_bottom)
+}
+
 /// Orders page spans using recursive XY-cut column detection and separates
 /// page-bottom footnotes, returning clean Markdown text for the page.
 pub(crate) fn order_page_spans_to_markdown(spans: &[LayoutSpan], page_height: f32) -> String {
@@ -46,18 +89,22 @@ pub(crate) fn order_page_spans_to_markdown_with_repeating(
         180.0
     };
 
+    let extrema = page_y_extrema(&lines);
+
     let filtered_lines: Vec<TextLine> = lines
         .into_iter()
         .filter(|line| {
             if is_running_header_or_footer(line, page_height) {
                 return false;
             }
-            if !repeating_margin_patterns.is_empty() && page_height > 0.0 {
-                let in_margin = line.y0 > page_height * 0.92 || line.y1 < page_height * 0.08;
-                if in_margin
-                    && repeating_margin_patterns.contains(&normalize_digits(line.text.trim()))
-                {
-                    return false;
+            if !repeating_margin_patterns.is_empty() {
+                if let Some((max_y0, min_y1)) = extrema {
+                    let (top, bottom) = is_edge_candidate(line, max_y0, min_y1);
+                    if (top || bottom)
+                        && repeating_margin_patterns.contains(&normalize_digits(line.text.trim()))
+                    {
+                        return false;
+                    }
                 }
             }
             true
@@ -228,45 +275,54 @@ pub(crate) fn normalize_digits(s: &str) -> String {
     out
 }
 
-/// Detects digit-normalized top/bottom-margin lines that repeat across `>= 3` distinct pages.
+/// Detects digit-normalized edge lines that repeat at a consistent Y-position
+/// across `>= 3` distinct pages using the document's own line geometry.
 pub(crate) fn detect_repeating_margin_headers_footers(
     pages_spans: &[(Vec<LayoutSpan>, f32)],
 ) -> std::collections::HashSet<String> {
-    if pages_spans.len() < 3 {
+    if pages_spans.len() < MIN_REPEATING_PAGES {
         return std::collections::HashSet::new();
     }
 
-    let mut pattern_pages: std::collections::HashMap<String, std::collections::HashSet<usize>> =
-        std::collections::HashMap::new();
+    let mut pattern_pages: std::collections::HashMap<
+        (String, bool, i32),
+        std::collections::HashSet<usize>,
+    > = std::collections::HashMap::new();
 
     for (page_idx, (spans, page_height)) in pages_spans.iter().enumerate() {
-        if *page_height <= 0.0 {
+        if *page_height <= 0.0 || !page_height.is_finite() {
             continue;
         }
         let lines = group_spans_into_lines(spans);
+        let Some((max_y0, min_y1)) = page_y_extrema(&lines) else {
+            continue;
+        };
         for line in lines {
-            let in_top_margin = line.y0 > page_height * 0.88;
-            let in_bottom_margin = line.y1 < page_height * 0.12;
-            if !in_top_margin && !in_bottom_margin {
+            let (in_top_edge, in_bottom_edge) = is_edge_candidate(&line, max_y0, min_y1);
+            if !in_top_edge && !in_bottom_edge {
                 continue;
             }
-            if in_bottom_margin
+            if in_bottom_edge
                 && !is_running_header_or_footer(&line, *page_height)
                 && starts_with_footnote_marker(&line.text)
             {
                 continue;
             }
             let norm = normalize_digits(&line.text);
-            if !norm.is_empty() {
-                pattern_pages.entry(norm).or_default().insert(page_idx);
+            if !norm.is_empty() && line.y0.is_finite() {
+                let y_bucket = (line.y0 / Y_BUCKET_PT).round() as i32;
+                pattern_pages
+                    .entry((norm, in_top_edge, y_bucket))
+                    .or_default()
+                    .insert(page_idx);
             }
         }
     }
 
     pattern_pages
         .into_iter()
-        .filter(|(_, pages)| pages.len() >= 3)
-        .map(|(pattern, _)| pattern)
+        .filter(|(_, pages)| pages.len() >= MIN_REPEATING_PAGES)
+        .map(|((pattern, _, _), _)| pattern)
         .collect()
 }
 
@@ -274,8 +330,7 @@ fn is_running_header_or_footer(line: &TextLine, page_height: f32) -> bool {
     if page_height <= 0.0 {
         return false;
     }
-    let in_top_margin = line.y0 > page_height * 0.92;
-    let in_bottom_margin = line.y1 < page_height * 0.08;
+    let (in_top_margin, in_bottom_margin) = in_margin_band(line, page_height, RUNNING_MARGIN_BAND);
     if !in_top_margin && !in_bottom_margin {
         return false;
     }
@@ -835,5 +890,74 @@ mod tests {
         ];
         let repeating = detect_repeating_margin_headers_footers(&pages);
         assert!(repeating.is_empty(), "Documents with < 3 pages should not trigger cross-page stripping");
+    }
+
+    #[test]
+    fn test_repeating_header_at_15_percent_from_top_detected_by_geometry() {
+        let page_height = 1000.0;
+        let bodies = [
+            "First page body.",
+            "Second page body.",
+            "Third page body.",
+            "Fourth page body.",
+        ];
+        let pages: Vec<(Vec<LayoutSpan>, f32)> = (0..4)
+            .map(|i| {
+                (
+                    vec![
+                        span(72.0, 850.0, 200.0, 10.0, 10.0, &format!("MAGAZINE 2020 · {}", i + 1)),
+                        span(72.0, 700.0, 400.0, 12.0, 12.0, bodies[i]),
+                    ],
+                    page_height,
+                )
+            })
+            .collect();
+
+        let repeating = detect_repeating_margin_headers_footers(&pages);
+        assert!(
+            repeating.contains("MAGAZINE # · #"),
+            "Expected geometry-based detector to find repeating topmost header at 15% from top, got: {:?}",
+            repeating
+        );
+
+        let md = order_page_spans_to_markdown_with_repeating(&pages[0].0, page_height, &repeating);
+        assert!(
+            !md.contains("MAGAZINE 2020"),
+            "Repeating header should be stripped, got:\n{}",
+            md
+        );
+        assert!(md.contains("First page body."));
+    }
+
+    #[test]
+    fn test_repeating_body_line_at_varying_y_not_stripped() {
+        let page_height = 1000.0;
+        let y_positions = [700.0, 550.0, 400.0, 620.0];
+        let pages: Vec<(Vec<LayoutSpan>, f32)> = y_positions
+            .iter()
+            .enumerate()
+            .map(|(i, &y)| {
+                (
+                    vec![
+                        span(72.0, 900.0, 200.0, 10.0, 10.0, &format!("Unique Title {}", i)),
+                        span(72.0, y, 200.0, 12.0, 12.0, "Note: see appendix."),
+                        span(72.0, 100.0, 200.0, 12.0, 12.0, &format!("Footer {}", i)),
+                    ],
+                    page_height,
+                )
+            })
+            .collect();
+
+        let repeating = detect_repeating_margin_headers_footers(&pages);
+        assert!(
+            !repeating.contains("Note: see appendix."),
+            "Body line at varying Y should not be detected as repeating header/footer"
+        );
+    }
+
+    #[test]
+    fn test_normalize_digits_strips_emphasis_markers() {
+        assert_eq!(normalize_digits("**5**"), "#");
+        assert_eq!(normalize_digits("_Page 12_"), "Page #");
     }
 }
