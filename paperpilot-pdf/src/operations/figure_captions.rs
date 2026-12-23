@@ -513,9 +513,10 @@ fn extract_image_bboxes_by_page(bytes: &[u8]) -> HashMap<u32, Vec<FigureBBox>> {
                 }
                 "Do" if !op.operands.is_empty() => {
                     if let Ok(name) = op.operands[0].as_name()
-                        && let Some(bbox) = xobjects.get(name)
+                        && let Some((bbox, form_matrix)) = xobjects.get(name)
                     {
-                        let transformed = transform_bbox(*bbox, ctm);
+                        let effective_ctm = mul_matrix(*form_matrix, ctm);
+                        let transformed = transform_bbox(*bbox, effective_ctm);
                         if transformed.is_valid() {
                             bboxes.push(transformed);
                         }
@@ -533,7 +534,7 @@ fn extract_image_bboxes_by_page(bytes: &[u8]) -> HashMap<u32, Vec<FigureBBox>> {
     result
 }
 
-fn collect_page_xobjects(doc: &Document, page_id: ObjectId) -> HashMap<Vec<u8>, FigureBBox> {
+fn collect_page_xobjects(doc: &Document, page_id: ObjectId) -> HashMap<Vec<u8>, (FigureBBox, [f32; 6])> {
     let mut map = HashMap::new();
     let (direct_res, res_ids) = match doc.get_page_resources(page_id) {
         Ok(res) => res,
@@ -569,12 +570,15 @@ fn collect_page_xobjects(doc: &Document, page_id: ObjectId) -> HashMap<Vec<u8>, 
                 // In PDF, images are painted into the unit square [0,0]..[1,1] transformed by CTM.
                 map.insert(
                     name.clone(),
-                    FigureBBox {
-                        x0: 0.0,
-                        y0: 0.0,
-                        x1: 1.0,
-                        y1: 1.0,
-                    },
+                    (
+                        FigureBBox {
+                            x0: 0.0,
+                            y0: 0.0,
+                            x1: 1.0,
+                            y1: 1.0,
+                        },
+                        [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+                    ),
                 );
             }
             Some(b"Form") => {
@@ -587,13 +591,14 @@ fn collect_page_xobjects(doc: &Document, page_id: ObjectId) -> HashMap<Vec<u8>, 
                         obj_to_f32(&arr[3]),
                     )
                 {
-                    let mut b = FigureBBox {
+                    let b = FigureBBox {
                         x0: x0.min(x1),
                         y0: y0.min(y1),
                         x1: x0.max(x1),
                         y1: y0.max(y1),
                     };
-                    if let Ok(m_arr) = stream.dict.get(b"Matrix").and_then(|o| o.as_array())
+                    let form_matrix = if let Ok(m_arr) =
+                        stream.dict.get(b"Matrix").and_then(|o| o.as_array())
                         && m_arr.len() == 6
                         && let (Some(a), Some(b_m), Some(c), Some(d), Some(e), Some(f)) = (
                             obj_to_f32(&m_arr[0]),
@@ -602,35 +607,13 @@ fn collect_page_xobjects(doc: &Document, page_id: ObjectId) -> HashMap<Vec<u8>, 
                             obj_to_f32(&m_arr[3]),
                             obj_to_f32(&m_arr[4]),
                             obj_to_f32(&m_arr[5]),
-                        )
-                    {
-                        let corners = [
-                            (b.x0, b.y0),
-                            (b.x1, b.y0),
-                            (b.x0, b.y1),
-                            (b.x1, b.y1),
-                        ];
-                        let mut tx0 = f32::INFINITY;
-                        let mut ty0 = f32::INFINITY;
-                        let mut tx1 = f32::NEG_INFINITY;
-                        let mut ty1 = f32::NEG_INFINITY;
-                        for (cx, cy) in corners {
-                            let nx = a * cx + c * cy + e;
-                            let ny = b_m * cx + d * cy + f;
-                            tx0 = tx0.min(nx);
-                            ty0 = ty0.min(ny);
-                            tx1 = tx1.max(nx);
-                            ty1 = ty1.max(ny);
-                        }
-                        b = FigureBBox {
-                            x0: tx0,
-                            y0: ty0,
-                            x1: tx1,
-                            y1: ty1,
-                        };
-                    }
+                        ) {
+                        [a, b_m, c, d, e, f]
+                    } else {
+                        [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+                    };
                     if b.is_valid() {
-                        map.insert(name.clone(), b);
+                        map.insert(name.clone(), (b, form_matrix));
                     }
                 }
             }

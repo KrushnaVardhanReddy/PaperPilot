@@ -356,15 +356,31 @@ fn is_eq_number_token(s: &str) -> bool {
         || (s.starts_with('[') && s.ends_with(']') && s.len() <= 10)
 }
 
+fn is_big_operator(text: &str) -> bool {
+    let t = text.trim();
+    matches!(
+        t,
+        "∑" | "∏" | "∐" | "∫" | "∬" | "∭" | "∮" | "⋃" | "⋂" | "⋁" | "⋀" | "⨁" | "⨂" | "⨀"
+    )
+}
+
 fn line_baseline_stats(line: &[IndexedSpan<'_>]) -> (f32, f32) {
-    let max_font_size = line
+    let non_op_max = line
         .iter()
+        .filter(|s| !is_big_operator(s.text))
         .map(|s| s.font_size)
-        .fold(0.0f32, f32::max)
-        .max(1.0);
+        .fold(0.0f32, f32::max);
+    let max_font_size = if non_op_max > 0.0 {
+        non_op_max
+    } else {
+        line.iter()
+            .map(|s| s.font_size)
+            .fold(0.0f32, f32::max)
+            .max(1.0)
+    };
     let mut normal_sizes: Vec<f32> = line
         .iter()
-        .filter(|s| s.font_size >= max_font_size * 0.85)
+        .filter(|s| !is_big_operator(s.text) && s.font_size >= max_font_size * 0.85)
         .map(|s| s.font_size)
         .collect();
     normal_sizes.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
@@ -440,6 +456,10 @@ fn format_spans_to_latex(spans: &[IndexedSpan<'_>], base_y: f32, base_font_size:
                     }
                     out.push_str(if kind == ScriptKind::Sub { "_{" } else { "^{" });
                     active_script = Some(kind);
+                } else if out.ends_with(|c: char| c.is_ascii_alphabetic())
+                    && converted.starts_with(|c: char| c.is_ascii_alphabetic())
+                {
+                    out.push(' ');
                 }
                 out.push_str(&converted);
             }

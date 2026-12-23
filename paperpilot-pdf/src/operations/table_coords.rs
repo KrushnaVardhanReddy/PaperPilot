@@ -354,6 +354,8 @@ fn is_prose_fragment(text: &str) -> bool {
 
 fn is_prose_edge_band(
     col_idx: usize,
+    col_start: usize,
+    col_end: usize,
     raw_grid: &[Vec<String>],
     gap_to_adjacent: f32,
 ) -> bool {
@@ -362,6 +364,7 @@ fn is_prose_edge_band(
     }
     let mut non_empty = 0usize;
     let mut prose = 0usize;
+    let mut unpaired = 0usize;
     for row in raw_grid {
         let cell = row[col_idx].trim();
         if !cell.is_empty() {
@@ -369,9 +372,14 @@ fn is_prose_edge_band(
             if is_prose_fragment(cell) {
                 prose += 1;
             }
+            let has_other = (col_start..col_end)
+                .any(|c| c != col_idx && !row[c].trim().is_empty());
+            if !has_other {
+                unpaired += 1;
+            }
         }
     }
-    non_empty > 0 && prose >= 2 && prose * 2 > non_empty
+    non_empty > 0 && prose >= 2 && prose * 2 > non_empty && (prose >= 3 || unpaired > 0)
 }
 
 fn build_table_from_segment(
@@ -457,7 +465,7 @@ fn build_table_from_segment(
     let mut col_end = raw_cols;
     while col_end - col_start > 2 {
         let gap = bands[col_start + 1].0 - bands[col_start].1;
-        if is_prose_edge_band(col_start, &raw_grid, gap) {
+        if is_prose_edge_band(col_start, col_start, col_end, &raw_grid, gap) {
             col_start += 1;
         } else {
             break;
@@ -466,7 +474,7 @@ fn build_table_from_segment(
     while col_end - col_start > 2 {
         let last = col_end - 1;
         let gap = bands[last].0 - bands[last - 1].1;
-        if is_prose_edge_band(last, &raw_grid, gap) {
+        if is_prose_edge_band(last, col_start, col_end, &raw_grid, gap) {
             col_end -= 1;
         } else {
             break;
