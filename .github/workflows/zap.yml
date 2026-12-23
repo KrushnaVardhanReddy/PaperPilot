@@ -18,12 +18,16 @@ jobs:
   zap-api-scan:
     name: OWASP ZAP Dynamic API Security Scan
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7.0.1
 
       - name: Install Rust Toolchain
         uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust Build
+        uses: swatinem/rust-cache@v2
 
       - name: Build PaperPilot Gateway
         run: cargo build -p paperpilot-gateway --release -j 4

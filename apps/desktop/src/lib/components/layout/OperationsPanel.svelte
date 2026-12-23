@@ -93,6 +93,10 @@
   let splitPoints = $state("");
   let splitPages = $state(false);
   let markdownPages = $state("");
+  let includeBbox = $state(false);
+  let extractMath = $state(false);
+  let extractFigures = $state(false);
+  const markdownAdvancedDisabled = $derived(splitPages || markdownPages.trim().length > 0);
   let deletePages = $state("");
   let extractPages = $state("");
   let compressQuality = $state(80);
@@ -1097,6 +1101,9 @@
             splitPoints,
             splitPages,
             markdownPages,
+            includeBbox: markdownAdvancedDisabled ? false : includeBbox,
+            extractMath: markdownAdvancedDisabled ? false : extractMath,
+            extractFigures: markdownAdvancedDisabled ? false : extractFigures,
             deletePages,
             extractPages,
             rotateAngle,
@@ -1574,6 +1581,9 @@
           editTextMatchCase,
           splitPages,
           markdownPages,
+          includeBbox: markdownAdvancedDisabled ? false : includeBbox,
+          extractMath: markdownAdvancedDisabled ? false : extractMath,
+          extractFigures: markdownAdvancedDisabled ? false : extractFigures,
         };
 
         try {
@@ -1988,6 +1998,9 @@
       occurrence: editTextOccurrence,
       match_case: editTextMatchCase,
       split_pages: splitPages,
+      include_bbox: !markdownAdvancedDisabled && includeBbox,
+      extract_math: !markdownAdvancedDisabled && extractMath,
+      extract_figures: !markdownAdvancedDisabled && extractFigures,
     };
 
     const isImgCombineTool =
@@ -5292,6 +5305,39 @@
               <input type="checkbox" bind:checked={splitPages} />
               <span>Split into per-page files (<code>page_001.md</code>, <code>page_002.md</code>, ...)</span>
             </label>
+            <label class="checkbox-label" style="display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem; cursor: {markdownAdvancedDisabled ? 'not-allowed' : 'pointer'};">
+              <input
+                type="checkbox"
+                bind:checked={includeBbox}
+                disabled={markdownAdvancedDisabled}
+              />
+              <span>Include BBox Citations</span>
+            </label>
+            <label class="checkbox-label" style="display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem; cursor: {markdownAdvancedDisabled ? 'not-allowed' : 'pointer'};">
+              <input
+                type="checkbox"
+                bind:checked={extractMath}
+                disabled={markdownAdvancedDisabled}
+              />
+              <span>Extract Math Equations (LaTeX)</span>
+            </label>
+            <label class="checkbox-label" style="display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem; cursor: {markdownAdvancedDisabled ? 'not-allowed' : 'pointer'};">
+              <input
+                type="checkbox"
+                bind:checked={extractFigures}
+                disabled={markdownAdvancedDisabled}
+              />
+              <span>Extract Figures &amp; Captions</span>
+            </label>
+            {#if markdownAdvancedDisabled && (includeBbox || extractMath || extractFigures)}
+              <span class="field-hint" style="color: #fbbf24;">
+                Note: BBox citations, math extraction, and figure extraction cannot be combined with page filtering or split pages.
+              </span>
+            {:else if markdownAdvancedDisabled}
+              <span class="field-hint">
+                Clear Pages and disable Split to enable BBox citations, math extraction, or figure extraction.
+              </span>
+            {/if}
             <span class="field-hint"
               >Output: <code>.md</code> — standard Markdown text file (or <code>&lt;stem&gt;_pages/</code> directory when split).</span
             >

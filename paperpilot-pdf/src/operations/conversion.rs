@@ -1464,9 +1464,51 @@ impl PdfOperation for PdfToMarkdownOperation {
                             || t.starts_with("```")
                     });
                     let page_md = if has_structured_md || xycut_md.is_empty() {
-                        raw_page_md
+                        if repeating_margin_patterns.is_empty() {
+                            raw_page_md
+                        } else {
+                            raw_page_md
+                                .lines()
+                                .filter(|line| {
+                                    let trimmed = line.trim();
+                                    let inner = trimmed
+                                        .strip_prefix("**")
+                                        .and_then(|s| s.strip_suffix("**"))
+                                        .unwrap_or(trimmed)
+                                        .trim();
+                                    let is_page_num = !inner.is_empty()
+                                        && inner.len() <= 4
+                                        && inner.chars().all(|c| c.is_ascii_digit());
+                                    if is_page_num {
+                                        return false;
+                                    }
+                                    let norm = crate::operations::xycut::normalize_digits(trimmed);
+                                    norm.is_empty() || !repeating_margin_patterns.contains(&norm)
+                                })
+                                .collect::<Vec<_>>()
+                                .join("\n")
+                        }
                     } else {
                         xycut_md
+                    };
+                    let page_md = if selected_pages.len() >= 3 {
+                        page_md
+                            .lines()
+                            .filter(|line| {
+                                let trimmed = line.trim();
+                                let inner = trimmed
+                                    .strip_prefix("**")
+                                    .and_then(|s| s.strip_suffix("**"))
+                                    .unwrap_or(trimmed)
+                                    .trim();
+                                !(!inner.is_empty()
+                                    && inner.len() <= 4
+                                    && inner.chars().all(|c| c.is_ascii_digit()))
+                            })
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    } else {
+                        page_md
                     };
                     let mut image_insertions: Vec<(usize, String)> = Vec::new();
 
@@ -1514,6 +1556,12 @@ impl PdfOperation for PdfToMarkdownOperation {
                             p
                         };
                         final_md.insert_str(insert_pos, &format!("\n\n{}\n\n", markup));
+                    }
+
+                    final_md = strip_arxiv_margin_stamps(&final_md);
+                    final_md = dehyphenate_markdown(&final_md);
+                    if page_id == 1 {
+                        final_md = normalize_page1_title_block(&final_md);
                     }
 
                     let doc_ast = crate::operations::docast::LayoutExtractor::parse_text(&final_md);
@@ -1729,6 +1777,303 @@ pub fn stitch_multipage_markdown_tables(pages_md: &[String]) -> String {
         out.push('\n');
     }
     out
+}
+
+/// Strips standalone `arXiv:NNNN.NNNNN[vN] [cat] ...` margin stamp lines
+/// without touching inline citations inside reference entries.
+pub fn strip_arxiv_margin_stamps(md: &str) -> String {
+    let mut out: Vec<&str> = Vec::new();
+    for line in md.lines() {
+        if is_standalone_arxiv_stamp(line.trim()) {
+            continue;
+        }
+        out.push(line);
+    }
+    let mut joined = out.join("\n");
+    if md.ends_with('\n') && !joined.ends_with('\n') {
+        joined.push('\n');
+    }
+    joined
+}
+
+pub(crate) fn is_standalone_arxiv_stamp(trimmed: &str) -> bool {
+    if trimmed.len() < 12 {
+        return false;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    let Some(rest) = lower.strip_prefix("arxiv:") else {
+        return false;
+    };
+    let bytes = rest.as_bytes();
+    let mut i = 0;
+    let start = i;
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        i += 1;
+    }
+    if i - start != 4 || bytes.get(i) != Some(&b'.') {
+        return false;
+    }
+    i += 1;
+    let frac_start = i;
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        i += 1;
+    }
+    let frac_len = i - frac_start;
+    if !(4..=5).contains(&frac_len) {
+        return false;
+    }
+    if bytes.get(i) == Some(&b'v') {
+        i += 1;
+        let v_start = i;
+        while i < bytes.len() && bytes[i].is_ascii_digit() {
+            i += 1;
+        }
+        if i == v_start {
+            return false;
+        }
+    }
+    let tail = rest[i..].trim_start();
+    tail.is_empty() || tail.starts_with('[')
+}
+
+/// Merges mid-word soft line-break hyphens (e.g. `representa-tion` -> `representation`)
+/// while skipping fenced code blocks, inline code spans, URLs, and known compound words.
+pub fn dehyphenate_markdown(md: &str) -> String {
+    let mut out = String::with_capacity(md.len());
+    let mut fence: Option<(char, usize)> = None;
+    for (idx, line) in md.split('\n').enumerate() {
+        if idx > 0 {
+            out.push('\n');
+        }
+        let trimmed = line.trim_start();
+        if let Some((fc, flen)) = fence {
+            let close_len = trimmed.chars().take_while(|&c| c == fc).count();
+            if close_len >= flen && trimmed[close_len..].trim().is_empty() {
+                fence = None;
+            }
+            out.push_str(line);
+            continue;
+        }
+        if let Some(first) = trimmed.chars().next()
+            && (first == '`' || first == '~')
+        {
+            let open_len = trimmed.chars().take_while(|&c| c == first).count();
+            if open_len >= 3 && (first == '~' || !trimmed[open_len..].contains('`')) {
+                fence = Some((first, open_len));
+                out.push_str(line);
+                continue;
+            }
+        }
+        out.push_str(&dehyphenate_prose_line(line));
+    }
+    out
+}
+
+fn dehyphenate_prose_line(line: &str) -> String {
+    if !line.contains('-') {
+        return line.to_string();
+    }
+    let mut out = String::with_capacity(line.len());
+    let chars: Vec<char> = line.chars().collect();
+    let mut i = 0;
+    let mut inline_backticks: Option<usize> = None;
+
+    while i < chars.len() {
+        let ch = chars[i];
+        if ch == '`' {
+            let mut run_len = 0;
+            while i + run_len < chars.len() && chars[i + run_len] == '`' {
+                run_len += 1;
+            }
+            match inline_backticks {
+                None => inline_backticks = Some(run_len),
+                Some(open_len) if run_len == open_len => inline_backticks = None,
+                Some(_) => {}
+            }
+            for _ in 0..run_len {
+                out.push('`');
+            }
+            i += run_len;
+            continue;
+        }
+        if inline_backticks.is_some() {
+            out.push(ch);
+            i += 1;
+            continue;
+        }
+        if ch.is_whitespace() {
+            out.push(ch);
+            i += 1;
+            continue;
+        }
+
+        let start = i;
+        while i < chars.len() && !chars[i].is_whitespace() && chars[i] != '`' {
+            i += 1;
+        }
+        let token: String = chars[start..i].iter().collect();
+        out.push_str(&dehyphenate_token(&token));
+    }
+    out
+}
+
+fn dehyphenate_token(token: &str) -> String {
+    let lower = token.to_ascii_lowercase();
+    if lower.contains("://")
+        || lower.starts_with("www.")
+        || lower.starts_with("http:")
+        || lower.starts_with("https:")
+        || token.contains('@')
+        || token.contains('/')
+    {
+        return token.to_string();
+    }
+
+    let core_start = token
+        .find(|c: char| c.is_ascii_alphabetic())
+        .unwrap_or(token.len());
+    let core_end = token
+        .rfind(|c: char| c.is_ascii_alphabetic())
+        .map(|p| p + 1)
+        .unwrap_or(core_start);
+    if core_start >= core_end {
+        return token.to_string();
+    }
+    let prefix = &token[..core_start];
+    let core = &token[core_start..core_end];
+    let suffix = &token[core_end..];
+
+    let Some((left, right)) = core.split_once('-') else {
+        return token.to_string();
+    };
+    if right.contains('-') {
+        return token.to_string();
+    }
+    if left.len() < 2
+        || right.len() < 2
+        || !left.bytes().all(|b| b.is_ascii_alphabetic())
+        || !right.bytes().all(|b| b.is_ascii_lowercase())
+    {
+        return token.to_string();
+    }
+
+    let left_lower = left.to_ascii_lowercase();
+    let compound_prefixes = [
+        "pre", "post", "non", "sub", "multi", "anti", "co", "de", "semi", "self", "cross",
+        "inter", "intra", "over", "under", "out", "well", "high", "low", "real", "open", "end",
+        "fine", "task", "token", "sentence", "word", "left", "right", "state", "feature",
+        "zero", "one", "two", "three", "four", "five", "long", "short", "full", "half", "meta",
+        "hyper", "micro", "macro", "auto", "bio", "geo", "neo", "pro", "single", "dual",
+        "first", "second", "third", "best", "worst", "next", "last", "back", "front",
+        "top", "bottom", "hard", "soft", "fast", "slow", "wide", "deep", "large", "small",
+        "base", "data", "text", "char", "byte", "bit", "line", "page", "part", "step", "time",
+        "case", "role", "type", "code", "rule", "loss", "cost", "risk", "user", "test", "train",
+        "dev", "val", "model", "layer", "head", "node", "edge", "tree", "path", "span", "pair",
+        "set", "map", "key", "min", "max", "avg", "std", "var", "log", "exp", "sin", "cos",
+        "un", "bi", "tri", "quad", "poly", "mono", "omni", "equi", "iso", "mid", "off",
+        "all", "any", "per", "via", "few", "many", "most", "both", "each", "own", "new", "old",
+    ];
+    let compound_suffixes = [
+        "based", "level", "specific", "tuning", "tuned", "trained", "training", "attention",
+        "optimal", "source", "world", "known", "linear", "entropy", "directional", "scale",
+        "term", "time", "step", "way", "side", "end", "line", "art", "out", "off", "up", "in",
+        "free", "wise", "like", "only", "rich", "safe", "fast", "slow", "wide", "deep", "high",
+        "low", "long", "short", "hard", "soft", "full", "half", "part", "mode", "type", "form",
+        "size", "rate", "loss", "cost", "rank", "sort", "mask", "head", "node", "edge",
+        "pair", "span", "word", "text", "data", "code", "rule", "task", "test", "fold", "shot",
+        "pass", "norm", "pool", "gram", "byte", "char", "bits", "keys", "sets", "maps",
+    ];
+    let is_known_compound = compound_prefixes.contains(&left_lower.as_str())
+        || compound_suffixes.contains(&right);
+    if is_known_compound {
+        return token.to_string();
+    }
+
+    format!("{}{}{}{}", prefix, left, right, suffix)
+}
+
+/// Reorders interleaved page-1 title chunks ahead of author/affiliation blocks
+/// (e.g., `### BERT: Pre-training`, `#### Jacob Devlin`, `**of** **Deep**`,
+/// `### Language Understanding` -> title line followed by author lines).
+pub fn normalize_page1_title_block(md: &str) -> String {
+    let blocks: Vec<&str> = md.split("\n\n").collect();
+    if blocks.len() < 3 {
+        return md.to_string();
+    }
+
+    let abs_idx = blocks
+        .iter()
+        .position(|b| {
+            let t = b.trim().trim_start_matches('#').trim();
+            t.eq_ignore_ascii_case("abstract")
+        });
+    let Some(abs_idx) = abs_idx else {
+        return md.to_string();
+    };
+    if abs_idx < 2 {
+        return md.to_string();
+    }
+
+    let head = &blocks[..abs_idx];
+    let first_trim = head[0].trim();
+    if !first_trim.starts_with("### ") && !first_trim.starts_with("## ") && !first_trim.starts_with("# ") {
+        return md.to_string();
+    }
+    let title_prefix_hashes = first_trim.bytes().take_while(|&b| b == b'#').count();
+    let title_prefix = &first_trim[..title_prefix_hashes];
+
+    let mut title_parts: Vec<String> = Vec::new();
+    let mut other_parts: Vec<&str> = Vec::new();
+    let mut saw_interleave = false;
+    let mut saw_non_title = false;
+
+    for block in head {
+        let t = block.trim();
+        if t.is_empty() {
+            continue;
+        }
+        let hashes = t.bytes().take_while(|&b| b == b'#').count();
+        let is_same_level_title =
+            hashes == title_prefix_hashes && t.as_bytes().get(hashes) == Some(&b' ');
+        let is_bold_connector = t.starts_with("**")
+            && t.ends_with("**")
+            && t.split_whitespace().count() <= 4
+            && !t.contains(',');
+
+        if is_same_level_title {
+            if saw_non_title {
+                saw_interleave = true;
+            }
+            let text = t[hashes..].trim();
+            if !text.is_empty() {
+                title_parts.push(text.to_string());
+            }
+        } else if is_bold_connector && saw_non_title {
+            saw_interleave = true;
+            let cleaned = t.replace("**", "");
+            let cleaned = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+            if !cleaned.is_empty() {
+                title_parts.push(cleaned);
+            }
+        } else {
+            saw_non_title = true;
+            other_parts.push(block);
+        }
+    }
+
+    if !saw_interleave || title_parts.len() < 2 {
+        return md.to_string();
+    }
+
+    let mut rebuilt: Vec<String> = Vec::new();
+    rebuilt.push(format!("{} {}", title_prefix, title_parts.join(" ")));
+    for other in other_parts {
+        rebuilt.push((*other).to_string());
+    }
+    for rest in &blocks[abs_idx..] {
+        rebuilt.push((*rest).to_string());
+    }
+    rebuilt.join("\n\n")
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -3636,5 +3981,65 @@ mod tests {
         let with_prose = super::stitch_multipage_markdown_tables(&[p1, p2_prose]);
         assert!(with_prose.contains("Some intervening paragraph."));
         assert_eq!(with_prose.matches("| --- | --- |").count(), 2);
+    }
+
+    #[test]
+    fn test_strip_arxiv_margin_stamps() {
+        let input = "Abstract text.\n\narXiv:1810.04805v2 [cs.CL] 24 May 2019\n\n### 1 Introduction\nSee arXiv preprint arXiv:1808.04444 for details.\n";
+        let out = super::strip_arxiv_margin_stamps(input);
+        assert!(!out.contains("arXiv:1810.04805v2"));
+        assert!(out.contains("### 1 Introduction"));
+        assert!(out.contains("arXiv preprint arXiv:1808.04444"));
+    }
+
+    #[test]
+    fn test_dehyphenate_markdown_skips_code_urls_and_compounds() {
+        let input = concat!(
+            "A new representa-tion from Rad-ford gives a re-sult by apply-ing BERT.\n",
+            "Keep pre-trained, fine-tuning, state-of-the-art, and https://example.com/foo-bar.\n",
+            "Inline `auto-grad` stays intact.\n",
+            "```\nkeep-this-code\n```\n"
+        );
+        let out = super::dehyphenate_markdown(input);
+        assert!(out.contains("representation"));
+        assert!(out.contains("Radford"));
+        assert!(out.contains("result"));
+        assert!(out.contains("applying"));
+        assert!(out.contains("pre-trained"));
+        assert!(out.contains("fine-tuning"));
+        assert!(out.contains("state-of-the-art"));
+        assert!(out.contains("https://example.com/foo-bar"));
+        assert!(out.contains("`auto-grad`"));
+        assert!(out.contains("keep-this-code"));
+    }
+
+    #[test]
+    fn test_normalize_page1_title_block() {
+        let input = "### BERT: Pre-training\n\n#### Jacob Devlin\n\n**of** **Deep**\n\n### Language Understanding\n\n#### Ming-Wei Chang\n\n#### Abstract\n\nBody.";
+        let out = super::normalize_page1_title_block(input);
+        assert!(out.starts_with("### BERT: Pre-training of Deep Language Understanding\n\n"));
+        assert!(out.contains("#### Jacob Devlin"));
+        assert!(out.contains("#### Ming-Wei Chang"));
+    }
+
+    #[test]
+    fn test_bert_fixture_pdf_to_markdown() {
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../tests/fixtures/bert/1810.04805.pdf");
+        let bytes = std::fs::read(&fixture).unwrap();
+        let inner = lopdf::Document::load_mem(&bytes).unwrap();
+        let mut doc = crate::document::LopdfDocument {
+            inner,
+            original_bytes: Some(bytes),
+            source: None,
+        };
+        let op = PdfToMarkdownOperation::new();
+        op.execute(&mut doc).unwrap();
+        let md = op.extracted_markdown.lock().unwrap().clone().unwrap();
+        assert!(!md.contains("arXiv:1810.04805v2"), "arXiv margin stamp leaked");
+        assert!(!md.contains("representa-tion"), "soft hyphen leaked");
+        assert!(!md.contains("Rad-ford"), "soft hyphen leaked");
+        assert!(!md.contains("apply-ing"), "soft hyphen leaked");
+        assert!(md.contains("BERT: Pre-training of Deep Language Understanding"));
     }
 }

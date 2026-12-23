@@ -114,13 +114,22 @@ export function generateSnippets(target: SnippetTarget): GeneratedSnippets {
     case 'to_markdown': {
       const pagesStr = params.pages ? ` --pages "${params.pages}"` : '';
       const splitPagesStr = params.split_pages ? ' --split-pages' : '';
-      cli = `paperpilot pdf-to-markdown --input "${input}"${pagesStr}${splitPagesStr} --output "${output}"`;
+      const bboxStr = params.include_bbox ? ' --include-bbox' : '';
+      const mathStr = params.extract_math ? ' --extract-math' : '';
+      const figuresStr = params.extract_figures ? ' --extract-figures' : '';
+      cli = `paperpilot pdf-to-markdown --input "${input}"${pagesStr}${splitPagesStr}${bboxStr}${mathStr}${figuresStr} --output "${output}"`;
       const pagesCurl = params.pages ? ` -F "pages=${params.pages}"` : '';
-      curl = `curl -X POST http://localhost:7823/api/v1/pdf/pdf_to_markdown -F "file=@${input}"${pagesCurl} -F "split_pages=${Boolean(params.split_pages)}"`;
+      const bboxCurl = params.include_bbox ? ' -F "include_bbox=true"' : '';
+      const mathCurl = params.extract_math ? ' -F "extract_math=true"' : '';
+      const figuresCurl = params.extract_figures ? ' -F "extract_figures=true"' : '';
+      curl = `curl -X POST http://localhost:7823/api/v1/pdf/pdf_to_markdown -F "file=@${input}"${pagesCurl} -F "split_pages=${Boolean(params.split_pages)}"${bboxCurl}${mathCurl}${figuresCurl}`;
 
       const mcpArgs: any = { input, output };
       if (params.pages) mcpArgs.pages = params.pages;
       if (params.split_pages) mcpArgs.split_pages = true;
+      if (params.include_bbox) mcpArgs.include_bbox = true;
+      if (params.extract_math) mcpArgs.extract_math = true;
+      if (params.extract_figures) mcpArgs.extract_figures = true;
 
       mcpToolCall = JSON.stringify({ name: "pdf_to_markdown", arguments: mcpArgs }, null, 2);
       mcpAgentPrompt = `Please convert "${input}" to Markdown and save to "${output}".`;

@@ -738,7 +738,9 @@ impl PaperPilotMcpServer {
                     "format": { "type": "string", "description": "Optional input format hint (e.g. pdf, docx, html, txt, md, csv, json)." },
                     "split_pages": { "type": "boolean", "description": "When true, write per-page Markdown files (page_001.md, page_002.md, ...) into the output directory (or <stem>_pages/ if output is a file)." },
                     "pages": { "type": "string", "description": "Optional 1-based inclusive page numbers or ranges (e.g. '3' or '1-5,10') for PDF inputs." },
-                    "include_bbox": { "type": "boolean", "default": false, "description": "When true, return JSON with bounding-box citation coordinates (bbox: { page, x, y, w, h })." }
+                    "include_bbox": { "type": "boolean", "default": false, "description": "When true, return JSON with bounding-box citation coordinates (bbox: { page, x, y, w, h })." },
+                    "extract_math": { "type": "boolean", "default": false, "description": "When true, extract LaTeX equations from PDF inputs and append them under '## Extracted Equations' (or include an 'equations' array when include_bbox is true)." },
+                    "extract_figures": { "type": "boolean", "default": false, "description": "When true, extract figure captions and bounding boxes from PDF inputs and append them under '## Figures' (or include a 'figures' array when include_bbox is true)." }
                 },
                 "required": ["input", "output"]
             }),
@@ -756,7 +758,9 @@ impl PaperPilotMcpServer {
                     "format": { "type": "string", "description": "Optional input format hint (e.g. pdf, docx, html, txt, md, csv, json)." },
                     "split_pages": { "type": "boolean", "description": "When true, write per-page Markdown files (page_001.md, page_002.md, ...) into the output directory (or <stem>_pages/ if output is a file)." },
                     "pages": { "type": "string", "description": "Optional 1-based inclusive page numbers or ranges (e.g. '3' or '1-5,10') for PDF inputs." },
-                    "include_bbox": { "type": "boolean", "default": false, "description": "When true, return JSON with bounding-box citation coordinates (bbox: { page, x, y, w, h })." }
+                    "include_bbox": { "type": "boolean", "default": false, "description": "When true, return JSON with bounding-box citation coordinates (bbox: { page, x, y, w, h })." },
+                    "extract_math": { "type": "boolean", "default": false, "description": "When true, extract LaTeX equations from PDF inputs and append them under '## Extracted Equations' (or include an 'equations' array when include_bbox is true)." },
+                    "extract_figures": { "type": "boolean", "default": false, "description": "When true, extract figure captions and bounding boxes from PDF inputs and append them under '## Figures' (or include a 'figures' array when include_bbox is true)." }
                 },
                 "required": ["input", "output"]
             }),
@@ -4090,6 +4094,14 @@ impl PaperPilotMcpServer {
                     .get("include_bbox")
                     .and_then(|v| v.as_bool())
                     .unwrap_or(false);
+                let extract_math = args
+                    .get("extract_math")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let extract_figures = args
+                    .get("extract_figures")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
 
                 ensure_parent_dir(&output)?;
 
@@ -4113,17 +4125,19 @@ impl PaperPilotMcpServer {
                     Err(e) => return Err(crate::error::to_mcp_error(e)),
                 };
 
-                let (md_data, per_page) = if include_bbox {
+                let (md_data, per_page) = if include_bbox || extract_math || extract_figures {
                     if split_pages || pages.is_some() {
                         return Err(ErrorData::invalid_params(
-                            "include_bbox cannot be combined with split_pages or pages",
+                            "include_bbox/extract_math/extract_figures cannot be combined with split_pages or pages",
                             None,
                         ));
                     }
-                    let md = paperpilot_pdf::operations::multiformat::to_markdown_with_options(
+                    let md = paperpilot_pdf::operations::multiformat::to_markdown_with_full_options(
                         &raw_bytes,
-                        effective_hint,
-                        true,
+                        Some(detected.as_str()),
+                        include_bbox,
+                        extract_math,
+                        extract_figures,
                     )
                     .map_err(crate::error::to_mcp_error)?;
                     (md, None)
