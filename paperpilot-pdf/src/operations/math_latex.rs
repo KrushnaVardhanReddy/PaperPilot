@@ -330,19 +330,49 @@ fn cluster_spans_into_lines<'a>(spans: &'a [TextSpan]) -> Vec<Vec<IndexedSpan<'a
         }
     }
 
-    lines
-        .into_iter()
-        .map(|(_, _, mut line)| {
-            line.sort_by(|a, b| a.x0.partial_cmp(&b.x0).unwrap_or(std::cmp::Ordering::Equal));
-            line
-        })
-        .collect()
+    let mut result = Vec::new();
+    for (_, line_fs, mut line) in lines {
+        line.sort_by(|a, b| a.x0.partial_cmp(&b.x0).unwrap_or(std::cmp::Ordering::Equal));
+        let gutter_tol = (line_fs * 4.0).max(36.0);
+        let mut current: Vec<IndexedSpan<'a>> = Vec::new();
+        for span in line {
+            if let Some(prev) = current.last() {
+                let gap = span.x0 - prev.x1;
+                if gap > gutter_tol && !is_eq_number_token(span.text.trim()) {
+                    result.push(std::mem::take(&mut current));
+                }
+            }
+            current.push(span);
+        }
+        if !current.is_empty() {
+            result.push(current);
+        }
+    }
+    result
+}
+
+fn is_eq_number_token(s: &str) -> bool {
+    (s.starts_with('(') && s.ends_with(')') && s.len() <= 10)
+        || (s.starts_with('[') && s.ends_with(']') && s.len() <= 10)
 }
 
 fn line_baseline_stats(line: &[IndexedSpan<'_>]) -> (f32, f32) {
-    let mut sizes: Vec<f32> = line.iter().map(|s| s.font_size).collect();
-    sizes.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    let base_font_size = sizes[sizes.len() / 2].max(1.0);
+    let max_font_size = line
+        .iter()
+        .map(|s| s.font_size)
+        .fold(0.0f32, f32::max)
+        .max(1.0);
+    let mut normal_sizes: Vec<f32> = line
+        .iter()
+        .filter(|s| s.font_size >= max_font_size * 0.85)
+        .map(|s| s.font_size)
+        .collect();
+    normal_sizes.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let base_font_size = if normal_sizes.is_empty() {
+        max_font_size
+    } else {
+        normal_sizes[normal_sizes.len() / 2].max(1.0)
+    };
 
     let mut ys: Vec<f32> = line
         .iter()
@@ -395,29 +425,38 @@ fn compute_bbox(spans: &[IndexedSpan<'_>]) -> MathBBox {
 
 fn format_spans_to_latex(spans: &[IndexedSpan<'_>], base_y: f32, base_font_size: f32) -> String {
     let mut out = String::new();
+    let mut active_script: Option<ScriptKind> = None;
     for span in spans {
         let converted = replace_math_symbols(span.text);
         if converted.is_empty() {
             continue;
         }
-        match classify_script(span, base_y, base_font_size) {
-            ScriptKind::Sub if !out.is_empty() => {
-                out.push_str("_{");
+        let kind = classify_script(span, base_y, base_font_size);
+        match kind {
+            ScriptKind::Sub | ScriptKind::Sup if !out.is_empty() => {
+                if active_script != Some(kind) {
+                    if active_script.is_some() {
+                        out.push('}');
+                    }
+                    out.push_str(if kind == ScriptKind::Sub { "_{" } else { "^{" });
+                    active_script = Some(kind);
+                }
                 out.push_str(&converted);
-                out.push('}');
-            }
-            ScriptKind::Sup if !out.is_empty() => {
-                out.push_str("^{");
-                out.push_str(&converted);
-                out.push('}');
             }
             _ => {
+                if active_script.is_some() {
+                    out.push('}');
+                    active_script = None;
+                }
                 if !out.is_empty() {
                     out.push(' ');
                 }
                 out.push_str(&converted);
             }
         }
+    }
+    if active_script.is_some() {
+        out.push('}');
     }
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -496,7 +535,12 @@ pub fn extract_equations_from_spans(page: u32, spans: &[TextSpan]) -> Vec<Extrac
             .filter(|s| classify_script(s, base_y, base_font_size) != ScriptKind::Normal)
             .count();
 
-        if symbol_count == 0 && math_font_count == 0 && script_count == 0 {
+        let has_equals_in_body = body.iter().any(|s| s.text.contains('='));
+        if symbol_count == 0
+            && math_font_count == 0
+            && script_count == 0
+            && !(eq_num.is_some() && has_equals_in_body)
+        {
             continue;
         }
 
@@ -693,6 +737,10 @@ mod tests {
             env!("CARGO_MANIFEST_DIR"),
             "/../tests/fixtures/issue428/2201.09044.pdf"
         );
+        if !std::path::Path::new(path).exists() {
+            eprintln!("Skipping: missing fixture {path}");
+            return;
+        }
         let bytes = std::fs::read(path).expect("fixture 2201.09044.pdf must exist");
         let eqs = extract_equations_bytes(&bytes, Some(&[1, 2, 3, 4])).expect("extract failed");
         assert!(
@@ -717,6 +765,10 @@ mod tests {
             env!("CARGO_MANIFEST_DIR"),
             "/../tests/fixtures/issue428/2109.15103.pdf"
         );
+        if !std::path::Path::new(path).exists() {
+            eprintln!("Skipping: missing fixture {path}");
+            return;
+        }
         let bytes = std::fs::read(path).expect("fixture 2109.15103.pdf must exist");
         let eqs = extract_equations_bytes(&bytes, Some(&[1, 2, 3, 4])).expect("extract failed");
         assert!(

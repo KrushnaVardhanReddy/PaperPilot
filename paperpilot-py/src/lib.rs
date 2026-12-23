@@ -189,6 +189,13 @@ fn to_markdown<'py>(
     extract_math: bool,
     extract_figures: bool,
 ) -> PyResult<Py<PyAny>> {
+    if (include_bbox || extract_math || extract_figures)
+        && (page_chunks || split_pages || pages.is_some())
+    {
+        return Err(pyo3::exceptions::PyValueError::new_err(
+            "include_bbox, extract_math, and extract_figures cannot be combined with page_chunks, split_pages, or pages",
+        ));
+    }
     if page_chunks {
         if pages.is_some() {
             return Err(pyo3::exceptions::PyValueError::new_err(
@@ -209,11 +216,6 @@ fn to_markdown<'py>(
             })
             .map_err(map_pdf_err)?;
         return Ok(pages.into_pyobject(py)?.into_any().unbind());
-    }
-    if (include_bbox || extract_math || extract_figures) && pages.is_some() {
-        return Err(pyo3::exceptions::PyValueError::new_err(
-            "include_bbox, extract_math, and extract_figures cannot be combined with pages",
-        ));
     }
     let md = if include_bbox || extract_math || extract_figures {
         py.allow_threads(|| {

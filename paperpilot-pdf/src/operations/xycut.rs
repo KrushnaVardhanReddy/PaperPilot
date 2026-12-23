@@ -91,7 +91,7 @@ pub(crate) fn order_page_spans_to_markdown_with_repeating(
         return String::new();
     }
 
-    let _median_font = median_font_size(&lines);
+    let median_font = median_font_size(&lines);
     let line_height = median_line_height(&lines);
     let bottom_threshold = if page_height > 0.0 {
         page_height * 0.25
@@ -101,7 +101,6 @@ pub(crate) fn order_page_spans_to_markdown_with_repeating(
 
     let extrema = page_y_extrema(&lines);
 
-    let median_font = median_line_height(&lines);
     let filtered_lines: Vec<TextLine> = lines
         .into_iter()
         .filter(|line| {
@@ -111,7 +110,7 @@ pub(crate) fn order_page_spans_to_markdown_with_repeating(
             if !repeating_margin_patterns.is_empty() {
                 if let Some((max_y0, min_y1)) = extrema {
                     let (top, bottom) =
-                        is_edge_candidate(line, max_y0, min_y1, page_height, median_font);
+                        is_edge_candidate(line, max_y0, min_y1, page_height, line_height);
                     if top || bottom {
                         let trimmed = line.text.trim();
                         let is_standalone_page_num = !trimmed.is_empty()

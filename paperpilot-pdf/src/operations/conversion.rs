@@ -1840,21 +1840,29 @@ pub(crate) fn is_standalone_arxiv_stamp(trimmed: &str) -> bool {
 /// while skipping fenced code blocks, inline code spans, URLs, and known compound words.
 pub fn dehyphenate_markdown(md: &str) -> String {
     let mut out = String::with_capacity(md.len());
-    let mut in_fence = false;
-
+    let mut fence: Option<(char, usize)> = None;
     for (idx, line) in md.split('\n').enumerate() {
         if idx > 0 {
             out.push('\n');
         }
         let trimmed = line.trim_start();
-        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
-            in_fence = !in_fence;
+        if let Some((fc, flen)) = fence {
+            let close_len = trimmed.chars().take_while(|&c| c == fc).count();
+            if close_len >= flen && trimmed[close_len..].trim().is_empty() {
+                fence = None;
+            }
             out.push_str(line);
             continue;
         }
-        if in_fence {
-            out.push_str(line);
-            continue;
+        if let Some(first) = trimmed.chars().next()
+            && (first == '`' || first == '~')
+        {
+            let open_len = trimmed.chars().take_while(|&c| c == first).count();
+            if open_len >= 3 && (first == '~' || !trimmed[open_len..].contains('`')) {
+                fence = Some((first, open_len));
+                out.push_str(line);
+                continue;
+            }
         }
         out.push_str(&dehyphenate_prose_line(line));
     }
@@ -1868,17 +1876,27 @@ fn dehyphenate_prose_line(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
     let chars: Vec<char> = line.chars().collect();
     let mut i = 0;
-    let mut in_inline_code = false;
+    let mut inline_backticks: Option<usize> = None;
 
     while i < chars.len() {
         let ch = chars[i];
         if ch == '`' {
-            in_inline_code = !in_inline_code;
-            out.push(ch);
-            i += 1;
+            let mut run_len = 0;
+            while i + run_len < chars.len() && chars[i + run_len] == '`' {
+                run_len += 1;
+            }
+            match inline_backticks {
+                None => inline_backticks = Some(run_len),
+                Some(open_len) if run_len == open_len => inline_backticks = None,
+                Some(_) => {}
+            }
+            for _ in 0..run_len {
+                out.push('`');
+            }
+            i += run_len;
             continue;
         }
-        if in_inline_code {
+        if inline_backticks.is_some() {
             out.push(ch);
             i += 1;
             continue;

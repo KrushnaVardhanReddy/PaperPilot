@@ -4,7 +4,7 @@
 
   interface Props {
     isOpen: boolean;
-    onClose: () => void;
+    onClose?: () => void;
     onOpenDesktopModal?: () => void;
   }
 

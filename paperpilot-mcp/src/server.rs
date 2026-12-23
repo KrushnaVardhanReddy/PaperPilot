@@ -4134,7 +4134,7 @@ impl PaperPilotMcpServer {
                     }
                     let md = paperpilot_pdf::operations::multiformat::to_markdown_with_full_options(
                         &raw_bytes,
-                        effective_hint,
+                        Some(detected.as_str()),
                         include_bbox,
                         extract_math,
                         extract_figures,

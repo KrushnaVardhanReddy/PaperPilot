@@ -1998,6 +1998,9 @@
       occurrence: editTextOccurrence,
       match_case: editTextMatchCase,
       split_pages: splitPages,
+      include_bbox: !markdownAdvancedDisabled && includeBbox,
+      extract_math: !markdownAdvancedDisabled && extractMath,
+      extract_figures: !markdownAdvancedDisabled && extractFigures,
     };
 
     const isImgCombineTool =

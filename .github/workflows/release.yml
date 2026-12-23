@@ -811,6 +811,16 @@ jobs:
           node-version: 22
           registry-url: 'https://registry.npmjs.org'
 
+      - name: Install npm >= 11.5.1 for OIDC Trusted Publishing
+        run: npm install -g "npm@>=11.5.1"
+
+      - name: Sync npm package version with release tag
+        working-directory: packages/paperpilot-mcp
+        run: |
+          TAG="${{ inputs.version || github.ref_name }}"
+          VER="${TAG#v}"
+          npm version "$VER" --no-git-tag-version --allow-same-version
+
       - name: Publish to npm (OIDC Trusted Publishing)
         working-directory: packages/paperpilot-mcp
         run: npm publish --provenance --access public

@@ -6,15 +6,15 @@
 ## Decision
 1. Add a pure-Rust, zero-new-dependency coordinate detector (`paperpilot-pdf/src/operations/table_coords.rs`) built on `pdf_oxide::api::Pdf::extract_spans`:
    - Clusters spans into rows by `y` baseline (`is_finite()` guarded) and merges adjacent intra-row spans.
-   - Clusters column bands by `x` intervals while ignoring wide spanning intervals (`> 180pt`).
+   - Clusters column bands by `x` intervals while ignoring wide spanning intervals (`> 30%` of inferred page width).
    - Splits stacked tables at `Table N:` / `Table N.` captions and large vertical gaps.
    - Trims leading/trailing prose edge bands separated by a horizontal gutter (`>= 10pt`) to prevent side-column prose bleed into wrapped tables.
    - Computes tight `bbox` (`[x, y, w, h]`) and `bbox_citation` strictly from retained cells.
 2. Wire **per-page** selection/refinement in `table.rs` (`extract_tables_document`):
    - Prefer `table_coords` on a page when HTML returns 0 tables, when `include_bbox=true` and HTML tables share identical/placeholder bboxes while `table_coords` returns distinct bboxes, when an HTML table looks degraded (data row promoted to header or prose-contaminated header), or when `table_coords` captures an `AvgRank` summary row HTML missed.
    - Gate identical-bbox replacement on `options.include_bbox` so `include_bbox=false` never replaces valid HTML tables due to placeholder bboxes.
-3. **Single-parse caching (Spec 208):**
-   - Open `pdf_oxide::api::Pdf::from_bytes` **once** per `extract_tables_document` call and cache `extract_spans` per page in a `HashMap<u32, Vec<TextSpan>>`.
+3. **Single-parse caching within refinement (Spec 208):**
+   - Within refinement, open `pdf_oxide::api::Pdf::from_bytes` **once** and cache `extract_spans` per page in a `HashMap<u32, Vec<TextSpan>>` (HTML conversion may open the PDF separately).
    - Pass cached spans directly to `table_coords::extract_tables_from_spans` and compute tight bboxes only for pages where HTML tables are retained.
 
 ## Consequences

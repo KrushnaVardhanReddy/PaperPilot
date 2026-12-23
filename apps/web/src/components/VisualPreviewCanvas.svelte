@@ -335,11 +335,14 @@
     };
   }
 
+  let activePointerId: number | null = null;
+
   function handlePointerDown(e: PointerEvent) {
-    if (mode !== 'redact' || !showAfter || !canvasEl || e.button !== 0) return;
+    if (mode !== 'redact' || !showAfter || !canvasEl || e.button !== 0 || isDragging) return;
     e.preventDefault();
     canvasEl.setPointerCapture(e.pointerId);
     const pt = pointerToNaturalCoords(e);
+    activePointerId = e.pointerId;
     isDragging = true;
     dragStartX = pt.x;
     dragStartY = pt.y;
@@ -348,14 +351,14 @@
   }
 
   function handlePointerMove(e: PointerEvent) {
-    if (!isDragging) return;
+    if (!isDragging || e.pointerId !== activePointerId) return;
     const pt = pointerToNaturalCoords(e);
     dragCurrX = pt.x;
     dragCurrY = pt.y;
   }
 
   function handlePointerUp(e: PointerEvent) {
-    if (!isDragging) return;
+    if (!isDragging || e.pointerId !== activePointerId) return;
     if (canvasEl?.hasPointerCapture(e.pointerId)) {
       canvasEl.releasePointerCapture(e.pointerId);
     }
@@ -363,17 +366,19 @@
     const bounds = getRedactBounds();
     const rect = getNormalizedRect(dragStartX, dragStartY, pt.x, pt.y, bounds.maxW, bounds.maxH);
     isDragging = false;
+    activePointerId = null;
     if (rect.w >= MIN_REDACT_SIZE && rect.h >= MIN_REDACT_SIZE) {
       onRedactChange?.(rect);
     }
   }
 
   function handlePointerCancel(e: PointerEvent) {
-    if (!isDragging) return;
+    if (!isDragging || e.pointerId !== activePointerId) return;
     if (canvasEl?.hasPointerCapture(e.pointerId)) {
       canvasEl.releasePointerCapture(e.pointerId);
     }
     isDragging = false;
+    activePointerId = null;
   }
 
   $effect(() => {

@@ -20,7 +20,7 @@ Add a pure-Rust, zero-new-dependency coordinate-based table detector (`paperpilo
   - Split at `"Table N:"` / `"Table N."` captions or vertical gaps exceeding `2.5 × median_row_height`.
   - Include header row immediately above the numeric body if its spans align with the column bands.
   - Include trailing summary rows (e.g. `AvgRank`, `Average`, `Mean`, `Total`) if aligned with the column bands.
-- Output: `Vec<ExtractedTable>` with tight `bbox` (`[x0, y0, x1, y1]`) and `bbox_citation` (`{ page, x, y, w, h }`).
+- Output: `Vec<ExtractedTable>` with tight `bbox` (`[x, y, w, h]`) and `bbox_citation` (`{ page, x, y, w, h }`).
 
 ## Integration Strategy
 - `table.rs` runs the existing HTML table extractor first (keeping 100% pass rate on existing benchmarks and tests).

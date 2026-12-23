@@ -267,9 +267,12 @@ fn group_spans_into_lines(spans: &[TextSpan]) -> Vec<TextLine> {
         let span_cy = span.bbox.y + span.bbox.height * 0.5;
         let placed = groups.last_mut().and_then(|group| {
             let ref_span = group[0];
+            let prev_span = group[group.len() - 1];
             let ref_cy = ref_span.bbox.y + ref_span.bbox.height * 0.5;
             let tol = ref_span.bbox.height.max(span.bbox.height).max(6.0) * 0.45;
-            if (span_cy - ref_cy).abs() <= tol {
+            let h_gap = span.bbox.x - (prev_span.bbox.x + prev_span.bbox.width);
+            let gutter_tol = (ref_span.bbox.height.max(span.bbox.height).max(6.0) * 3.0).max(20.0);
+            if (span_cy - ref_cy).abs() <= tol && h_gap <= gutter_tol {
                 group.push(span);
                 Some(())
             } else {
@@ -532,13 +535,25 @@ fn extract_image_bboxes_by_page(bytes: &[u8]) -> HashMap<u32, Vec<FigureBBox>> {
 
 fn collect_page_xobjects(doc: &Document, page_id: ObjectId) -> HashMap<Vec<u8>, FigureBBox> {
     let mut map = HashMap::new();
-    let resources = match doc.get_page_resources(page_id) {
-        Ok((Some(res), _)) => res,
+    let (direct_res, res_ids) = match doc.get_page_resources(page_id) {
+        Ok(res) => res,
         _ => return map,
     };
-    let xobj_dict = match resources.get(b"XObject").ok().and_then(|o| o.as_dict().ok()) {
-        Some(d) => d,
-        None => return map,
+    let resources = direct_res.or_else(|| {
+        res_ids
+            .iter()
+            .find_map(|id| doc.get_object(*id).ok().and_then(|o| o.as_dict().ok()))
+    });
+    let Some(resources) = resources else {
+        return map;
+    };
+    let xobj_dict = match resources.get(b"XObject") {
+        Ok(Object::Reference(id)) => doc.get_object(*id).ok().and_then(|o| o.as_dict().ok()),
+        Ok(obj) => obj.as_dict().ok(),
+        Err(_) => None,
+    };
+    let Some(xobj_dict) = xobj_dict else {
+        return map;
     };
 
     for (name, obj) in xobj_dict.iter() {
@@ -572,12 +587,48 @@ fn collect_page_xobjects(doc: &Document, page_id: ObjectId) -> HashMap<Vec<u8>, 
                         obj_to_f32(&arr[3]),
                     )
                 {
-                    let b = FigureBBox {
+                    let mut b = FigureBBox {
                         x0: x0.min(x1),
                         y0: y0.min(y1),
                         x1: x0.max(x1),
                         y1: y0.max(y1),
                     };
+                    if let Ok(m_arr) = stream.dict.get(b"Matrix").and_then(|o| o.as_array())
+                        && m_arr.len() == 6
+                        && let (Some(a), Some(b_m), Some(c), Some(d), Some(e), Some(f)) = (
+                            obj_to_f32(&m_arr[0]),
+                            obj_to_f32(&m_arr[1]),
+                            obj_to_f32(&m_arr[2]),
+                            obj_to_f32(&m_arr[3]),
+                            obj_to_f32(&m_arr[4]),
+                            obj_to_f32(&m_arr[5]),
+                        )
+                    {
+                        let corners = [
+                            (b.x0, b.y0),
+                            (b.x1, b.y0),
+                            (b.x0, b.y1),
+                            (b.x1, b.y1),
+                        ];
+                        let mut tx0 = f32::INFINITY;
+                        let mut ty0 = f32::INFINITY;
+                        let mut tx1 = f32::NEG_INFINITY;
+                        let mut ty1 = f32::NEG_INFINITY;
+                        for (cx, cy) in corners {
+                            let nx = a * cx + c * cy + e;
+                            let ny = b_m * cx + d * cy + f;
+                            tx0 = tx0.min(nx);
+                            ty0 = ty0.min(ny);
+                            tx1 = tx1.max(nx);
+                            ty1 = ty1.max(ny);
+                        }
+                        b = FigureBBox {
+                            x0: tx0,
+                            y0: ty0,
+                            x1: tx1,
+                            y1: ty1,
+                        };
+                    }
                     if b.is_valid() {
                         map.insert(name.clone(), b);
                     }
@@ -725,6 +776,10 @@ mod tests {
             "tests/fixtures/issue428/2109.15103.pdf",
         ] {
             let path = fixture_path(rel);
+            if !path.exists() {
+                eprintln!("Skipping: missing fixture {}", path.display());
+                continue;
+            }
             let pairs = extract_figure_captions_path(&path).expect("extract issue428 fixture");
             println!(
                 "{rel} extracted {} figure pairs:\n{}",
