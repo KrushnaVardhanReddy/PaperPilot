@@ -128,6 +128,10 @@
   - **Distribution**: Publish `paperpilot-cli` to `crates.io` / `cargo binstall` and add a Windows `winget` manifest.
   - **Security & Dependency Upgrades**: Dedicated PRs for `pyo3 0.24 → 0.29` (`paperpilot-py`) and `rsa 0.9.10 → 0.10` (`paperpilot-pdf` signing); monitor upstream `zip 9.x` (`docx-rs`, `office_oxide`, `rust_xlsxwriter`) and `libsql` (`rustls 0.22.4` / `h2 0.3.27`).
   - **Multi-Page Book Running-Header Polish**: Strip surviving verso/recto running book titles and chapter headers found across the 10 new Postext books (`hongloumeng.pdf`, `kokoro.pdf`, `paradise-lost.pdf`, `postext.pdf`, `bioquimica-feduchi.pdf`). Root cause: `detect_repeating_margin_headers_footers` already detects them, but `is_edge_candidate` misses them when another element (e.g., folio) sits closer to the edge—needs `(pattern, y_bucket)` matching in `xycut.rs`.
+  - **Competitor Gap Closure (`COMPETITORS.md`)**:
+    - **Scanned-PDF OCR Fallback**: Optional ONNX/pure-Rust OCR fallback for image-only PDFs and handwriting.
+    - **Public Accuracy & Speed Benchmarks (`v0.16.0` / Spec 224)**: Reproducible precision/recall/speed suite vs Docling, Marker, PyMuPDF4LLM, and Unstructured.
+    - **Schema-Guided JSON Extraction & Chart Understanding**: Direct JSON-schema `extract` API and chart/graph interpretation.
 
 For session handoff, checklist, and developer guides, see [`HANDOFF.md`](file:///home/krushna/Project/PaperPilot/HANDOFF.md).
 
