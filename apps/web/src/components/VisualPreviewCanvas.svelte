@@ -178,8 +178,8 @@
           : { x: redactX, y: redactY, w: redactW, h: redactH };
         const bx = bounds.dx + activeRect.x * bounds.scaleX;
         const by = bounds.dy + activeRect.y * bounds.scaleY;
-        const bw = Math.max(2, activeRect.w * bounds.scaleX);
-        const bh = Math.max(2, activeRect.h * bounds.scaleY);
+        const bw = Math.max(0, activeRect.w * bounds.scaleX);
+        const bh = Math.max(0, activeRect.h * bounds.scaleY);
 
         drawRedactSelection(ctx, bx, by, bw, bh);
       }
@@ -268,8 +268,8 @@
       const scaleY = pageH / FALLBACK_NATURAL_H;
       const bx = -pageW / 2 + Math.min(pageW - 2, Math.max(0, activeRect.x * scaleX));
       const by = -pageH / 2 + Math.min(pageH - 2, Math.max(0, activeRect.y * scaleY));
-      const bw = Math.min(pageW - (bx + pageW / 2), Math.max(2, activeRect.w * scaleX));
-      const bh = Math.min(pageH - (by + pageH / 2), Math.max(2, activeRect.h * scaleY));
+      const bw = Math.min(pageW - (bx + pageW / 2), Math.max(0, activeRect.w * scaleX));
+      const bh = Math.min(pageH - (by + pageH / 2), Math.max(0, activeRect.h * scaleY));
 
       drawRedactSelection(ctx, bx, by, bw, bh);
     }
