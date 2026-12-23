@@ -177,6 +177,7 @@ fn compress<'py>(
 /// When `split_pages=True`, returns a list of per-page Markdown strings.
 #[pyfunction]
 #[pyo3(signature = (data, format=None, page_chunks=false, split_pages=false, pages=None, include_bbox=false, extract_math=false, extract_figures=false))]
+#[allow(clippy::too_many_arguments)]
 fn to_markdown<'py>(
     py: Python<'py>,
     data: Vec<u8>,
@@ -241,6 +242,7 @@ fn to_markdown<'py>(
 /// Alias for `to_markdown`: convert a document (PDF, Office, Web, Data, Image) to Markdown.
 #[pyfunction]
 #[pyo3(signature = (data, format=None, page_chunks=false, split_pages=false, pages=None, include_bbox=false, extract_math=false, extract_figures=false))]
+#[allow(clippy::too_many_arguments)]
 fn document_to_markdown<'py>(
     py: Python<'py>,
     data: Vec<u8>,
