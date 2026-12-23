@@ -795,20 +795,62 @@ jobs:
             echo "Warning: No .dmg file found in release-assets. Skipping Homebrew Cask update."
           fi
 
-  deploy-pages:
-    name: Deploy Web Studio (Cloudflare Pages)
+  publish-npm:
+    name: Publish MCP Package (npm)
+    needs: [publish-github-release]
     runs-on: ubuntu-latest
-    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && !inputs.draft && !inputs.prerelease)
+    if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.draft && !inputs.prerelease && (!inputs.version || inputs.version == github.ref_name)))
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install Rust & wasm32 target
-        uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
         with:
-          targets: wasm32-unknown-unknown
+          node-version: 22
+          registry-url: 'https://registry.npmjs.org'
 
-      - name: Install wasm-pack
-        run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+      - name: Install npm >= 11.5.1 for OIDC Trusted Publishing
+        run: npm install -g "npm@>=11.5.1"
+
+      - name: Sync npm package version with release tag
+        working-directory: packages/paperpilot-mcp
+        env:
+          RELEASE_VERSION: ${{ env.RELEASE_VERSION }}
+        run: |
+          TAG="$RELEASE_VERSION"
+          VER="${TAG#v}"
+          npm version "$VER" --no-git-tag-version --allow-same-version
+
+      - name: Publish to npm (OIDC Trusted Publishing)
+        working-directory: packages/paperpilot-mcp
+        run: npm publish --provenance --access public
+
+  publish-pypi:
+    name: Publish Python Wheels (PyPI)
+    needs: [publish-github-release]
+    if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.draft && !inputs.prerelease && (!inputs.version || inputs.version == github.ref_name)))
+    uses: ./.github/workflows/pypi.yml
+    with:
+      version: ${{ inputs.version || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || 'v0.8.3' }}
+    permissions:
+      contents: read
+      id-token: write
+
+  deploy-pages:
+    name: Deploy Web Studio (Cloudflare Pages)
+    needs: build-wasm-package
+    runs-on: ubuntu-latest
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')) || (github.event_name == 'workflow_dispatch' && !inputs.draft && !inputs.prerelease)
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download Prebuilt WASM Package
+        uses: actions/download-artifact@v8
+        with:
+          name: wasm-pkg-dist
+          path: paperpilot-wasm/pkg
 
       - name: Setup pnpm & Node.js
         uses: pnpm/action-setup@v4
@@ -819,9 +861,6 @@ jobs:
           node-version: 22
           cache: 'pnpm'
           cache-dependency-path: apps/web/pnpm-lock.yaml
-
-      - name: Build WASM engine
-        run: wasm-pack build --target web --release paperpilot-wasm
 
       - name: Install dependencies & build apps/web
         working-directory: apps/web

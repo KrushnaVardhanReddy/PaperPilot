@@ -177,11 +177,78 @@ pub fn to_markdown_with_options(
     format_hint: Option<&str>,
     include_bbox: bool,
 ) -> OperationResult<String> {
-    let markdown = to_markdown_bytes(data, format_hint)?;
-    if !include_bbox {
+    to_markdown_with_math_options(data, format_hint, include_bbox, false)
+}
+
+fn format_equations_markdown(
+    equations: &[crate::operations::math_latex::ExtractedEquation],
+) -> String {
+    if equations.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("\n\n## Extracted Equations\n\n");
+    for eq in equations {
+        if let Some(ref num) = eq.equation_number {
+            out.push_str(&format!("- (p. {}, {}) {}\n", eq.page, num, eq.latex));
+        } else {
+            out.push_str(&format!("- (p. {}) {}\n", eq.page, eq.latex));
+        }
+    }
+    out
+}
+
+fn format_figures_markdown(
+    figures: &[crate::operations::figure_captions::FigureCaptionPair],
+) -> String {
+    if figures.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("\n\n## Figures\n\n");
+    for fig in figures {
+        out.push_str(&format!(
+            "- **{}** (page {}): {}\n",
+            fig.label, fig.page, fig.caption
+        ));
+    }
+    out
+}
+
+pub fn to_markdown_with_math_options(
+    data: &[u8],
+    format_hint: Option<&str>,
+    include_bbox: bool,
+    extract_math: bool,
+) -> OperationResult<String> {
+    to_markdown_with_full_options(data, format_hint, include_bbox, extract_math, false)
+}
+
+pub fn to_markdown_with_full_options(
+    data: &[u8],
+    format_hint: Option<&str>,
+    include_bbox: bool,
+    extract_math: bool,
+    extract_figures: bool,
+) -> OperationResult<String> {
+    let mut markdown = to_markdown_bytes(data, format_hint)?;
+    if !include_bbox && !extract_math && !extract_figures {
         return Ok(markdown);
     }
     let fmt = detect_format(data, format_hint)?;
+    let equations = if extract_math && fmt == DocumentFormat::Pdf {
+        crate::operations::math_latex::extract_equations_bytes(data, None)?
+    } else {
+        Vec::new()
+    };
+    let figures = if extract_figures && fmt == DocumentFormat::Pdf {
+        crate::operations::figure_captions::extract_figure_captions_bytes(data)?
+    } else {
+        Vec::new()
+    };
+    if !include_bbox {
+        markdown.push_str(&format_equations_markdown(&equations));
+        markdown.push_str(&format_figures_markdown(&figures));
+        return Ok(markdown);
+    }
     let bboxes: Vec<crate::operations::to_tree::BBox> = if fmt == DocumentFormat::Pdf {
         if let Ok(doc) = crate::operations::repair::RepairOperation::load_document_resilient(data) {
             let total_pages = doc.get_pages().len() as u32;
@@ -194,10 +261,26 @@ pub fn to_markdown_with_options(
     } else {
         Vec::new()
     };
-    let payload = serde_json::json!({
+    let mut payload = serde_json::json!({
         "markdown": markdown,
         "bboxes": bboxes,
     });
+    if let Some(obj) = payload.as_object_mut() {
+        if extract_math {
+            obj.insert(
+                "equations".to_string(),
+                serde_json::to_value(&equations)
+                    .map_err(|e| paperpilot_core::error::PdfError::InvalidFormat(e.to_string()))?,
+            );
+        }
+        if extract_figures {
+            obj.insert(
+                "figures".to_string(),
+                serde_json::to_value(&figures)
+                    .map_err(|e| paperpilot_core::error::PdfError::InvalidFormat(e.to_string()))?,
+            );
+        }
+    }
     serde_json::to_string(&payload)
         .map_err(|e| paperpilot_core::error::PdfError::InvalidFormat(e.to_string()))
 }
@@ -246,7 +329,28 @@ pub fn to_markdown_pages_with_pages(
                 None
             };
             let pages = run_extract_text_bytes(data, selected_pages.as_deref())?;
-            Ok(pages.into_iter().map(|p| clean_markdown_output(&p)).collect())
+            let is_first_page_included = selected_pages
+                .as_deref()
+                .map(|p| p.first() == Some(&1))
+                .unwrap_or(true);
+            let is_multipage = pages.len() >= 3;
+            Ok(pages
+                .into_iter()
+                .enumerate()
+                .map(|(idx, p)| {
+                    let mut cleaned = clean_markdown_output(&p);
+                    if is_multipage {
+                        cleaned = strip_edge_page_numbers(&cleaned);
+                    }
+                    cleaned = crate::operations::conversion::strip_arxiv_margin_stamps(&cleaned);
+                    cleaned = crate::operations::conversion::dehyphenate_markdown(&cleaned);
+                    if idx == 0 && is_first_page_included {
+                        cleaned =
+                            crate::operations::conversion::normalize_page1_title_block(&cleaned);
+                    }
+                    cleaned
+                })
+                .collect())
         }
         DocumentFormat::Docx => Ok(vec![clean_markdown_output(&docx_to_markdown(data)?)]),
         DocumentFormat::Pptx => Ok(vec![clean_markdown_output(&pptx_to_markdown(data)?)]),
@@ -273,6 +377,24 @@ pub fn to_markdown_bytes_with_pages(
 ) -> OperationResult<String> {
     let page_strings = to_markdown_pages_with_pages(data, format_hint, pages)?;
     Ok(page_strings.join("\n\n---\n\n"))
+}
+
+fn is_standalone_page_number_line(line: &str) -> bool {
+    let trimmed = line.trim();
+    let inner = trimmed
+        .strip_prefix("**")
+        .and_then(|s| s.strip_suffix("**"))
+        .unwrap_or(trimmed)
+        .trim();
+    !inner.is_empty() && inner.len() <= 4 && inner.chars().all(|c| c.is_ascii_digit())
+}
+
+fn strip_edge_page_numbers(page_md: &str) -> String {
+    page_md
+        .lines()
+        .filter(|line| !is_standalone_page_number_line(line))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn clean_markdown_output(raw: &str) -> String {
@@ -1304,5 +1426,72 @@ mod tests {
             assert!(w.is_finite() && w >= 0.0);
             assert!(h.is_finite() && h >= 0.0);
         }
+    }
+
+    #[test]
+    fn test_to_markdown_with_math_options_extract_math() {
+        let pdf_bytes = include_bytes!("../../../tests/fixtures/math/1706.03762.pdf");
+        let legacy = to_markdown_bytes(pdf_bytes, Some("pdf")).unwrap();
+        let opt_false = to_markdown_with_math_options(pdf_bytes, Some("pdf"), false, false).unwrap();
+        assert_eq!(legacy, opt_false, "extract_math=false must be byte-identical");
+
+        let opt_math = to_markdown_with_math_options(pdf_bytes, Some("pdf"), false, true).unwrap();
+        assert!(
+            opt_math.starts_with(&legacy),
+            "extract_math=true must preserve existing markdown output"
+        );
+        assert!(
+            opt_math.contains("## Extracted Equations"),
+            "extract_math=true must append '## Extracted Equations' on math PDF"
+        );
+
+        let opt_both = to_markdown_with_math_options(pdf_bytes, Some("pdf"), true, true).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&opt_both).unwrap();
+        assert!(parsed["markdown"].is_string());
+        assert!(parsed["bboxes"].is_array());
+        let equations = parsed["equations"]
+            .as_array()
+            .expect("equations must be array when extract_math=true and include_bbox=true");
+        assert!(!equations.is_empty(), "math PDF should emit at least one equation");
+    }
+
+    #[test]
+    fn test_to_markdown_with_full_options_extract_figures() {
+        let pdf_bytes = include_bytes!("../../../tests/fixtures/math/1706.03762.pdf");
+        let legacy = to_markdown_bytes(pdf_bytes, Some("pdf")).unwrap();
+        let opt_false =
+            to_markdown_with_full_options(pdf_bytes, Some("pdf"), false, false, false).unwrap();
+        assert_eq!(
+            legacy, opt_false,
+            "extract_figures=false must be byte-identical"
+        );
+
+        let opt_figs =
+            to_markdown_with_full_options(pdf_bytes, Some("pdf"), false, false, true).unwrap();
+        assert!(
+            opt_figs.starts_with(&legacy),
+            "extract_figures=true must preserve existing markdown output"
+        );
+        assert!(
+            opt_figs.contains("## Figures"),
+            "extract_figures=true must append '## Figures' on PDF with figures"
+        );
+        assert!(
+            opt_figs.contains("Figure 1") && opt_figs.contains("Figure 2"),
+            "extract_figures=true must find Figure 1 and Figure 2 in 1706.03762.pdf"
+        );
+
+        let opt_both =
+            to_markdown_with_full_options(pdf_bytes, Some("pdf"), true, false, true).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&opt_both).unwrap();
+        assert!(parsed["markdown"].is_string());
+        assert!(parsed["bboxes"].is_array());
+        let figures = parsed["figures"]
+            .as_array()
+            .expect("figures must be array when extract_figures=true and include_bbox=true");
+        assert!(
+            figures.len() >= 2,
+            "1706.03762.pdf should emit at least 2 figures"
+        );
     }
 }

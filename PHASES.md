@@ -101,12 +101,13 @@
   - **Visual Interactive Editing (vs Adobe, Foxit, Smallpdf)**:
     - Live click-to-edit text & images on canvas (drag/resize textboxes, images, and signatures).
     - ✅ Interactive pre-download before/after canvas preview for Redact, Watermark, Bates Numbering, and Rotate (Spec 203 — `VisualPreviewCanvas.svelte`).
-    - Visual redaction box drawing directly on rendered pages.
+    - ✅ Visual redaction box drawing directly on rendered pages (Spec 214 — interactive pointer drag in `VisualPreviewCanvas.svelte` with dashed selection outline, corner handles, edge-rounded coordinates, and bidirectional sync with `OperationsView.svelte`).
     - ✅ Draw/type/upload handwritten signature stamp UI with interactive placement (already built in Desktop — `Create & Adopt Signature` modal with Type/Draw/Upload, Full Signature/Initials, Ink Color, and 4 cursive styles).
   - **Document AI & Layout (vs Docling, Marker, Unstructured)**:
     - ✅ Complex table reconstruction (Spec 204 — ragged row normalization, `colspan`/`rowspan` expansion, multi-page header deduplication; accuracy benchmark Cell Exact-Match & F1: `1.0000`).
-    - Formula / math equation OCR to LaTeX for academic PDFs.
-    - Figure / chart / diagram caption pairing and structured extraction.
+    - ✅ Coordinate-based `(x, y)` span table detector (Spec 207 — `table_coords.rs` using `extract_spans`; resolves all Issue #428 cases: borderless Table 4 on `2201.09044` p9, distinct tight bboxes for stacked Tables 5 & 6 on p10, multi-page `9-10`, and model-names header + `AvgRank` row on `2109.15103` p7; 305/305 `paperpilot-pdf --lib` tests passing).
+    - ✅ Formula / math equation OCR to LaTeX for academic PDFs (Spec 209 — pure-Rust `math_latex.rs` using `extract_spans`; detects display & inline equations, Greek/math symbols, `\sqrt{...}`, subscripts/superscripts, and equation numbers; verified on *Attention Is All You Need* `1706.03762.pdf`, `2201.09044.pdf`, and `2109.15103.pdf`).
+    - ✅ Figure / chart / diagram caption pairing and structured extraction (Spec 212 — pure-Rust `figure_captions.rs` using `extract_spans` + `lopdf` XObject bboxes; verified on *Attention Is All You Need* `1706.03762.pdf`, `2201.09044.pdf`, and `2109.15103.pdf`).
     - Improved multilingual & skewed/noisy scan OCR (open-core default vs `oar-ocr` / `oar-ocr-vl` in Enterprise).
   - **Forms & Collaboration (vs Acrobat, PDFgear, Foxit)**:
     - Visual drag-and-drop PDF form builder (text, checkbox, radio, dropdown, signature fields).
@@ -118,6 +119,15 @@
   - **Ecosystem & Distribution (vs Stirling-PDF, PyMuPDF, MarkItDown)**:
     - One-command package managers (`brew install`, `winget`, `crates.io` / `cargo binstall`, `npx @usepaperpilot/mcp` on npm).
     - ✅ Rich Web Studio sample gallery (Spec 202 — Document, Invoice / Memo, Fillable Form pills in `DropZone.svelte`).
+
+- **Phase 6.7 (`v0.15.0` — RAG Power-Ups, Multi-Box Redaction & Distribution — Planned)**:
+  - **Page-Aware `extract_math` & `extract_figures`**: Wire existing `math_latex::extract_equations_bytes(..., pages)` through `multiformat.rs`/CLI/MCP/Python, add `pages: Option<&[u32]>` to `figure_captions::extract_figure_captions_bytes`, and lift the `pages`/`split_pages` mutual-exclusion guard.
+  - **Lightweight `to_tree` Counts**: Add optional `equation_count`, `table_count`, and `figure_count` per tree node so agents can target rich pages without bloating token estimates.
+  - **Integration Wrapper Parity**: Forward `include_bbox`, `extract_math`, and `extract_figures` in `langchain-paperpilot`, `llama-index-readers-paperpilot`, and `haystack-paperpilot`.
+  - **Multi-Box Redaction**: Extend `VisualPreviewCanvas.svelte` to draw, select, and delete multiple redaction boxes per image/page.
+  - **Distribution**: Publish `paperpilot-cli` to `crates.io` / `cargo binstall` and add a Windows `winget` manifest.
+  - **Security & Dependency Upgrades**: Dedicated PRs for `pyo3 0.24 → 0.29` (`paperpilot-py`) and `rsa 0.9.10 → 0.10` (`paperpilot-pdf` signing); monitor upstream `zip 9.x` (`docx-rs`, `office_oxide`, `rust_xlsxwriter`) and `libsql` (`rustls 0.22.4` / `h2 0.3.27`).
+  - **Multi-Page Book Running-Header Polish**: Strip surviving verso/recto running book titles and chapter headers found across the 10 new Postext books (`hongloumeng.pdf`, `kokoro.pdf`, `paradise-lost.pdf`, `postext.pdf`, `bioquimica-feduchi.pdf`). Root cause: `detect_repeating_margin_headers_footers` already detects them, but `is_edge_candidate` misses them when another element (e.g., folio) sits closer to the edge—needs `(pattern, y_bucket)` matching in `xycut.rs`.
 
 For session handoff, checklist, and developer guides, see [`HANDOFF.md`](file:///home/krushna/Project/PaperPilot/HANDOFF.md).
 

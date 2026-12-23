@@ -15,6 +15,8 @@ export interface OperationContext {
     splitPages?: boolean;
     markdownPages?: string;
     includeBbox?: boolean;
+    extractMath?: boolean;
+    extractFigures?: boolean;
     deletePages?: string;
     extractPages?: string;
     tableFormat?: string;
@@ -878,7 +880,11 @@ export async function buildOperationArgs(toolId: string, context: OperationConte
                 ...(context.markdownPages && context.markdownPages.trim() !== ''
                     ? { pages: context.markdownPages.trim() }
                     : {}),
-                ...(context.includeBbox ? { include_bbox: true } : {})
+                ...(context.includeBbox ? { include_bbox: true } : {}),
+                ...(context.extractMath ? { extract_math: true } : {}),
+                ...(context.extractFigures && !splitPages && !(context.markdownPages && context.markdownPages.trim() !== '')
+                    ? { extract_figures: true }
+                    : {})
             };
             break;
         case 'pdf_to_html':
