@@ -2192,9 +2192,24 @@
   "pdf_to_markdown": {
     "additionalProperties": false,
     "properties": {
+      "extract_figures": {
+        "default": false,
+        "description": "When true, extract figure captions and bounding boxes from PDF inputs and append them under '## Figures' (or include a 'figures' array when include_bbox is true).",
+        "type": "boolean"
+      },
+      "extract_math": {
+        "default": false,
+        "description": "When true, extract LaTeX equations from PDF inputs and append them under '## Extracted Equations' (or include an 'equations' array when include_bbox is true).",
+        "type": "boolean"
+      },
       "format": {
         "description": "Optional input format hint (e.g. pdf, docx, html, txt, md, csv, json).",
         "type": "string"
+      },
+      "include_bbox": {
+        "default": false,
+        "description": "When true, return JSON with bounding-box citation coordinates (bbox: { page, x, y, w, h }).",
+        "type": "boolean"
       },
       "input": {
         "description": "Path to the input PDF file.",
