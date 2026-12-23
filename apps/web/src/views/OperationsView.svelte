@@ -352,6 +352,8 @@ let metadataFile: File | null = $state(null);
 
   let redactImageFile: File | null = $state(null);
   let redactImageReady: boolean = $state(false);
+  let redactImageError: boolean = $state(false);
+  let redactImageDragging: boolean = $state(false);
   let redactBoxX = $state(50);
   let redactBoxY = $state(50);
   let redactBoxW = $state(200);
@@ -1257,6 +1259,39 @@ let metadataFile: File | null = $state(null);
     }
   }
 
+  async function normalizeImageForRedaction(file: File): Promise<Uint8Array> {
+    const isJpeg = file.type === 'image/jpeg' || /\.jpe?g$/i.test(file.name);
+    if (!isJpeg) {
+      return readAsUint8Array(file);
+    }
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Failed to decode JPEG image'));
+        el.src = url;
+      });
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        return readAsUint8Array(file);
+      }
+      ctx.drawImage(img, 0, 0);
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, 'image/jpeg', 0.95)
+      );
+      if (!blob) {
+        return readAsUint8Array(file);
+      }
+      return new Uint8Array(await blob.arrayBuffer());
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
   async function handleRedactImage() {
     const file = redactImageFile;
     if (!file) return;
@@ -1267,7 +1302,7 @@ let metadataFile: File | null = $state(null);
     const baseName = file.name.replace(/\.[^.]+$/i, '');
     isProcessing = true;
     try {
-      const buffer = await readAsUint8Array(file);
+      const buffer = await normalizeImageForRedaction(file);
       const res = await wasmPdfClient.img_redact(buffer, {
         rects: [{ x, y, width, height }],
         color: '#000000'
@@ -2899,6 +2934,8 @@ let metadataFile: File | null = $state(null);
                 redactW={redactBoxW}
                 redactH={redactBoxH}
                 onImageReady={(ready) => { redactImageReady = ready; }}
+                onImageError={(err) => { redactImageError = err; }}
+                onDragChange={(dragging) => { redactImageDragging = dragging; }}
                 onRedactChange={(r) => {
                     const x = Math.round(r.x);
                     const y = Math.round(r.y);
@@ -2909,9 +2946,14 @@ let metadataFile: File | null = $state(null);
                 }}
             />
 
-            <button class="action-btn" onclick={handleRedactImage} disabled={isProcessing || !redactImageReady}>
+            <button class="action-btn" onclick={handleRedactImage} disabled={isProcessing || !redactImageReady || redactImageDragging}>
                 {isProcessing ? 'Processing...' : 'Burn Permanent Redaction'}
             </button>
+            {#if redactImageError}
+                <p style="color: var(--error-color, #ef4444); margin-top: 8px; font-size: 0.9rem;">
+                    Failed to decode image. Please select another PNG or JPEG image.
+                </p>
+            {/if}
         {/if}
       </div>
 

@@ -19,6 +19,8 @@
     imageFile?: File | null;
     onRedactChange?: (rect: { x: number; y: number; w: number; h: number }) => void;
     onImageReady?: (ready: boolean) => void;
+    onImageError?: (hasError: boolean) => void;
+    onDragChange?: (dragging: boolean) => void;
   }
 
   let {
@@ -37,7 +39,9 @@
     redactH = 100,
     imageFile = null,
     onRedactChange,
-    onImageReady
+    onImageReady,
+    onImageError,
+    onDragChange
   }: Props = $props();
 
   const CSS_W = 360;
@@ -70,6 +74,7 @@
     activePointerId = null;
     dragImageRef = null;
     onImageReady?.(false);
+    onImageError?.(false);
 
     const isImageFile =
       imageFile &&
@@ -87,13 +92,16 @@
       loadedImage = img;
       imageNaturalW = img.naturalWidth;
       imageNaturalH = img.naturalHeight;
-      onImageReady?.(img.naturalWidth > 0 && img.naturalHeight > 0);
+      const valid = img.naturalWidth > 0 && img.naturalHeight > 0;
+      onImageError?.(!valid);
+      onImageReady?.(valid);
     };
     img.onerror = () => {
       if (cancelled) return;
       loadedImage = null;
       imageNaturalW = 0;
       imageNaturalH = 0;
+      onImageError?.(true);
       onImageReady?.(false);
     };
     img.src = url;
@@ -170,8 +178,8 @@
           : { x: redactX, y: redactY, w: redactW, h: redactH };
         const bx = bounds.dx + activeRect.x * bounds.scaleX;
         const by = bounds.dy + activeRect.y * bounds.scaleY;
-        const bw = Math.max(2, activeRect.w * bounds.scaleX);
-        const bh = Math.max(2, activeRect.h * bounds.scaleY);
+        const bw = Math.max(0, activeRect.w * bounds.scaleX);
+        const bh = Math.max(0, activeRect.h * bounds.scaleY);
 
         drawRedactSelection(ctx, bx, by, bw, bh);
       }
@@ -260,8 +268,8 @@
       const scaleY = pageH / FALLBACK_NATURAL_H;
       const bx = -pageW / 2 + Math.min(pageW - 2, Math.max(0, activeRect.x * scaleX));
       const by = -pageH / 2 + Math.min(pageH - 2, Math.max(0, activeRect.y * scaleY));
-      const bw = Math.min(pageW - (bx + pageW / 2), Math.max(2, activeRect.w * scaleX));
-      const bh = Math.min(pageH - (by + pageH / 2), Math.max(2, activeRect.h * scaleY));
+      const bw = Math.min(pageW - (bx + pageW / 2), Math.max(0, activeRect.w * scaleX));
+      const bh = Math.min(pageH - (by + pageH / 2), Math.max(0, activeRect.h * scaleY));
 
       drawRedactSelection(ctx, bx, by, bw, bh);
     }
@@ -413,6 +421,10 @@
   }
 
   $effect(() => {
+    $effect(() => {
+      onDragChange?.(isDragging);
+    });
+
     // Track all reactive inputs
     void mode;
     void angle;

@@ -1883,7 +1883,48 @@ pub fn dehyphenate_markdown(md: &str) -> String {
 }
 
 fn should_join_hyphenated_line(line_trim_end: &str) -> bool {
-    if line_trim_end.matches('`').count() % 2 == 1 {
+    let chars: Vec<char> = line_trim_end.chars().collect();
+    let mut i = 0;
+    let mut inline_backticks: Option<usize> = None;
+    while i < chars.len() {
+        if chars[i] == '`' {
+            let mut run_len = 0;
+            while i + run_len < chars.len() && chars[i + run_len] == '`' {
+                run_len += 1;
+            }
+            match inline_backticks {
+                None => {
+                    // Only treat as opening inline code if a matching closing run exists later in the line.
+                    let mut j = i + run_len;
+                    let mut has_closing = false;
+                    while j < chars.len() {
+                        if chars[j] == '`' {
+                            let mut close_len = 0;
+                            while j + close_len < chars.len() && chars[j + close_len] == '`' {
+                                close_len += 1;
+                            }
+                            if close_len == run_len {
+                                has_closing = true;
+                                break;
+                            }
+                            j += close_len;
+                        } else {
+                            j += 1;
+                        }
+                    }
+                    if has_closing {
+                        inline_backticks = Some(run_len);
+                    }
+                }
+                Some(open_len) if run_len == open_len => inline_backticks = None,
+                Some(_) => {}
+            }
+            i += run_len;
+        } else {
+            i += 1;
+        }
+    }
+    if inline_backticks.is_some() {
         return false;
     }
     let last_tok = line_trim_end.split_whitespace().last().unwrap_or("");
@@ -1907,7 +1948,29 @@ fn dehyphenate_prose_line(line: &str) -> String {
                 run_len += 1;
             }
             match inline_backticks {
-                None => inline_backticks = Some(run_len),
+                None => {
+                    // Only treat as opening inline code if a matching closing run exists later in the line.
+                    let mut j = i + run_len;
+                    let mut has_closing = false;
+                    while j < chars.len() {
+                        if chars[j] == '`' {
+                            let mut close_len = 0;
+                            while j + close_len < chars.len() && chars[j + close_len] == '`' {
+                                close_len += 1;
+                            }
+                            if close_len == run_len {
+                                has_closing = true;
+                                break;
+                            }
+                            j += close_len;
+                        } else {
+                            j += 1;
+                        }
+                    }
+                    if has_closing {
+                        inline_backticks = Some(run_len);
+                    }
+                }
                 Some(open_len) if run_len == open_len => inline_backticks = None,
                 Some(_) => {}
             }
