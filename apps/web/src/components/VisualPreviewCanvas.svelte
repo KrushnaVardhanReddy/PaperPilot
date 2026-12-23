@@ -62,6 +62,7 @@
   let dragImageRef: HTMLImageElement | null = null;
 
   $effect(() => {
+    let cancelled = false;
     loadedImage = null;
     imageNaturalW = 0;
     imageNaturalH = 0;
@@ -70,19 +71,26 @@
     dragImageRef = null;
     onImageReady?.(false);
 
-    if (!imageFile || !imageFile.type.startsWith('image/')) {
+    const isImageFile =
+      imageFile &&
+      (imageFile.type === 'image/png' ||
+        imageFile.type === 'image/jpeg' ||
+        /\.(png|jpe?g)$/i.test(imageFile.name));
+    if (!isImageFile) {
       return;
     }
 
     const url = URL.createObjectURL(imageFile);
     const img = new Image();
     img.onload = () => {
+      if (cancelled) return;
       loadedImage = img;
       imageNaturalW = img.naturalWidth;
       imageNaturalH = img.naturalHeight;
       onImageReady?.(img.naturalWidth > 0 && img.naturalHeight > 0);
     };
     img.onerror = () => {
+      if (cancelled) return;
       loadedImage = null;
       imageNaturalW = 0;
       imageNaturalH = 0;
@@ -91,6 +99,7 @@
     img.src = url;
 
     return () => {
+      cancelled = true;
       URL.revokeObjectURL(url);
     };
   });

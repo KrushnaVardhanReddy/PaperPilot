@@ -1491,25 +1491,6 @@ impl PdfOperation for PdfToMarkdownOperation {
                     } else {
                         xycut_md
                     };
-                    let page_md = if selected_pages.len() >= 3 {
-                        page_md
-                            .lines()
-                            .filter(|line| {
-                                let trimmed = line.trim();
-                                let inner = trimmed
-                                    .strip_prefix("**")
-                                    .and_then(|s| s.strip_suffix("**"))
-                                    .unwrap_or(trimmed)
-                                    .trim();
-                                !(!inner.is_empty()
-                                    && inner.len() <= 4
-                                    && inner.chars().all(|c| c.is_ascii_digit()))
-                            })
-                            .collect::<Vec<_>>()
-                            .join("\n")
-                    } else {
-                        page_md
-                    };
                     let mut image_insertions: Vec<(usize, String)> = Vec::new();
 
                     for (name, b64, _, y1) in all_images {
@@ -1873,6 +1854,7 @@ pub fn dehyphenate_markdown(md: &str) -> String {
             let next_trim_start = lines[i + 1].trim_start();
             if line_trim_end.ends_with('-')
                 && !line_trim_end.ends_with("--")
+                && should_join_hyphenated_line(line_trim_end)
                 && line_trim_end
                     .strip_suffix('-')
                     .and_then(|s| s.chars().last())
@@ -1898,6 +1880,14 @@ pub fn dehyphenate_markdown(md: &str) -> String {
         joined.push('\n');
     }
     joined
+}
+
+fn should_join_hyphenated_line(line_trim_end: &str) -> bool {
+    if line_trim_end.matches('`').count() % 2 == 1 {
+        return false;
+    }
+    let last_tok = line_trim_end.split_whitespace().last().unwrap_or("");
+    !last_tok.contains("://") && !last_tok.starts_with("www.") && !last_tok.contains('`')
 }
 
 fn dehyphenate_prose_line(line: &str) -> String {

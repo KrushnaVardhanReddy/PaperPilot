@@ -1258,15 +1258,24 @@ let metadataFile: File | null = $state(null);
   }
 
   async function handleRedactImage() {
-    if (!redactImageFile) return;
+    const file = redactImageFile;
+    if (!file) return;
+    const x = Number(redactBoxX);
+    const y = Number(redactBoxY);
+    const width = Number(redactBoxW);
+    const height = Number(redactBoxH);
+    const baseName = file.name.replace(/\.[^.]+$/i, '');
     isProcessing = true;
     try {
-      const buffer = await readAsUint8Array(redactImageFile);
+      const buffer = await readAsUint8Array(file);
       const res = await wasmPdfClient.img_redact(buffer, {
-        rects: [{ x: Number(redactBoxX), y: Number(redactBoxY), width: Number(redactBoxW), height: Number(redactBoxH) }],
+        rects: [{ x, y, width, height }],
         color: '#000000'
       });
-      downloadBlob(res, `${redactImageFile.name.replace(/\.[^.]+$/i, '')}_redacted.png`, 'image/png');
+      const isJpeg = res.length >= 3 && res[0] === 0xff && res[1] === 0xd8 && res[2] === 0xff;
+      const ext = isJpeg ? 'jpg' : 'png';
+      const mime = isJpeg ? 'image/jpeg' : 'image/png';
+      downloadBlob(res, `${baseName}_redacted.${ext}`, mime);
     } catch (e) {
       alert(`Error redacting image: ${e}`);
     } finally {

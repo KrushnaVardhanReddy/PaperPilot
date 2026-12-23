@@ -98,11 +98,15 @@
   ondragover={handleDragOver}
   ondrop={handleDrop}
   role="region"
-  aria-label="PDF drop zone"
+  aria-label={accept === 'image' ? 'Image drop zone' : 'PDF drop zone'}
 >
   <div class="drop-content">
-    <div class="icon">📄</div>
-    <h3 class="title">Drop PDF file{multiple ? 's' : ''} here</h3>
+    <div class="icon">{accept === 'image' ? '🖼️' : '📄'}</div>
+    <h3 class="title">
+      {accept === 'image'
+        ? `Drop PNG or JPEG image${multiple ? 's' : ''} here`
+        : `Drop PDF file${multiple ? 's' : ''} here`}
+    </h3>
     <p class="subtitle">or click to browse</p>
 
     <div class="actions-row">
@@ -111,43 +115,47 @@
         <input type="file" {multiple} accept={accept === 'image' ? 'image/png,image/jpeg,.png,.jpg,.jpeg' : '.pdf,application/pdf'} onchange={handleFileInputChange} />
       </label>
 
-      <span class="or-divider">or</span>
+      {#if accept !== 'image'}
+        <span class="or-divider">or</span>
 
-      <button
-        type="button"
-        class="sample-btn"
-        disabled={isLoadingSample}
-        onclick={() => loadSamplePdf(selectedSample.path, selectedSample.fileName)}
-      >
-        <span class="sparkle">✨</span> {isLoadingSample ? 'Loading...' : 'Try with Sample PDF'}
-      </button>
-
-      <a
-        href={selectedSample.path}
-        target="_blank"
-        rel="noopener noreferrer"
-        class="view-sample-link"
-        title={`View or preview ${selectedSample.label} sample PDF in a new tab`}
-      >
-        👁️ View Sample
-      </a>
-    </div>
-
-    <div class="sample-gallery" role="group" aria-label="Choose a sample PDF">
-      <span class="sample-gallery-label">Sample:</span>
-      {#each SAMPLES as sample (sample.id)}
         <button
           type="button"
-          class="sample-pill"
-          class:active={selectedSampleId === sample.id}
-          aria-pressed={selectedSampleId === sample.id}
+          class="sample-btn"
           disabled={isLoadingSample}
-          onclick={() => { selectedSampleId = sample.id; }}
+          onclick={() => loadSamplePdf(selectedSample.path, selectedSample.fileName)}
         >
-          {sample.label}
+          <span class="sparkle">✨</span> {isLoadingSample ? 'Loading...' : 'Try with Sample PDF'}
         </button>
-      {/each}
+
+        <a
+          href={selectedSample.path}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="view-sample-link"
+          title={`View or preview ${selectedSample.label} sample PDF in a new tab`}
+        >
+          👁️ View Sample
+        </a>
+      {/if}
     </div>
+
+    {#if accept !== 'image'}
+      <div class="sample-gallery" role="group" aria-label="Choose a sample PDF">
+        <span class="sample-gallery-label">Sample:</span>
+        {#each SAMPLES as sample (sample.id)}
+          <button
+            type="button"
+            class="sample-pill"
+            class:active={selectedSampleId === sample.id}
+            aria-pressed={selectedSampleId === sample.id}
+            disabled={isLoadingSample}
+            onclick={() => { selectedSampleId = sample.id; }}
+          >
+            {sample.label}
+          </button>
+        {/each}
+      </div>
+    {/if}
 
     <div class="privacy-pill">
       <span aria-hidden="true">🔒</span> 0 KB Uploaded • Executed in Local WASM Memory

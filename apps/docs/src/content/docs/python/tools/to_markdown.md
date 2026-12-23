@@ -25,7 +25,7 @@ to_markdown(
     include_bbox: bool = False,
     extract_math: bool = False,
     extract_figures: bool = False,
-) -> str
+) -> str | list[str] | Iterator[dict]
 to_markdown_bytes(data: bytes, format: str | None = None) -> str
 ```
 
@@ -36,7 +36,9 @@ to_markdown_bytes(data: bytes, format: str | None = None) -> str
 - `extract_figures` *(`bool`, default: `False`)*: *(v0.14.0+, Spec 213)* Supported on `to_markdown` and `document_to_markdown`. When `True`, extracts figure captions and bounding boxes from PDF inputs and appends them under a `## Figures` section (or includes a `figures` array in the JSON output when `include_bbox=True`).
 
 #### Returns
-- `str` — Markdown representation of the PDF, or a JSON string containing `markdown` and a `bboxes` array when `include_bbox=True`.
+- `str` — Markdown representation of the PDF (default), or a JSON string containing `markdown` and a `bboxes` array when `include_bbox=True`.
+- `list[str]` — List of per-page Markdown strings when `split_pages=True`.
+- `Iterator[dict]` — Iterator of page dictionaries when `page_chunks=True`.
 
 > **Note**: `to_markdown_bytes` accepts `(data, format=None)` and does not expose `include_bbox`. `format` selects the *input* format (`None` auto-detects PDF bytes; passing `"markdown"` treats the input as Markdown). Use `to_markdown(..., include_bbox=True)` or `document_to_markdown(..., include_bbox=True)` for bounding-box citations.
 
