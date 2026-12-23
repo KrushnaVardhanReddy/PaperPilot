@@ -18,6 +18,7 @@
     redactH?: number;
     imageFile?: File | null;
     onRedactChange?: (rect: { x: number; y: number; w: number; h: number }) => void;
+    onImageReady?: (ready: boolean) => void;
   }
 
   let {
@@ -35,7 +36,8 @@
     redactW = 200,
     redactH = 100,
     imageFile = null,
-    onRedactChange
+    onRedactChange,
+    onImageReady
   }: Props = $props();
 
   const CSS_W = 360;
@@ -57,11 +59,18 @@
   let dragCurrX = $state(0);
   let dragCurrY = $state(0);
 
+  let dragImageRef: HTMLImageElement | null = null;
+
   $effect(() => {
+    loadedImage = null;
+    imageNaturalW = 0;
+    imageNaturalH = 0;
+    isDragging = false;
+    activePointerId = null;
+    dragImageRef = null;
+    onImageReady?.(false);
+
     if (!imageFile || !imageFile.type.startsWith('image/')) {
-      loadedImage = null;
-      imageNaturalW = 0;
-      imageNaturalH = 0;
       return;
     }
 
@@ -71,11 +80,13 @@
       loadedImage = img;
       imageNaturalW = img.naturalWidth;
       imageNaturalH = img.naturalHeight;
+      onImageReady?.(img.naturalWidth > 0 && img.naturalHeight > 0);
     };
     img.onerror = () => {
       loadedImage = null;
       imageNaturalW = 0;
       imageNaturalH = 0;
+      onImageReady?.(false);
     };
     img.src = url;
 
@@ -339,7 +350,9 @@
 
   function handlePointerDown(e: PointerEvent) {
     if (mode !== 'redact' || !showAfter || !canvasEl || e.button !== 0 || isDragging) return;
+    if (!loadedImage || imageNaturalW <= 0 || imageNaturalH <= 0) return;
     e.preventDefault();
+    dragImageRef = loadedImage;
     canvasEl.setPointerCapture(e.pointerId);
     const pt = pointerToNaturalCoords(e);
     activePointerId = e.pointerId;
@@ -352,6 +365,12 @@
 
   function handlePointerMove(e: PointerEvent) {
     if (!isDragging || e.pointerId !== activePointerId) return;
+    if (!loadedImage || loadedImage !== dragImageRef || imageNaturalW <= 0 || imageNaturalH <= 0) {
+      isDragging = false;
+      activePointerId = null;
+      dragImageRef = null;
+      return;
+    }
     const pt = pointerToNaturalCoords(e);
     dragCurrX = pt.x;
     dragCurrY = pt.y;
@@ -362,11 +381,14 @@
     if (canvasEl?.hasPointerCapture(e.pointerId)) {
       canvasEl.releasePointerCapture(e.pointerId);
     }
+    const sameImage = loadedImage !== null && loadedImage === dragImageRef && imageNaturalW > 0 && imageNaturalH > 0;
+    isDragging = false;
+    activePointerId = null;
+    dragImageRef = null;
+    if (!sameImage) return;
     const pt = pointerToNaturalCoords(e);
     const bounds = getRedactBounds();
     const rect = getNormalizedRect(dragStartX, dragStartY, pt.x, pt.y, bounds.maxW, bounds.maxH);
-    isDragging = false;
-    activePointerId = null;
     if (rect.w >= MIN_REDACT_SIZE && rect.h >= MIN_REDACT_SIZE) {
       onRedactChange?.(rect);
     }

@@ -213,22 +213,51 @@ fn extract_tables_document(
                             )
                         };
 
-                        let mut html_page = html_by_page.remove(&page_num).unwrap_or_default();
-                        if page_needs_coord_refinement(
-                            &html_page,
-                            &coord_page,
-                            options.include_bbox,
-                        ) {
-                            merged.extend(coord_page);
-                        } else {
+                        let html_page = html_by_page.remove(&page_num).unwrap_or_default();
+                        if coord_page.is_empty() {
+                            let mut kept = html_page;
                             if options.include_bbox && !spans.is_empty() {
-                                for t in &mut html_page {
+                                for t in &mut kept {
                                     if let Some(bbox) = compute_table_bbox_from_spans(t, spans) {
                                         t.bbox = bbox;
                                     }
                                 }
                             }
-                            merged.extend(html_page);
+                            merged.extend(kept);
+                        } else if html_page.is_empty()
+                            || (options.include_bbox
+                                && page_html_has_identical_bboxes(&html_page)
+                                && coords_have_distinct_bboxes(&coord_page))
+                        {
+                            merged.extend(coord_page);
+                        } else {
+                            let coord_has_avgrank = coord_page.iter().any(table_has_avgrank);
+                            let mut used_coord = vec![false; coord_page.len()];
+                            for (h_idx, mut ht) in html_page.into_iter().enumerate() {
+                                let needs_replace = html_table_looks_degraded(&ht)
+                                    || (coord_has_avgrank && !table_has_avgrank(&ht));
+                                if needs_replace {
+                                    let matched_idx = coord_page
+                                        .iter()
+                                        .enumerate()
+                                        .position(|(c_idx, ct)| {
+                                            !used_coord[c_idx]
+                                                && (c_idx == h_idx
+                                                    || tables_share_tokens(&ht, ct))
+                                        });
+                                    if let Some(c_idx) = matched_idx {
+                                        used_coord[c_idx] = true;
+                                        merged.push(coord_page[c_idx].clone());
+                                        continue;
+                                    }
+                                }
+                                if options.include_bbox && !spans.is_empty() {
+                                    if let Some(bbox) = compute_table_bbox_from_spans(&ht, spans) {
+                                        ht.bbox = bbox;
+                                    }
+                                }
+                                merged.push(ht);
+                            }
                         }
                     }
 
@@ -338,6 +367,29 @@ fn coords_have_distinct_bboxes(coord_tables: &[ExtractedTable]) -> bool {
     true
 }
 
+fn tables_share_tokens(a: &ExtractedTable, b: &ExtractedTable) -> bool {
+    let mut a_tokens: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for cell in &a.headers {
+        for tok in cell.split_whitespace() {
+            if is_significant_table_token(tok) {
+                a_tokens.insert(tok.to_ascii_lowercase());
+            }
+        }
+    }
+    if a_tokens.is_empty() {
+        return false;
+    }
+    for cell in &b.headers {
+        for tok in cell.split_whitespace() {
+            if is_significant_table_token(tok) && a_tokens.contains(&tok.to_ascii_lowercase()) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+#[allow(dead_code)]
 fn page_needs_coord_refinement(
     html_tables: &[ExtractedTable],
     coord_tables: &[ExtractedTable],

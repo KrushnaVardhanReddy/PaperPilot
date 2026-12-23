@@ -617,7 +617,19 @@ pub fn extract_equations_from_spans(page: u32, spans: &[TextSpan]) -> Vec<Extrac
                 i += 1;
                 continue;
             }
-            let start = i;
+            let mut start = i;
+            if start > 0
+                && classify_script(&body[i], base_y, base_font_size) != ScriptKind::Normal
+            {
+                let prev_text = body[start - 1].span.text.trim();
+                if !prev_text.is_empty()
+                    && !prev_text.contains(' ')
+                    && prev_text.len() <= 4
+                    && prev_text.chars().all(|c| c.is_alphanumeric())
+                {
+                    start -= 1;
+                }
+            }
             let mut end = i;
             i += 1;
             while i < body.len() {

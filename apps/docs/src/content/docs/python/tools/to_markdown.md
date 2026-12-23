@@ -16,7 +16,16 @@ Extracts text, headings, and document structure from a PDF and formats it as Mar
 ### Inputs & Outputs
 
 ```python
-to_markdown(pdf: bytes, include_bbox: bool = False, extract_math: bool = False, extract_figures: bool = False) -> str
+to_markdown(
+    pdf: bytes,
+    format: str | None = None,
+    page_chunks: bool = False,
+    split_pages: bool = False,
+    pages: str | None = None,
+    include_bbox: bool = False,
+    extract_math: bool = False,
+    extract_figures: bool = False,
+) -> str
 to_markdown_bytes(data: bytes, format: str | None = None) -> str
 ```
 

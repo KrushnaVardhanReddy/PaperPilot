@@ -832,6 +832,8 @@ jobs:
     needs: [publish-github-release]
     if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')) || (github.event_name == 'workflow_dispatch' && !inputs.draft && !inputs.prerelease)
     uses: ./.github/workflows/pypi.yml
+    with:
+      version: ${{ env.RELEASE_VERSION }}
     permissions:
       contents: read
       id-token: write

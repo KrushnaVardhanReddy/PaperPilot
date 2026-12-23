@@ -1839,19 +1839,21 @@ pub(crate) fn is_standalone_arxiv_stamp(trimmed: &str) -> bool {
 /// Merges mid-word soft line-break hyphens (e.g. `representa-tion` -> `representation`)
 /// while skipping fenced code blocks, inline code spans, URLs, and known compound words.
 pub fn dehyphenate_markdown(md: &str) -> String {
-    let mut out = String::with_capacity(md.len());
+    let lines: Vec<&str> = md.lines().collect();
+    let mut out: Vec<String> = Vec::with_capacity(lines.len());
     let mut fence: Option<(char, usize)> = None;
-    for (idx, line) in md.split('\n').enumerate() {
-        if idx > 0 {
-            out.push('\n');
-        }
+    let mut i = 0;
+
+    while i < lines.len() {
+        let line = lines[i];
         let trimmed = line.trim_start();
         if let Some((fc, flen)) = fence {
             let close_len = trimmed.chars().take_while(|&c| c == fc).count();
             if close_len >= flen && trimmed[close_len..].trim().is_empty() {
                 fence = None;
             }
-            out.push_str(line);
+            out.push(line.to_string());
+            i += 1;
             continue;
         }
         if let Some(first) = trimmed.chars().next()
@@ -1860,13 +1862,42 @@ pub fn dehyphenate_markdown(md: &str) -> String {
             let open_len = trimmed.chars().take_while(|&c| c == first).count();
             if open_len >= 3 && (first == '~' || !trimmed[open_len..].contains('`')) {
                 fence = Some((first, open_len));
-                out.push_str(line);
+                out.push(line.to_string());
+                i += 1;
                 continue;
             }
         }
-        out.push_str(&dehyphenate_prose_line(line));
+        let mut current = line.to_string();
+        while i + 1 < lines.len() {
+            let line_trim_end = current.trim_end();
+            let next_trim_start = lines[i + 1].trim_start();
+            if line_trim_end.ends_with('-')
+                && !line_trim_end.ends_with("--")
+                && line_trim_end
+                    .strip_suffix('-')
+                    .and_then(|s| s.chars().last())
+                    .is_some_and(|c| c.is_alphabetic())
+                && next_trim_start
+                    .chars()
+                    .next()
+                    .is_some_and(|c| c.is_ascii_lowercase())
+            {
+                let prefix = line_trim_end.strip_suffix('-').unwrap_or(line_trim_end);
+                current = format!("{}{}", prefix, next_trim_start);
+                i += 1;
+            } else {
+                break;
+            }
+        }
+        out.push(dehyphenate_prose_line(&current));
+        i += 1;
     }
-    out
+
+    let mut joined = out.join("\n");
+    if md.ends_with('\n') && !joined.ends_with('\n') {
+        joined.push('\n');
+    }
+    joined
 }
 
 fn dehyphenate_prose_line(line: &str) -> String {
@@ -1971,7 +2002,7 @@ fn dehyphenate_token(token: &str) -> String {
         "dev", "val", "model", "layer", "head", "node", "edge", "tree", "path", "span", "pair",
         "set", "map", "key", "min", "max", "avg", "std", "var", "log", "exp", "sin", "cos",
         "un", "bi", "tri", "quad", "poly", "mono", "omni", "equi", "iso", "mid", "off",
-        "all", "any", "per", "via", "few", "many", "most", "both", "each", "own", "new", "old",
+        "all", "any", "per", "peer", "double", "via", "few", "many", "most", "both", "each", "own", "new", "old",
     ];
     let compound_suffixes = [
         "based", "level", "specific", "tuning", "tuned", "trained", "training", "attention",
@@ -1981,7 +2012,7 @@ fn dehyphenate_token(token: &str) -> String {
         "low", "long", "short", "hard", "soft", "full", "half", "part", "mode", "type", "form",
         "size", "rate", "loss", "cost", "rank", "sort", "mask", "head", "node", "edge",
         "pair", "span", "word", "text", "data", "code", "rule", "task", "test", "fold", "shot",
-        "pass", "norm", "pool", "gram", "byte", "char", "bits", "keys", "sets", "maps",
+        "pass", "norm", "pool", "gram", "byte", "char", "bits", "keys", "sets", "maps", "reviewed", "blind",
     ];
     let is_known_compound = compound_prefixes.contains(&left_lower.as_str())
         || compound_suffixes.contains(&right);
@@ -2038,7 +2069,12 @@ pub fn normalize_page1_title_block(md: &str) -> String {
         let is_bold_connector = t.starts_with("**")
             && t.ends_with("**")
             && t.split_whitespace().count() <= 4
-            && !t.contains(',');
+            && !t.contains(',')
+            && t.trim_start_matches('*')
+                .trim_start()
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_lowercase());
 
         if is_same_level_title {
             if saw_non_title {
@@ -3995,22 +4031,24 @@ mod tests {
     #[test]
     fn test_dehyphenate_markdown_skips_code_urls_and_compounds() {
         let input = concat!(
-            "A new representa-tion from Rad-ford gives a re-sult by apply-ing BERT.\n",
-            "Keep pre-trained, fine-tuning, state-of-the-art, and https://example.com/foo-bar.\n",
+            "A new representa-\ntion from Rad-\nford gives a re-\nsult by apply-\ning BERT.\n",
+            "Keep peer-reviewed, double-blind, pre-trained, fine-tuning, state-of-the-art, and https://example.com/foo-bar.\n",
             "Inline `auto-grad` stays intact.\n",
-            "```\nkeep-this-code\n```\n"
+            "```\nkeep-\nthis-code\n```\n"
         );
         let out = super::dehyphenate_markdown(input);
         assert!(out.contains("representation"));
         assert!(out.contains("Radford"));
         assert!(out.contains("result"));
         assert!(out.contains("applying"));
+        assert!(out.contains("peer-reviewed"));
+        assert!(out.contains("double-blind"));
         assert!(out.contains("pre-trained"));
         assert!(out.contains("fine-tuning"));
         assert!(out.contains("state-of-the-art"));
         assert!(out.contains("https://example.com/foo-bar"));
         assert!(out.contains("`auto-grad`"));
-        assert!(out.contains("keep-this-code"));
+        assert!(out.contains("keep-\nthis-code"));
     }
 
     #[test]

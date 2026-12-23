@@ -13,7 +13,7 @@ For every feature or bug fix in PaperPilot, follow this exact loop before pushin
    - Fix all valid critical/high-impact findings and re-run tests.
 4. **Verify & Ship**
    - Always pass `-j 4` (`CARGO_BUILD_JOBS=4`) for local Cargo builds/tests (8 GB RAM constraint).
-   - Run the affected crate's full `--lib` suite before pushing (enforced locally by `.git/hooks/pre-push`).
+   - Run the affected crate's full `--lib` suite before pushing.
    - Update `task.md` checkboxes, commit cleanly, and push.
 
 ## Standard Local AI Review Prompt Template

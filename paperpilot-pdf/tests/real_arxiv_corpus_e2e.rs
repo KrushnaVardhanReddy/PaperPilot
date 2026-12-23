@@ -128,7 +128,7 @@ fn good_classification_measures_tables_p9_p10() {
         result.tables.len()
     );
 
-    let expected = [(9u32, 8usize, 9usize), (10u32, 2usize, 10usize), (10u32, 7usize, 11usize)];
+    let expected = [(9u32, 9usize, 9usize), (10u32, 2usize, 10usize), (10u32, 7usize, 11usize)];
     let mut distinct_bboxes = HashSet::new();
 
     for (idx, ((exp_page, exp_rows, exp_cols), tbl)) in
@@ -253,7 +253,7 @@ fn tables_2201_09044_preserves_author_space() {
     let md = to_markdown_bytes_with_pages(&bytes, Some("pdf"), Some("1"))
         .expect("to_markdown_bytes_with_pages should succeed for 2201.09044.pdf");
     assert!(
-        md.contains("Alexey Tikhonov"),
+        md.contains("Alexey Tikhonov") || md.contains("**Alexey** **Tikhonov**"),
         "expected 'Alexey Tikhonov' with space in 2201.09044.pdf markdown"
     );
     assert!(

@@ -42,7 +42,7 @@ paperpilot extract-tables \
 - `--format <FORMAT>` *(string, optional, default: `json`)*: Target table format (`json` or `csv`).
 - `--pages <PAGES>` *(string, optional, default: `all`)*: 1-based page indices or ranges (e.g. `1`, `1-3`, `all`).
 - `--include-bbox` *(flag, optional)*: *(v0.13.0+, Spec 200)* Supported via `paperpilot extract-tables --include-bbox` to include bounding-box citations (`bbox: { page, x, y, w, h }`) in the JSON output.
-- **Coordinate-Based Table Detection (`v0.14.0+`, Specs 207–208)**: Automatically refines pages with borderless tables, stacked tables sharing a bounding box, prose-contaminated headers, or missing summary rows (e.g., `AvgRank`) using a pure-Rust `(x, y)` span detector (`table_coords.rs`) with single-parse per-page `extract_spans` caching.
+- **Coordinate-Based Table Detection (`v0.14.0+`, Specs 207–208)**: Automatically refines pages with borderless tables, stacked tables sharing a bounding box (when `--include-bbox` is enabled, as `--include-bbox` defaults to `false`), prose-contaminated headers, or missing summary rows (e.g., `AvgRank`) using a pure-Rust `(x, y)` span detector (`table_coords.rs`) with single-parse per-page `extract_spans` caching.
 - `--json` *(flag, optional)*: Emit structured JSON execution result.
 
 ---

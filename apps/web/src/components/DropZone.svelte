@@ -16,7 +16,14 @@
   let isLoadingSample = $state(false);
   let selectedSampleId = $state('document');
   let selectedSample = $derived(SAMPLES.find((s) => s.id === selectedSampleId) ?? SAMPLES[0]);
-  let { ondrop, multiple = true }: { ondrop: (files: File[]) => void; multiple?: boolean } = $props();
+  let { ondrop, multiple = true, accept = 'pdf' }: { ondrop: (files: File[]) => void; multiple?: boolean; accept?: 'pdf' | 'image' } = $props();
+
+  function isAcceptedFile(f: File): boolean {
+    if (accept === 'image') {
+      return f.type === 'image/png' || f.type === 'image/jpeg' || /\.(png|jpe?g)$/i.test(f.name);
+    }
+    return f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
+  }
 
   async function loadSamplePdf(samplePath: string, fileName: string) {
     if (isLoadingSample) return;
@@ -56,14 +63,14 @@
     isDragging = false;
 
     if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
-      let filesArray = Array.from(e.dataTransfer.files).filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+      let filesArray = Array.from(e.dataTransfer.files).filter(isAcceptedFile);
       if (!multiple && filesArray.length > 1) {
         filesArray = [filesArray[0]];
       }
       if (filesArray.length > 0) {
           ondrop(filesArray);
       } else {
-          alert('Please drop PDF files only.');
+          alert(accept === 'image' ? 'Please drop PNG or JPEG image files only.' : 'Please drop PDF files only.');
       }
     }
   }
@@ -71,7 +78,7 @@
   function handleFileInputChange(e: Event) {
     const target = e.target as HTMLInputElement;
     if (target.files && target.files.length > 0) {
-      let filesArray = Array.from(target.files).filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+      let filesArray = Array.from(target.files).filter(isAcceptedFile);
       if (!multiple && filesArray.length > 1) {
           filesArray = [filesArray[0]];
       }
@@ -101,7 +108,7 @@
     <div class="actions-row">
       <label class="browse-btn">
         Browse Files
-        <input type="file" {multiple} accept=".pdf,application/pdf" onchange={handleFileInputChange} />
+        <input type="file" {multiple} accept={accept === 'image' ? 'image/png,image/jpeg,.png,.jpg,.jpeg' : '.pdf,application/pdf'} onchange={handleFileInputChange} />
       </label>
 
       <span class="or-divider">or</span>

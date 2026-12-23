@@ -351,6 +351,7 @@ let metadataFile: File | null = $state(null);
   let cropPadding = $state(10);
 
   let redactImageFile: File | null = $state(null);
+  let redactImageReady: boolean = $state(false);
   let redactBoxX = $state(50);
   let redactBoxY = $state(50);
   let redactBoxW = $state(200);
@@ -2855,11 +2856,11 @@ let metadataFile: File | null = $state(null);
         <h2>Redact Sensitive Image Regions</h2>
         <p>Burn permanent opaque black redaction rectangles directly into the image pixel data.</p>
         {#if !redactImageFile}
-            <DropZone ondrop={(files: File[]) => redactImageFile = files[0]} multiple={false} />
+            <DropZone ondrop={(files: File[]) => { redactImageReady = false; redactImageFile = files[0]; }} multiple={false} accept="image" />
         {:else}
             <div class="selected-file">
                 <span class="file-name">{redactImageFile.name}</span>
-                <button onclick={() => redactImageFile = null}>✕</button>
+                <button onclick={() => { redactImageFile = null; redactImageReady = false; }}>✕</button>
             </div>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
                 <div class="input-group">
@@ -2888,6 +2889,7 @@ let metadataFile: File | null = $state(null);
                 redactY={redactBoxY}
                 redactW={redactBoxW}
                 redactH={redactBoxH}
+                onImageReady={(ready) => { redactImageReady = ready; }}
                 onRedactChange={(r) => {
                     const x = Math.round(r.x);
                     const y = Math.round(r.y);
@@ -2898,7 +2900,7 @@ let metadataFile: File | null = $state(null);
                 }}
             />
 
-            <button class="action-btn" onclick={handleRedactImage} disabled={isProcessing}>
+            <button class="action-btn" onclick={handleRedactImage} disabled={isProcessing || !redactImageReady}>
                 {isProcessing ? 'Processing...' : 'Burn Permanent Redaction'}
             </button>
         {/if}
