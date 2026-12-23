@@ -18,6 +18,9 @@
     redactH?: number;
     imageFile?: File | null;
     onRedactChange?: (rect: { x: number; y: number; w: number; h: number }) => void;
+    onImageReady?: (ready: boolean) => void;
+    onImageError?: (hasError: boolean) => void;
+    onDragChange?: (dragging: boolean) => void;
   }
 
   let {
@@ -35,7 +38,10 @@
     redactW = 200,
     redactH = 100,
     imageFile = null,
-    onRedactChange
+    onRedactChange,
+    onImageReady,
+    onImageError,
+    onDragChange
   }: Props = $props();
 
   const CSS_W = 360;
@@ -57,29 +63,51 @@
   let dragCurrX = $state(0);
   let dragCurrY = $state(0);
 
+  let dragImageRef: HTMLImageElement | null = null;
+
   $effect(() => {
-    if (!imageFile || !imageFile.type.startsWith('image/')) {
-      loadedImage = null;
-      imageNaturalW = 0;
-      imageNaturalH = 0;
+    let cancelled = false;
+    loadedImage = null;
+    imageNaturalW = 0;
+    imageNaturalH = 0;
+    isDragging = false;
+    activePointerId = null;
+    dragImageRef = null;
+    onImageReady?.(false);
+    onImageError?.(false);
+
+    const isImageFile =
+      imageFile &&
+      (imageFile.type === 'image/png' ||
+        imageFile.type === 'image/jpeg' ||
+        /\.(png|jpe?g)$/i.test(imageFile.name));
+    if (!isImageFile) {
       return;
     }
 
     const url = URL.createObjectURL(imageFile);
     const img = new Image();
     img.onload = () => {
+      if (cancelled) return;
       loadedImage = img;
       imageNaturalW = img.naturalWidth;
       imageNaturalH = img.naturalHeight;
+      const valid = img.naturalWidth > 0 && img.naturalHeight > 0;
+      onImageError?.(!valid);
+      onImageReady?.(valid);
     };
     img.onerror = () => {
+      if (cancelled) return;
       loadedImage = null;
       imageNaturalW = 0;
       imageNaturalH = 0;
+      onImageError?.(true);
+      onImageReady?.(false);
     };
     img.src = url;
 
     return () => {
+      cancelled = true;
       URL.revokeObjectURL(url);
     };
   });
@@ -150,8 +178,8 @@
           : { x: redactX, y: redactY, w: redactW, h: redactH };
         const bx = bounds.dx + activeRect.x * bounds.scaleX;
         const by = bounds.dy + activeRect.y * bounds.scaleY;
-        const bw = Math.max(2, activeRect.w * bounds.scaleX);
-        const bh = Math.max(2, activeRect.h * bounds.scaleY);
+        const bw = Math.max(0, activeRect.w * bounds.scaleX);
+        const bh = Math.max(0, activeRect.h * bounds.scaleY);
 
         drawRedactSelection(ctx, bx, by, bw, bh);
       }
@@ -240,8 +268,8 @@
       const scaleY = pageH / FALLBACK_NATURAL_H;
       const bx = -pageW / 2 + Math.min(pageW - 2, Math.max(0, activeRect.x * scaleX));
       const by = -pageH / 2 + Math.min(pageH - 2, Math.max(0, activeRect.y * scaleY));
-      const bw = Math.min(pageW - (bx + pageW / 2), Math.max(2, activeRect.w * scaleX));
-      const bh = Math.min(pageH - (by + pageH / 2), Math.max(2, activeRect.h * scaleY));
+      const bw = Math.min(pageW - (bx + pageW / 2), Math.max(0, activeRect.w * scaleX));
+      const bh = Math.min(pageH - (by + pageH / 2), Math.max(0, activeRect.h * scaleY));
 
       drawRedactSelection(ctx, bx, by, bw, bh);
     }
@@ -339,7 +367,9 @@
 
   function handlePointerDown(e: PointerEvent) {
     if (mode !== 'redact' || !showAfter || !canvasEl || e.button !== 0 || isDragging) return;
+    if (!loadedImage || imageNaturalW <= 0 || imageNaturalH <= 0) return;
     e.preventDefault();
+    dragImageRef = loadedImage;
     canvasEl.setPointerCapture(e.pointerId);
     const pt = pointerToNaturalCoords(e);
     activePointerId = e.pointerId;
@@ -352,6 +382,12 @@
 
   function handlePointerMove(e: PointerEvent) {
     if (!isDragging || e.pointerId !== activePointerId) return;
+    if (!loadedImage || loadedImage !== dragImageRef || imageNaturalW <= 0 || imageNaturalH <= 0) {
+      isDragging = false;
+      activePointerId = null;
+      dragImageRef = null;
+      return;
+    }
     const pt = pointerToNaturalCoords(e);
     dragCurrX = pt.x;
     dragCurrY = pt.y;
@@ -362,11 +398,14 @@
     if (canvasEl?.hasPointerCapture(e.pointerId)) {
       canvasEl.releasePointerCapture(e.pointerId);
     }
+    const sameImage = loadedImage !== null && loadedImage === dragImageRef && imageNaturalW > 0 && imageNaturalH > 0;
+    isDragging = false;
+    activePointerId = null;
+    dragImageRef = null;
+    if (!sameImage) return;
     const pt = pointerToNaturalCoords(e);
     const bounds = getRedactBounds();
     const rect = getNormalizedRect(dragStartX, dragStartY, pt.x, pt.y, bounds.maxW, bounds.maxH);
-    isDragging = false;
-    activePointerId = null;
     if (rect.w >= MIN_REDACT_SIZE && rect.h >= MIN_REDACT_SIZE) {
       onRedactChange?.(rect);
     }
@@ -382,6 +421,10 @@
   }
 
   $effect(() => {
+    $effect(() => {
+      onDragChange?.(isDragging);
+    });
+
     // Track all reactive inputs
     void mode;
     void angle;

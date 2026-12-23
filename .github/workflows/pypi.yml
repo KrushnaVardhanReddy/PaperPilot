@@ -2,6 +2,12 @@ name: Publish Python Wheels (PyPI)
 
 on:
   workflow_call:
+    inputs:
+      version:
+        description: 'Release version (e.g. v0.14.1 or 0.14.1)'
+        required: false
+        type: string
+        default: ''
   workflow_dispatch:
 
 permissions:
@@ -17,6 +23,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Sync Python package version
+        if: inputs.version != ''
+        shell: bash
+        run: |
+          VER="${{ inputs.version }}"
+          VER="${VER#v}"
+          sed -i "s/^version = \".*\"/version = \"$VER\"/" paperpilot-py/Cargo.toml paperpilot-py/pyproject.toml
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1
         with:
           command: build
@@ -37,6 +50,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Sync Python package version
+        if: inputs.version != ''
+        shell: bash
+        run: |
+          VER="${{ inputs.version }}"
+          VER="${VER#v}"
+          sed -i '' "s/^version = \".*\"/version = \"$VER\"/" paperpilot-py/Cargo.toml paperpilot-py/pyproject.toml
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1
         with:
           command: build
@@ -56,6 +76,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Sync Python package version
+        if: inputs.version != ''
+        shell: pwsh
+        run: |
+          $ver = "${{ inputs.version }}".TrimStart('v')
+          (Get-Content paperpilot-py/Cargo.toml) -replace '^version = ".*"', "version = `"$ver`"" | Set-Content paperpilot-py/Cargo.toml
+          (Get-Content paperpilot-py/pyproject.toml) -replace '^version = ".*"', "version = `"$ver`"" | Set-Content paperpilot-py/pyproject.toml
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1
         with:
           command: build
@@ -72,6 +99,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Sync Python package version
+        if: inputs.version != ''
+        shell: bash
+        run: |
+          VER="${{ inputs.version }}"
+          VER="${VER#v}"
+          sed -i "s/^version = \".*\"/version = \"$VER\"/" paperpilot-py/Cargo.toml paperpilot-py/pyproject.toml
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1
         with:
           command: sdist

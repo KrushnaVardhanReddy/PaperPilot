@@ -164,8 +164,19 @@ pub fn extract_figure_captions_from_spans(
                 {
                     break;
                 }
+                let page_width = lines
+                    .iter()
+                    .map(|l| l.bbox.x1)
+                    .fold(0.0_f32, f32::max)
+                    .max(612.0);
+                let aligned = (next.bbox.x0 - base_x0).abs() <= page_width * 0.20
+                    || next.bbox.horizontal_overlap(&caption_bbox) > base_font * 1.0;
                 let vertical_gap = prev_bbox.y0 - next.bbox.y1;
                 let max_gap = (base_font * 1.8).max(18.0);
+                if vertical_gap < -base_font * 0.5 && !aligned {
+                    j += 1;
+                    continue;
+                }
                 if vertical_gap < -base_font * 0.5 || vertical_gap > max_gap {
                     break;
                 }
@@ -174,13 +185,6 @@ pub fn extract_figure_captions_from_spans(
                     break;
                 }
                 // Require reasonable horizontal alignment with the caption block.
-                let page_width = lines
-                    .iter()
-                    .map(|l| l.bbox.x1)
-                    .fold(0.0_f32, f32::max)
-                    .max(612.0);
-                let aligned = (next.bbox.x0 - base_x0).abs() <= page_width * 0.20
-                    || next.bbox.horizontal_overlap(&caption_bbox) > base_font * 1.0;
                 if !aligned {
                     break;
                 }

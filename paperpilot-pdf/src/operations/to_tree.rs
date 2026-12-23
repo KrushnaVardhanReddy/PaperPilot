@@ -418,9 +418,15 @@ fn classify_heading_line(line: &str) -> Option<(usize, String)> {
             || rest_trim.starts_with(|c: char| c.is_ascii_lowercase());
         let is_valid_sec_num = !clean_num.is_empty()
             && clean_num.chars().all(|c| c.is_ascii_digit() || c == '.')
-            && clean_num.split('.').all(|part| {
+            && clean_num.split('.').enumerate().all(|(idx, part)| {
                 !part.is_empty()
-                    && part.parse::<u32>().is_ok_and(|n| (1..=20).contains(&n))
+                    && part.parse::<u32>().is_ok_and(|n| {
+                        if idx == 0 {
+                            (1..=99).contains(&n)
+                        } else {
+                            (0..=20).contains(&n)
+                        }
+                    })
             });
         let rest_words = rest_trim.split_whitespace().count();
         if is_valid_sec_num

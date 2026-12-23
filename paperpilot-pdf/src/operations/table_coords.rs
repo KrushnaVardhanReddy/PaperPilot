@@ -232,7 +232,11 @@ fn row_is_numeric_like(row: &TextRow) -> bool {
         .iter()
         .filter(|c| c.text.chars().any(|ch| ch.is_ascii_digit()))
         .count();
-    numeric_cells >= 2 || (numeric_cells >= 1 && row.cells.len() >= 3)
+    numeric_cells >= 2
+        || (numeric_cells >= 1 && row.cells.len() >= 3)
+        || (row.cells.len() == 2
+            && numeric_cells == 1
+            && row.cells.iter().all(|c| c.text.trim().len() <= 40))
 }
 
 fn split_rows_into_segments<'a>(rows: &'a [TextRow], median_row_h: f32) -> Vec<Vec<&'a TextRow>> {
@@ -445,6 +449,21 @@ fn build_table_from_segment(
     }
 
     let raw_cols = bands.len();
+    let mut band_row_counts = vec![0usize; raw_cols];
+    for r in &candidate_rows {
+        let mut seen = std::collections::HashSet::new();
+        for c in &r.cells {
+            let idx = assign_cell_to_band(c, &bands);
+            if seen.insert(idx) {
+                band_row_counts[idx] += 1;
+            }
+        }
+    }
+    let recurring_cols = band_row_counts.iter().filter(|&&cnt| cnt >= 2).count();
+    if recurring_cols < 2 {
+        return None;
+    }
+
     let mut raw_grid: Vec<Vec<String>> = Vec::with_capacity(candidate_rows.len());
     for r in &candidate_rows {
         let mut row_cells = vec![String::new(); raw_cols];

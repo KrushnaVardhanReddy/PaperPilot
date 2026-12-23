@@ -347,7 +347,6 @@ async function ensureBinary(info) {
   for (const asset of assetCandidates) {
     const downloadUrls = [
       `https://github.com/KrushnaVardhanReddy/PaperPilot/releases/download/${tag}/${asset}`,
-      `https://github.com/KrushnaVardhanReddy/PaperPilot/releases/latest/download/${asset}`,
     ];
 
     for (const downloadUrl of downloadUrls) {
