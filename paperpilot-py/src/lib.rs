@@ -91,7 +91,7 @@ fn merge<'py>(py: Python<'py>, pdfs: Vec<Vec<u8>>) -> PyResult<Bound<'py, PyByte
         return Err(PyValueError::new_err("pdfs list must not be empty"));
     }
 
-    let out_bytes = py.allow_threads(|| -> Result<Vec<u8>, PdfError> {
+    let out_bytes = py.detach(|| -> Result<Vec<u8>, PdfError> {
         let mut base_doc = LopdfDocument::from_bytes(&pdfs[0])?;
         for pdf_bytes in pdfs.iter().skip(1) {
             let other_doc = LopdfDocument::from_bytes(pdf_bytes)?;
@@ -119,7 +119,7 @@ fn split<'py>(
 ) -> PyResult<Vec<Bound<'py, PyBytes>>> {
     let split_points = parse_page_ranges(ranges)?;
 
-    let parts = py.allow_threads(|| -> Result<Vec<Vec<u8>>, PdfError> {
+    let parts = py.detach(|| -> Result<Vec<Vec<u8>>, PdfError> {
         let mut doc = LopdfDocument::from_bytes(&pdf)?;
         let temp_dir = tempfile::tempdir().map_err(PdfError::IoError)?;
         let op = SplitOperation::new(temp_dir.path().to_path_buf(), split_points);
@@ -142,7 +142,7 @@ fn split<'py>(
     let part_list = parts.map_err(map_pdf_err)?;
     Ok(part_list
         .into_iter()
-        .map(|b| PyBytes::new(py, &b))
+        .map(|b| PyBytes::new(py, b.as_slice()))
         .collect())
 }
 
@@ -155,7 +155,7 @@ fn compress<'py>(
     level: &str,
 ) -> PyResult<Bound<'py, PyBytes>> {
     let level_owned = level.to_string();
-    let out_bytes = py.allow_threads(|| -> Result<Vec<u8>, PdfError> {
+    let out_bytes = py.detach(|| -> Result<Vec<u8>, PdfError> {
         let mut doc = LopdfDocument::from_bytes(&pdf)?;
         let op = CompressOperation::new(Some(level_owned));
         op.execute(&mut doc)?;
@@ -210,7 +210,7 @@ fn to_markdown<'py>(
     }
     if split_pages {
         let pages = py
-            .allow_threads(|| {
+            .detach(|| {
                 paperpilot_pdf::operations::multiformat::to_markdown_pages_with_pages(
                     &data,
                     format.as_deref(),
@@ -234,7 +234,7 @@ fn to_markdown<'py>(
         } else {
             None
         };
-        py.allow_threads(|| {
+        py.detach(|| {
             paperpilot_pdf::operations::multiformat::to_markdown_with_page_options(
                 &data,
                 format.as_deref(),
@@ -246,7 +246,7 @@ fn to_markdown<'py>(
         })
         .map_err(map_pdf_err)?
     } else {
-        py.allow_threads(|| {
+        py.detach(|| {
             paperpilot_pdf::operations::multiformat::to_markdown_bytes_with_pages(
                 &data,
                 format.as_deref(),
@@ -341,7 +341,7 @@ fn iter_pages<'py>(
     format: Option<String>,
 ) -> PyResult<PageIterator> {
     let iter = py
-        .allow_threads(|| -> paperpilot_core::error::OperationResult<PageIterator> {
+        .detach(|| -> paperpilot_core::error::OperationResult<PageIterator> {
             let detected = paperpilot_pdf::operations::multiformat::detect_format(
                 &data,
                 format.as_deref(),
@@ -381,7 +381,7 @@ fn iter_pages<'py>(
 #[pyfunction]
 fn read_form<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyDict>> {
     let fields = py
-        .allow_threads(|| -> paperpilot_core::error::OperationResult<std::collections::HashMap<String, String>> {
+        .detach(|| -> paperpilot_core::error::OperationResult<std::collections::HashMap<String, String>> {
             let doc = LopdfDocument::from_bytes(&pdf)?;
             paperpilot_pdf::operations::form_fill::read_fields(&doc.inner)
         })
@@ -403,7 +403,7 @@ fn fill_form<'py>(
     flatten: bool,
 ) -> PyResult<Bound<'py, PyBytes>> {
     let out = py
-        .allow_threads(|| {
+        .detach(|| {
             let cfg = paperpilot_pdf::operations::form_fill::FillFormConfig {
                 values: fields,
                 flatten,
@@ -418,7 +418,7 @@ fn fill_form<'py>(
 #[pyfunction]
 fn sign_pdf<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
     let out = py
-        .allow_threads(|| -> paperpilot_core::error::OperationResult<Vec<u8>> {
+        .detach(|| -> paperpilot_core::error::OperationResult<Vec<u8>> {
             let mut doc = LopdfDocument::from_bytes(&pdf)?;
             paperpilot_pdf::operations::signature::SignatureOperation::new().execute(&mut doc)?;
             let mut out = Vec::new();
@@ -433,7 +433,7 @@ fn sign_pdf<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>>
 #[pyfunction]
 fn verify_signatures<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyDict>> {
     let report_json = py
-        .allow_threads(|| {
+        .detach(|| {
             let opts =
                 paperpilot_pdf::operations::pdf_validate_signatures::PdfValidateSignaturesOptions::default();
             paperpilot_pdf::operations::pdf_validate_signatures::pdf_validate_signatures_bytes(
@@ -473,7 +473,7 @@ fn verify_signatures<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, 
 #[pyo3(signature = (pdf, pages=None))]
 fn extract_text(py: Python<'_>, pdf: Vec<u8>, pages: Option<Vec<u32>>) -> PyResult<String> {
     let extracted = py
-        .allow_threads(|| run_extract_text_bytes(&pdf, pages.as_deref()))
+        .detach(|| run_extract_text_bytes(&pdf, pages.as_deref()))
         .map_err(map_pdf_err)?;
     Ok(extracted.join("\n\n"))
 }
@@ -489,7 +489,7 @@ fn chunk_rag<'py>(
     format: Option<String>,
 ) -> PyResult<Bound<'py, PyList>> {
     let chunk_result = py
-        .allow_threads(|| {
+        .detach(|| {
             let opts = ChunkOptions {
                 target_tokens: max_tokens,
                 overlap_tokens: overlap,
@@ -530,7 +530,7 @@ fn redact<'py>(
         return Err(PyValueError::new_err("terms list must not be empty"));
     }
 
-    let out_bytes = py.allow_threads(|| -> Result<Vec<u8>, PdfError> {
+    let out_bytes = py.detach(|| -> Result<Vec<u8>, PdfError> {
         let mut doc = LopdfDocument::from_bytes(&pdf)?;
         let op = RedactOperation::from_patterns(terms, overlay_text);
         op.execute(&mut doc)?;
@@ -555,7 +555,7 @@ fn encrypt<'py>(
     user_password: String,
     owner_password: Option<String>,
 ) -> PyResult<Bound<'py, PyBytes>> {
-    let out_bytes = py.allow_threads(|| -> Result<Vec<u8>, PdfError> {
+    let out_bytes = py.detach(|| -> Result<Vec<u8>, PdfError> {
         let mut doc = LopdfDocument::from_bytes(&pdf)?;
         let op = EncryptOperation {
             user_password: Some(user_password),
@@ -578,7 +578,7 @@ fn encrypt<'py>(
 #[pyfunction]
 fn info<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyDict>> {
     let res = py
-        .allow_threads(|| -> Result<paperpilot_pdf::operations::info::PdfInfoResult, PdfError> {
+        .detach(|| -> Result<paperpilot_pdf::operations::info::PdfInfoResult, PdfError> {
             let mut doc = LopdfDocument::from_bytes(&pdf)?;
             let op = InfoOperation::new();
             op.execute(&mut doc)?;
@@ -602,7 +602,7 @@ fn info<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyDict>> {
 #[pyfunction]
 fn repair<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| RepairOperation::repair_bytes(&pdf))
+        .detach(|| RepairOperation::repair_bytes(&pdf))
         .map_err(map_pdf_err)?;
     Ok(PyBytes::new(py, &bytes))
 }
@@ -616,7 +616,7 @@ fn rotate<'py>(
     degrees: u16,
     pages: Option<Vec<u32>>,
 ) -> PyResult<Bound<'py, PyBytes>> {
-    let out_bytes = py.allow_threads(|| -> Result<Vec<u8>, PdfError> {
+    let out_bytes = py.detach(|| -> Result<Vec<u8>, PdfError> {
         let mut doc = LopdfDocument::from_bytes(&pdf)?;
         let op = RotatePagesOperation::new(degrees, pages);
         op.execute(&mut doc)?;
@@ -646,7 +646,7 @@ fn watermark<'py>(
     color: Option<String>,
     pages: Option<Vec<u32>>,
 ) -> PyResult<Bound<'py, PyBytes>> {
-    let out_bytes = py.allow_threads(|| -> Result<Vec<u8>, PdfError> {
+    let out_bytes = py.detach(|| -> Result<Vec<u8>, PdfError> {
         let mut doc = LopdfDocument::from_bytes(&pdf)?;
         let op = WatermarkOperation {
             text,
@@ -690,7 +690,7 @@ fn compress_bytes<'py>(
 #[pyfunction]
 #[pyo3(signature = (data, format=None))]
 fn to_markdown_bytes(py: Python<'_>, data: Vec<u8>, format: Option<String>) -> PyResult<String> {
-    py.allow_threads(|| {
+    py.detach(|| {
         paperpilot_pdf::operations::multiformat::to_markdown_bytes(&data, format.as_deref())
     })
     .map_err(map_pdf_err)
@@ -817,7 +817,7 @@ fn decrypt<'py>(
     password: Option<String>,
 ) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| {
+        .detach(|| {
             let mut doc = LopdfDocument::from_bytes(&pdf)?;
             let op = DecryptOperation::new(password);
             op.execute(&mut doc)?;
@@ -854,7 +854,7 @@ fn sanitize<'py>(
         remove_private_data,
     };
     let bytes = py
-        .allow_threads(|| sanitize_pdf(&pdf, &opts).map(|(out, _)| out))
+        .detach(|| sanitize_pdf(&pdf, &opts).map(|(out, _)| out))
         .map_err(map_pdf_err)?;
     Ok(PyBytes::new(py, &bytes))
 }
@@ -863,7 +863,7 @@ fn sanitize<'py>(
 #[pyfunction]
 fn flatten<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| {
+        .detach(|| {
             let mut doc = LopdfDocument::from_bytes(&pdf)?;
             let op = FlattenOperation::new();
             op.execute(&mut doc)?;
@@ -881,7 +881,7 @@ fn delete_pages<'py>(
     pages: Vec<u32>,
 ) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| {
+        .detach(|| {
             let mut doc = LopdfDocument::from_bytes(&pdf)?;
             let op = DeletePagesOperation::new(pages);
             op.execute(&mut doc)?;
@@ -899,7 +899,7 @@ fn reorder_pages<'py>(
     order: Vec<u32>,
 ) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| {
+        .detach(|| {
             let mut doc = LopdfDocument::from_bytes(&pdf)?;
             let op = ReorderPagesOperation::new(order);
             op.execute(&mut doc)?;
@@ -917,7 +917,7 @@ fn extract_pages<'py>(
     pages: Vec<u32>,
 ) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| {
+        .detach(|| {
             let mut doc = LopdfDocument::from_bytes(&pdf)?;
             let op = ExtractPagesOperation::new(pages);
             op.execute(&mut doc)?;
@@ -938,7 +938,7 @@ fn crop<'py>(
     top: f32,
 ) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| {
+        .detach(|| {
             let mut doc = LopdfDocument::from_bytes(&pdf)?;
             let op = CropPagesOperation::new(CropBox {
                 left,
@@ -961,7 +961,7 @@ fn compare<'py>(
     pdf_b: Vec<u8>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let result = py
-        .allow_threads(|| -> Result<(bool, Vec<u32>), PdfError> {
+        .detach(|| -> Result<(bool, Vec<u32>), PdfError> {
             let mut doc_a = LopdfDocument::from_bytes(&pdf_a)?;
             let mut tmp_b = tempfile::NamedTempFile::new()
                 .map_err(PdfError::IoError)?;
@@ -1044,7 +1044,7 @@ fn extract_tables(
     pages: Option<String>,
     include_bbox: bool,
 ) -> PyResult<String> {
-    py.allow_threads(|| {
+    py.detach(|| {
         let mut options = TableExtractOptions {
             format,
             include_bbox,
@@ -1062,13 +1062,13 @@ fn extract_tables(
 
 #[pyfunction]
 fn search(py: Python<'_>, pdf: Vec<u8>, query: String) -> PyResult<Vec<u32>> {
-    py.allow_threads(|| search_pdf_bytes(&pdf, &query))
+    py.detach(|| search_pdf_bytes(&pdf, &query))
         .map_err(map_pdf_err)
 }
 
 #[pyfunction]
 fn scan_pii(py: Python<'_>, pdf: Vec<u8>) -> PyResult<String> {
-    py.allow_threads(|| {
+    py.detach(|| {
         let options = PiiScanOptions::default();
         let report = run_scan_pii(&pdf, &options)?;
         serde_json::to_string(&report)
@@ -1079,7 +1079,7 @@ fn scan_pii(py: Python<'_>, pdf: Vec<u8>) -> PyResult<String> {
 
 #[pyfunction]
 fn bookmarks(py: Python<'_>, pdf: Vec<u8>) -> PyResult<String> {
-    py.allow_threads(|| {
+    py.detach(|| {
         let doc = LopdfDocument::from_bytes(&pdf)?;
         let items = BookmarksOperation::extract(&doc.inner);
         serde_json::to_string(&items)
@@ -1096,7 +1096,7 @@ fn to_html(
     preset: Option<String>,
     custom_css: Option<String>,
 ) -> PyResult<String> {
-    py.allow_threads(|| {
+    py.detach(|| {
         let mut doc = LopdfDocument::from_bytes(&pdf)?;
         let op = PdfToHtmlOperation::with_options(preset, custom_css);
         op.execute(&mut doc)?;
@@ -1114,7 +1114,7 @@ fn to_html(
 #[pyfunction]
 #[pyo3(signature = (pdf, document_name = "document.pdf".to_string()))]
 fn to_json(py: Python<'_>, pdf: Vec<u8>, document_name: String) -> PyResult<String> {
-    py.allow_threads(|| {
+    py.detach(|| {
         let mut doc = LopdfDocument::from_bytes(&pdf)?;
         let op = PdfToJsonOperation::new(document_name);
         op.execute(&mut doc)?;
@@ -1140,7 +1140,7 @@ fn set_metadata<'py>(
     keywords: Option<String>,
 ) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| {
+        .detach(|| {
             let mut doc = LopdfDocument::from_bytes(&pdf)?;
             let mut op = MetadataOperation::new();
             op.title = title;
@@ -1163,7 +1163,7 @@ fn page_numbers<'py>(
     format: String,
 ) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| {
+        .detach(|| {
             let mut doc = LopdfDocument::from_bytes(&pdf)?;
             let op = PageNumbersOperation::new(position, format);
             op.execute(&mut doc)?;
@@ -1190,7 +1190,7 @@ fn scale_pages<'py>(
     center_content: bool,
 ) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| {
+        .detach(|| {
             let options = PdfScalePagesOptions {
                 target_size,
                 scale_factor,
@@ -1206,7 +1206,7 @@ fn scale_pages<'py>(
 #[pyfunction]
 fn validate<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyDict>> {
     let valid = py
-        .allow_threads(|| {
+        .detach(|| {
             let mut doc = LopdfDocument::from_bytes(&pdf)?;
             let op = ValidateOperation::new();
             Ok::<bool, PdfError>(op.execute(&mut doc).is_ok())
@@ -1219,7 +1219,7 @@ fn validate<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyDict>> 
 
 #[pyfunction]
 fn hash_pdf<'py>(py: Python<'py>, input_path: String) -> PyResult<String> {
-    py.allow_threads(|| {
+    py.detach(|| {
         let bytes = std::fs::read(&input_path)
             .map_err(|e| PdfError::InvalidInput(format!("Failed to read {input_path}: {e}")))?;
         let mut doc = LopdfDocument::from_bytes(&bytes)?;
@@ -1239,7 +1239,7 @@ fn hash_pdf<'py>(py: Python<'py>, input_path: String) -> PyResult<String> {
 #[pyfunction]
 fn burst<'py>(py: Python<'py>, pdf: Vec<u8>, output_dir: String) -> PyResult<Vec<String>> {
     let paths = py
-        .allow_threads(|| {
+        .detach(|| {
             let mut doc = LopdfDocument::from_bytes(&pdf)?;
             let before: std::collections::HashSet<PathBuf> = if PathBuf::from(&output_dir).exists() {
                 std::fs::read_dir(&output_dir)
@@ -1282,7 +1282,7 @@ fn bates<'py>(
     position: String,
 ) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| {
+        .detach(|| {
             let mut doc = LopdfDocument::from_bytes(&pdf)?;
             let op = BatesNumberingOperation::new(start_number, prefix, padding)
                 .with_position(position);
@@ -1302,7 +1302,7 @@ fn header_footer<'py>(
     position: String,
 ) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| {
+        .detach(|| {
             let mut doc = LopdfDocument::from_bytes(&pdf)?;
             let op = HeaderFooterOperation::new(text, position);
             op.execute(&mut doc)?;
@@ -1315,7 +1315,7 @@ fn header_footer<'py>(
 #[pyfunction]
 fn linearize<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| {
+        .detach(|| {
             let mut doc = LopdfDocument::from_bytes(&pdf)?;
             let op = LinearizeOperation::new();
             op.execute(&mut doc)?;
@@ -1329,7 +1329,7 @@ fn linearize<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>
 #[pyo3(signature = (pdf, sensitivity = 1))]
 fn cleanup<'py>(py: Python<'py>, pdf: Vec<u8>, sensitivity: u8) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| {
+        .detach(|| {
             let mut doc = LopdfDocument::from_bytes(&pdf)?;
             let op = RemoveBlankPagesOperation::new(sensitivity);
             op.execute(&mut doc)?;
@@ -1342,7 +1342,7 @@ fn cleanup<'py>(py: Python<'py>, pdf: Vec<u8>, sensitivity: u8) -> PyResult<Boun
 #[pyfunction]
 fn classify<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<String> {
     let result = py
-        .allow_threads(|| {
+        .detach(|| {
             let mut doc = LopdfDocument::from_bytes(&pdf)?;
             let op = PdfClassifyOperation::new();
             op.execute(&mut doc)?;
@@ -1366,7 +1366,7 @@ fn extract_images<'py>(
     output_dir: String,
 ) -> PyResult<Vec<String>> {
     let paths = py
-        .allow_threads(|| {
+        .detach(|| {
             let mut doc = LopdfDocument::from_bytes(&pdf)?;
             let before: std::collections::HashSet<PathBuf> = if PathBuf::from(&output_dir).exists() {
                 std::fs::read_dir(&output_dir)
@@ -1395,7 +1395,7 @@ fn extract_images<'py>(
 #[pyfunction]
 fn auto_rotate<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| pdf_auto_rotate_bytes(&pdf, &PdfAutoRotateOptions::default()))
+        .detach(|| pdf_auto_rotate_bytes(&pdf, &PdfAutoRotateOptions::default()))
         .map_err(map_pdf_err)?;
     Ok(PyBytes::new(py, &bytes))
 }
@@ -1403,7 +1403,7 @@ fn auto_rotate<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyByte
 #[pyfunction]
 fn booklet<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| pdf_booklet_bytes(&pdf, &PdfBookletOptions::default()))
+        .detach(|| pdf_booklet_bytes(&pdf, &PdfBookletOptions::default()))
         .map_err(map_pdf_err)?;
     Ok(PyBytes::new(py, &bytes))
 }
@@ -1411,7 +1411,7 @@ fn booklet<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> 
 #[pyfunction]
 fn dedup_streams<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| pdf_dedup_streams_bytes(&pdf, &PdfDedupStreamsOptions::default()))
+        .detach(|| pdf_dedup_streams_bytes(&pdf, &PdfDedupStreamsOptions::default()))
         .map_err(map_pdf_err)?;
     Ok(PyBytes::new(py, &bytes))
 }
@@ -1424,7 +1424,7 @@ fn extract_patterns<'py>(
     pattern: String,
 ) -> PyResult<String> {
     let report = py
-        .allow_threads(|| {
+        .detach(|| {
             let mut patterns = std::collections::HashMap::new();
             patterns.insert("match".to_string(), pattern);
             let options = PdfExtractPatternsOptions {
@@ -1441,7 +1441,7 @@ fn extract_patterns<'py>(
 #[pyfunction]
 fn invert_colors<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| {
+        .detach(|| {
             let mut doc = LopdfDocument::from_bytes(&pdf)?;
             let options = InvertColorsOptions {
                 mode: None,
@@ -1461,7 +1461,7 @@ fn merge_alternate<'py>(
     pdf_b: Vec<u8>,
 ) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| {
+        .detach(|| {
             pdf_merge_alternate_bytes(&pdf_a, &pdf_b, &PdfMergeAlternateOptions::default())
         })
         .map_err(map_pdf_err)?;
@@ -1476,7 +1476,7 @@ fn nup<'py>(
     pages_per_sheet: u32,
 ) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| {
+        .detach(|| {
             let options = PdfNupOptions {
                 nup: pages_per_sheet,
                 ..Default::default()
@@ -1495,7 +1495,7 @@ fn posterize<'py>(
     sheet_size: String,
 ) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| {
+        .detach(|| {
             let options = PdfPosterizeOptions {
                 target_sheet: sheet_size,
                 ..Default::default()
@@ -1509,7 +1509,7 @@ fn posterize<'py>(
 #[pyfunction]
 fn remove_signatures<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| {
+        .detach(|| {
             pdf_remove_signatures_bytes(&pdf, &PdfRemoveSignaturesOptions::default())
         })
         .map_err(map_pdf_err)?;
@@ -1519,7 +1519,7 @@ fn remove_signatures<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, 
 #[pyfunction]
 fn split_by_outline<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| {
+        .detach(|| {
             pdf_split_by_outline_bytes(&pdf, &PdfSplitByOutlineOptions::default())
         })
         .map_err(map_pdf_err)?;
@@ -1530,7 +1530,7 @@ fn split_by_outline<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, P
 #[pyo3(signature = (pdf, image_data))]
 fn stamp<'py>(py: Python<'py>, pdf: Vec<u8>, image_data: String) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| {
+        .detach(|| {
             let options = PdfStampOptions {
                 image_data: Some(image_data),
                 ..Default::default()
@@ -1544,7 +1544,7 @@ fn stamp<'py>(py: Python<'py>, pdf: Vec<u8>, image_data: String) -> PyResult<Bou
 #[pyfunction]
 fn to_epub<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| pdf_to_epub_bytes(&pdf, &PdfToEpubOptions::default()))
+        .detach(|| pdf_to_epub_bytes(&pdf, &PdfToEpubOptions::default()))
         .map_err(map_pdf_err)?;
     Ok(PyBytes::new(py, &bytes))
 }
@@ -1571,7 +1571,7 @@ fn to_tree<'py>(
         include_counts,
     };
     let bytes = py
-        .allow_threads(|| paperpilot_pdf::operations::to_tree::to_tree_bytes(&pdf, &options))
+        .detach(|| paperpilot_pdf::operations::to_tree::to_tree_bytes(&pdf, &options))
         .map_err(map_pdf_err)?;
     Ok(PyBytes::new(py, &bytes))
 }
@@ -1597,7 +1597,7 @@ fn to_tree_bytes<'py>(
         include_counts,
     };
     let bytes = py
-        .allow_threads(|| paperpilot_pdf::operations::to_tree::to_tree_bytes(&pdf, &options))
+        .detach(|| paperpilot_pdf::operations::to_tree::to_tree_bytes(&pdf, &options))
         .map_err(map_pdf_err)?;
     Ok(PyBytes::new(py, &bytes))
 }
@@ -1605,7 +1605,7 @@ fn to_tree_bytes<'py>(
 #[pyfunction]
 fn to_pdfa<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> {
     let bytes = py
-        .allow_threads(|| {
+        .detach(|| {
             let mut doc = LopdfDocument::from_bytes(&pdf)?;
             let op = PdfAConversionOperation::new();
             op.execute(&mut doc)?;
@@ -1879,7 +1879,7 @@ fn list_tools(py: Python<'_>) -> PyResult<Py<PyList>> {
 #[pyfunction]
 #[pyo3(signature = (tool_id, params_json = "{}"))]
 fn run_tool(py: Python<'_>, tool_id: &str, params_json: &str) -> PyResult<String> {
-    py.allow_threads(|| run_tool_impl(tool_id, params_json))
+    py.detach(|| run_tool_impl(tool_id, params_json))
         .map_err(map_pdf_err)
 }
 
@@ -1887,7 +1887,7 @@ fn run_tool(py: Python<'_>, tool_id: &str, params_json: &str) -> PyResult<String
 #[pyfunction]
 fn pdf_ua_lint_bytes(py: Python<'_>, pdf: Vec<u8>) -> PyResult<String> {
     let result = py
-        .allow_threads(|| paperpilot_pdf::pdf_ua_lint_bytes(&pdf))
+        .detach(|| paperpilot_pdf::pdf_ua_lint_bytes(&pdf))
         .map_err(map_pdf_err)?;
     serde_json::to_string(&result)
         .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
@@ -1911,7 +1911,7 @@ fn pdf_fingerprint_embed_bytes(
         metadata,
     };
     let out = py
-        .allow_threads(|| paperpilot_pdf::pdf_fingerprint_embed_bytes(&pdf, &opts))
+        .detach(|| paperpilot_pdf::pdf_fingerprint_embed_bytes(&pdf, &opts))
         .map_err(map_pdf_err)?;
     Ok(PyBytes::new(py, &out).unbind())
 }
@@ -1925,7 +1925,7 @@ fn pdf_fingerprint_extract_bytes(
     secret: Option<String>,
 ) -> PyResult<String> {
     let result = py
-        .allow_threads(|| paperpilot_pdf::pdf_fingerprint_extract_bytes(&pdf, secret.as_deref()))
+        .detach(|| paperpilot_pdf::pdf_fingerprint_extract_bytes(&pdf, secret.as_deref()))
         .map_err(map_pdf_err)?;
     serde_json::to_string(&result)
         .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
@@ -1937,7 +1937,7 @@ fn pdf_fingerprint_extract_bytes(
 #[pyo3(signature = (image, language=None))]
 fn ocr_image(py: Python<'_>, image: &[u8], language: Option<String>) -> PyResult<String> {
     let options = paperpilot_pdf::operations::ocr_image::OcrImageOptions { language };
-    py.allow_threads(|| paperpilot_pdf::operations::ocr_image::ocr_image_bytes(image, &options))
+    py.detach(|| paperpilot_pdf::operations::ocr_image::ocr_image_bytes(image, &options))
         .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
 }
 
