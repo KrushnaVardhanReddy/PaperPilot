@@ -6,6 +6,7 @@
   import DropZone from '../components/DropZone.svelte';
   import ToolDocsPanel from '../components/ToolDocsPanel.svelte';
   import VisualPreviewCanvas from '../components/VisualPreviewCanvas.svelte';
+  import { toWasmRedactRects, updateRedactBox, type RedactRect } from '../lib/redactBoxes';
 
   const DEFAULT_TITLE = 'PaperPilot — 100% Private Client-Side PDF & Document Tools (No Upload)';
   const DEFAULT_DESCRIPTION = '100% private client-side PDF and document tools powered by WebAssembly. Zero file uploads.';
@@ -354,10 +355,8 @@ let metadataFile: File | null = $state(null);
   let redactImageReady: boolean = $state(false);
   let redactImageError: boolean = $state(false);
   let redactImageDragging: boolean = $state(false);
-  let redactBoxX = $state(50);
-  let redactBoxY = $state(50);
-  let redactBoxW = $state(200);
-  let redactBoxH = $state(100);
+  let redactBoxes: RedactRect[] = $state([{ x: 50, y: 50, w: 200, h: 100 }]);
+  let selectedRedactIndex: number = $state(0);
 
   let editTextFile: File | null = $state(null);
   let editTextFind = $state('');
@@ -1294,17 +1293,13 @@ let metadataFile: File | null = $state(null);
 
   async function handleRedactImage() {
     const file = redactImageFile;
-    if (!file) return;
-    const x = Number(redactBoxX);
-    const y = Number(redactBoxY);
-    const width = Number(redactBoxW);
-    const height = Number(redactBoxH);
+    if (!file || redactBoxes.length === 0) return;
     const baseName = file.name.replace(/\.[^.]+$/i, '');
     isProcessing = true;
     try {
       const buffer = await normalizeImageForRedaction(file);
       const res = await wasmPdfClient.img_redact(buffer, {
-        rects: [{ x, y, width, height }],
+        rects: toWasmRedactRects(redactBoxes),
         color: '#000000'
       });
       const isJpeg = res.length >= 3 && res[0] === 0xff && res[1] === 0xd8 && res[2] === 0xff;
@@ -2900,54 +2895,57 @@ let metadataFile: File | null = $state(null);
         <h2>Redact Sensitive Image Regions</h2>
         <p>Burn permanent opaque black redaction rectangles directly into the image pixel data.</p>
         {#if !redactImageFile}
-            <DropZone ondrop={(files: File[]) => { redactImageReady = false; redactImageFile = files[0]; }} multiple={false} accept="image" />
+            <DropZone ondrop={(files: File[]) => { redactImageReady = false; redactImageFile = files[0]; redactBoxes = [{ x: 50, y: 50, w: 200, h: 100 }]; selectedRedactIndex = 0; }} multiple={false} accept="image" />
         {:else}
+            {@const selectedBox = selectedRedactIndex >= 0 && selectedRedactIndex < redactBoxes.length ? redactBoxes[selectedRedactIndex] : null}
             <div class="selected-file">
                 <span class="file-name">{redactImageFile.name}</span>
-                <button onclick={() => { redactImageFile = null; redactImageReady = false; }}>✕</button>
+                <button onclick={() => { redactImageFile = null; redactImageReady = false; redactBoxes = [{ x: 50, y: 50, w: 200, h: 100 }]; selectedRedactIndex = 0; }}>✕</button>
             </div>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                <div class="input-group">
-                    <label for="redX">X: {redactBoxX}px</label>
-                    <input id="redX" type="number" min="0" bind:value={redactBoxX} style="width: 100%; padding: 6px;" />
+            {#if selectedBox}
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                    <div class="input-group">
+                        <label for="redX">X: {Math.round(selectedBox.x)}px</label>
+                        <input id="redX" type="number" min="0" value={Math.round(selectedBox.x)} oninput={(e) => { redactBoxes = updateRedactBox(redactBoxes, selectedRedactIndex, { x: Number((e.currentTarget as HTMLInputElement).value) || 0 }); }} style="width: 100%; padding: 6px;" />
+                    </div>
+                    <div class="input-group">
+                        <label for="redY">Y: {Math.round(selectedBox.y)}px</label>
+                        <input id="redY" type="number" min="0" value={Math.round(selectedBox.y)} oninput={(e) => { redactBoxes = updateRedactBox(redactBoxes, selectedRedactIndex, { y: Number((e.currentTarget as HTMLInputElement).value) || 0 }); }} style="width: 100%; padding: 6px;" />
+                    </div>
+                    <div class="input-group">
+                        <label for="redW">Width: {Math.round(selectedBox.w)}px</label>
+                        <input id="redW" type="number" min="10" value={Math.round(selectedBox.w)} oninput={(e) => { redactBoxes = updateRedactBox(redactBoxes, selectedRedactIndex, { w: Math.max(10, Number((e.currentTarget as HTMLInputElement).value) || 10) }); }} style="width: 100%; padding: 6px;" />
+                    </div>
+                    <div class="input-group">
+                        <label for="redH">Height: {Math.round(selectedBox.h)}px</label>
+                        <input id="redH" type="number" min="10" value={Math.round(selectedBox.h)} oninput={(e) => { redactBoxes = updateRedactBox(redactBoxes, selectedRedactIndex, { h: Math.max(10, Number((e.currentTarget as HTMLInputElement).value) || 10) }); }} style="width: 100%; padding: 6px;" />
+                    </div>
                 </div>
-                <div class="input-group">
-                    <label for="redY">Y: {redactBoxY}px</label>
-                    <input id="redY" type="number" min="0" bind:value={redactBoxY} style="width: 100%; padding: 6px;" />
-                </div>
-                <div class="input-group">
-                    <label for="redW">Width: {redactBoxW}px</label>
-                    <input id="redW" type="number" min="10" bind:value={redactBoxW} style="width: 100%; padding: 6px;" />
-                </div>
-                <div class="input-group">
-                    <label for="redH">Height: {redactBoxH}px</label>
-                    <input id="redH" type="number" min="10" bind:value={redactBoxH} style="width: 100%; padding: 6px;" />
-                </div>
-            </div>
+            {/if}
 
             <VisualPreviewCanvas
                 mode="redact"
                 fileName={redactImageFile.name}
                 imageFile={redactImageFile}
-                redactX={redactBoxX}
-                redactY={redactBoxY}
-                redactW={redactBoxW}
-                redactH={redactBoxH}
+                {redactBoxes}
+                {selectedRedactIndex}
                 onImageReady={(ready) => { redactImageReady = ready; }}
                 onImageError={(err) => { redactImageError = err; }}
                 onDragChange={(dragging) => { redactImageDragging = dragging; }}
-                onRedactChange={(r) => {
-                    const x = Math.round(r.x);
-                    const y = Math.round(r.y);
-                    redactBoxX = x;
-                    redactBoxY = y;
-                    redactBoxW = Math.round(r.x + r.w) - x;
-                    redactBoxH = Math.round(r.y + r.h) - y;
+                onSelectedRedactIndexChange={(idx) => { selectedRedactIndex = idx; }}
+                onRedactBoxesChange={(boxes, idx) => {
+                    redactBoxes = boxes.map((b) => ({
+                        x: Math.round(b.x),
+                        y: Math.round(b.y),
+                        w: Math.round(b.x + b.w) - Math.round(b.x),
+                        h: Math.round(b.y + b.h) - Math.round(b.y)
+                    }));
+                    selectedRedactIndex = idx;
                 }}
             />
 
-            <button class="action-btn" onclick={handleRedactImage} disabled={isProcessing || !redactImageReady || redactImageDragging}>
-                {isProcessing ? 'Processing...' : 'Burn Permanent Redaction'}
+            <button class="action-btn" onclick={handleRedactImage} disabled={isProcessing || !redactImageReady || redactImageDragging || redactBoxes.length === 0}>
+                {isProcessing ? 'Processing...' : `Burn Permanent Redaction (${redactBoxes.length})`}
             </button>
             {#if redactImageError}
                 <p style="color: var(--error-color, #ef4444); margin-top: 8px; font-size: 0.9rem;">
