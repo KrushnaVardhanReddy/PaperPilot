@@ -1,6 +1,6 @@
 [package]
 name = "paperpilot-py"
-version = "0.14.0"
+version = "0.15.0"
 edition = "2024"
 description = "Native Python bindings for PaperPilot PDF & RAG engine (PyO3 + maturin)"
 license = "Apache-2.0"
