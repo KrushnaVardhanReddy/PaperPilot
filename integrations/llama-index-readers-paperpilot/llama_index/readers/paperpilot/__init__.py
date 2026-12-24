@@ -13,11 +13,25 @@ from llama_index.core.schema import Document
 class PaperPilotReader(BaseReader):
     """LlamaIndex reader powered by PaperPilot's pure-Rust document engine."""
 
-    def __init__(self, mode: str = "markdown", format: Optional[str] = None) -> None:
+    def __init__(
+        self,
+        mode: str = "markdown",
+        format: Optional[str] = None,
+        include_bbox: bool = False,
+        pages: Optional[List[int]] = None,
+        split_pages: bool = False,
+        extract_math: bool = False,
+        extract_figures: bool = False,
+    ) -> None:
         if mode not in ("markdown", "chunks"):
             raise ValueError(f"Unsupported mode {mode!r}; expected 'markdown' or 'chunks'.")
         self.mode = mode
         self.format = format
+        self.include_bbox = include_bbox
+        self.pages = pages
+        self.split_pages = split_pages
+        self.extract_math = extract_math
+        self.extract_figures = extract_figures
 
     def load_data(
         self,
@@ -30,8 +44,21 @@ class PaperPilotReader(BaseReader):
         base_meta: dict[str, Any] = {"source": path, **(extra_info or {})}
 
         if self.mode == "markdown":
-            text = paperpilot.document_to_markdown(data, format=self.format)
-            return [Document(text=text, metadata=base_meta)]
+            result = paperpilot.document_to_markdown(
+                data,
+                format=self.format,
+                include_bbox=self.include_bbox,
+                pages=self.pages,
+                split_pages=self.split_pages,
+                extract_math=self.extract_math,
+                extract_figures=self.extract_figures,
+            )
+            if isinstance(result, list):
+                return [
+                    Document(text=page_md, metadata={**base_meta, "page": idx})
+                    for idx, page_md in enumerate(result, start=1)
+                ]
+            return [Document(text=result, metadata=base_meta)]
 
         chunks = paperpilot.chunk_rag(data)
         docs: List[Document] = []

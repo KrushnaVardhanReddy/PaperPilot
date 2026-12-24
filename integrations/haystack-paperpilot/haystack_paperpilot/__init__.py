@@ -13,11 +13,25 @@ from haystack import Document, component
 class PaperPilotConverter:
     """Haystack converter powered by PaperPilot's pure-Rust document engine."""
 
-    def __init__(self, mode: str = "markdown", format: Optional[str] = None) -> None:
+    def __init__(
+        self,
+        mode: str = "markdown",
+        format: Optional[str] = None,
+        include_bbox: bool = False,
+        pages: Optional[List[int]] = None,
+        split_pages: bool = False,
+        extract_math: bool = False,
+        extract_figures: bool = False,
+    ) -> None:
         if mode not in ("markdown", "chunks"):
             raise ValueError(f"Unsupported mode {mode!r}; expected 'markdown' or 'chunks'.")
         self.mode = mode
         self.format = format
+        self.include_bbox = include_bbox
+        self.pages = pages
+        self.split_pages = split_pages
+        self.extract_math = extract_math
+        self.extract_figures = extract_figures
 
     @component.output_types(documents=List[Document])
     def run(
@@ -39,8 +53,22 @@ class PaperPilotConverter:
             base_meta.setdefault("file_path", path)
 
             if self.mode == "markdown":
-                text = paperpilot.document_to_markdown(data, format=self.format)
-                documents.append(Document(content=text, meta=base_meta))
+                result = paperpilot.document_to_markdown(
+                    data,
+                    format=self.format,
+                    include_bbox=self.include_bbox,
+                    pages=self.pages,
+                    split_pages=self.split_pages,
+                    extract_math=self.extract_math,
+                    extract_figures=self.extract_figures,
+                )
+                if isinstance(result, list):
+                    for idx, page_md in enumerate(result, start=1):
+                        documents.append(
+                            Document(content=page_md, meta={**base_meta, "page": idx})
+                        )
+                else:
+                    documents.append(Document(content=result, meta=base_meta))
             else:
                 chunks = paperpilot.chunk_rag(data)
                 for chunk in chunks:
