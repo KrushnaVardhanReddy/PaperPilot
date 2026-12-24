@@ -273,6 +273,8 @@ pub enum Commands {
         format: String,
         #[arg(long, default_value_t = false)]
         include_bbox: bool,
+        #[arg(long, default_value_t = false)]
+        include_counts: bool,
     },
     /// PDF/UA Accessibility Linter: Audit a PDF against PDF/UA-1 (ISO 14289-1) accessibility requirements
     #[command(name = "pdf-ua-lint")]
@@ -582,6 +584,8 @@ pub enum ExtractionCommands {
         pages: String,
         #[arg(long, default_value_t = false)]
         include_bbox: bool,
+        #[arg(long, default_value_t = false)]
+        include_counts: bool,
     },
     #[command(
         name = "extract-images",

@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use paperpilot_core::error::PdfError;
-use paperpilot_core::traits::PdfOperation;
+use paperpilot_core::traits::{PdfDocument, PdfOperation};
 use paperpilot_pdf::document::LopdfDocument;
 use paperpilot_pdf::operations::{
     bates::BatesNumberingOperation,
@@ -189,11 +189,14 @@ fn to_markdown<'py>(
     extract_math: bool,
     extract_figures: bool,
 ) -> PyResult<Py<PyAny>> {
-    if (include_bbox || extract_math || extract_figures)
-        && (page_chunks || split_pages || pages.is_some())
-    {
+    if (include_bbox || extract_math || extract_figures) && (page_chunks || split_pages) {
         return Err(pyo3::exceptions::PyValueError::new_err(
-            "include_bbox, extract_math, and extract_figures cannot be combined with page_chunks, split_pages, or pages",
+            "include_bbox, extract_math, and extract_figures cannot be combined with page_chunks or split_pages",
+        ));
+    }
+    if include_bbox && pages.is_some() {
+        return Err(pyo3::exceptions::PyValueError::new_err(
+            "include_bbox cannot be combined with pages",
         ));
     }
     if page_chunks {
@@ -218,10 +221,24 @@ fn to_markdown<'py>(
         return Ok(pages.into_pyobject(py)?.into_any().unbind());
     }
     let md = if include_bbox || extract_math || extract_figures {
+        let parsed_pages = if let Some(spec) = pages.as_deref() {
+            let doc = LopdfDocument::from_bytes(&data).map_err(map_pdf_err)?;
+            let total_pages = doc.page_count().map_err(map_pdf_err)? as usize;
+            Some(
+                paperpilot_pdf::operations::conversion::parse_page_range_1based(spec, total_pages)
+                    .map_err(map_pdf_err)?
+                    .into_iter()
+                    .map(|p| p as u32)
+                    .collect::<Vec<u32>>(),
+            )
+        } else {
+            None
+        };
         py.allow_threads(|| {
-            paperpilot_pdf::operations::multiformat::to_markdown_with_full_options(
+            paperpilot_pdf::operations::multiformat::to_markdown_with_page_options(
                 &data,
                 format.as_deref(),
+                parsed_pages.as_deref(),
                 include_bbox,
                 extract_math,
                 extract_figures,
@@ -1533,7 +1550,7 @@ fn to_epub<'py>(py: Python<'py>, pdf: Vec<u8>) -> PyResult<Bound<'py, PyBytes>> 
 }
 
 #[pyfunction]
-#[pyo3(signature = (path, max_depth=None, include_content=false, preview_chars=200, format="json", include_bbox=false))]
+#[pyo3(signature = (path, max_depth=None, include_content=false, preview_chars=200, format="json", include_bbox=false, include_counts=false))]
 fn to_tree<'py>(
     py: Python<'py>,
     path: String,
@@ -1542,6 +1559,7 @@ fn to_tree<'py>(
     preview_chars: usize,
     format: &str,
     include_bbox: bool,
+    include_counts: bool,
 ) -> PyResult<Bound<'py, PyBytes>> {
     let pdf = std::fs::read(&path).map_err(|e| PyErr::new::<pyo3::exceptions::PyIOError, _>(e.to_string()))?;
     let options = paperpilot_pdf::operations::to_tree::ToTreeOptions {
@@ -1550,6 +1568,7 @@ fn to_tree<'py>(
         preview_chars,
         format: format.to_string(),
         include_bbox,
+        include_counts,
     };
     let bytes = py
         .allow_threads(|| paperpilot_pdf::operations::to_tree::to_tree_bytes(&pdf, &options))
@@ -1558,7 +1577,7 @@ fn to_tree<'py>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (pdf, max_depth=None, include_content=false, preview_chars=200, format="json", include_bbox=false))]
+#[pyo3(signature = (pdf, max_depth=None, include_content=false, preview_chars=200, format="json", include_bbox=false, include_counts=false))]
 fn to_tree_bytes<'py>(
     py: Python<'py>,
     pdf: Vec<u8>,
@@ -1567,6 +1586,7 @@ fn to_tree_bytes<'py>(
     preview_chars: usize,
     format: &str,
     include_bbox: bool,
+    include_counts: bool,
 ) -> PyResult<Bound<'py, PyBytes>> {
     let options = paperpilot_pdf::operations::to_tree::ToTreeOptions {
         max_depth,
@@ -1574,6 +1594,7 @@ fn to_tree_bytes<'py>(
         preview_chars,
         format: format.to_string(),
         include_bbox,
+        include_counts,
     };
     let bytes = py
         .allow_threads(|| paperpilot_pdf::operations::to_tree::to_tree_bytes(&pdf, &options))

@@ -32,8 +32,8 @@ to_markdown_bytes(data: bytes, format: str | None = None) -> str
 #### Parameters
 - `pdf` *(`bytes`, required)*: Input PDF document as raw `bytes`.
 - `include_bbox` *(`bool`, default: `False`)*: *(v0.13.0+, Spec 200)* Supported on `to_markdown` and `document_to_markdown`. When `True`, returns JSON with a `markdown` field and a `bboxes` array (`{"markdown": ..., "bboxes": [...]}`).
-- `extract_math` *(`bool`, default: `False`)*: *(v0.14.0+, Spec 210)* Supported on `to_markdown` and `document_to_markdown`. When `True`, extracts LaTeX equations from PDF inputs and appends them under a `## Extracted Equations` section (or includes an `equations` array in the JSON output when `include_bbox=True`).
-- `extract_figures` *(`bool`, default: `False`)*: *(v0.14.0+, Spec 213)* Supported on `to_markdown` and `document_to_markdown`. When `True`, extracts figure captions and bounding boxes from PDF inputs and appends them under a `## Figures` section (or includes a `figures` array in the JSON output when `include_bbox=True`).
+- `extract_math` *(`bool`, default: `False`)*: *(v0.14.0+, Spec 210)* Supported on `to_markdown` and `document_to_markdown`. When `True`, extracts LaTeX equations from PDF inputs and appends them under a `## Extracted Equations` section (or includes an `equations` array in the JSON output when `include_bbox=True`). Can be combined with `pages` to filter equations to the selected pages.
+- `extract_figures` *(`bool`, default: `False`)*: *(v0.14.0+, Spec 213)* Supported on `to_markdown` and `document_to_markdown`. When `True`, extracts figure captions and bounding boxes from PDF inputs and appends them under a `## Figures` section (or includes a `figures` array in the JSON output when `include_bbox=True`). Can be combined with `pages` to filter figures to the selected pages.
 
 #### Returns
 - `str` — Markdown representation of the PDF (default), or a JSON string containing `markdown` and a `bboxes` array when `include_bbox=True`.

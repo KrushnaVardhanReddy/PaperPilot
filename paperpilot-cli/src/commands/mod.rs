@@ -292,6 +292,7 @@ pub fn execute_command(command: &Commands) -> OperationResult<()> {
             include_content,
             format,
             include_bbox,
+            include_counts,
         } => to_tree::handle_to_tree_command(
             input,
             output,
@@ -299,6 +300,7 @@ pub fn execute_command(command: &Commands) -> OperationResult<()> {
             *include_content,
             format,
             *include_bbox,
+            *include_counts,
         ),
         Commands::PdfUaLint { input, output } => pdf_ua_lint::handle_pdf_ua_lint_command(input, output),
         Commands::PdfFingerprint { input, output } => pdf_fingerprint::handle_pdf_fingerprint_command(input, output),
@@ -940,6 +942,7 @@ fn execute_extraction(command: &ExtractionCommands) -> OperationResult<()> {
             format,
             pages,
             include_bbox,
+            ..
         } => table::execute(
             resolve_input_path(input)?,
             output.clone(),
@@ -1371,14 +1374,32 @@ fn execute_extended_pdf(command: &ExtendedPdfCommands) -> OperationResult<()> {
             let bytes = std::fs::read(input).map_err(paperpilot_core::error::PdfError::IoError)?;
             let hint = input.extension().and_then(|e| e.to_str());
             if *include_bbox || *extract_math || *extract_figures {
-                if *split_pages || pages.is_some() {
+                if *split_pages {
                     return Err(paperpilot_core::error::PdfError::InvalidFormat(
-                        "--include-bbox, --extract-math, and --extract-figures cannot be combined with --pages or --split-pages".to_string(),
+                        "--include-bbox, --extract-math, and --extract-figures cannot be combined with --split-pages".to_string(),
                     ));
                 }
-                let out = paperpilot_pdf::operations::multiformat::to_markdown_with_full_options(
+                if *include_bbox && pages.is_some() {
+                    return Err(paperpilot_core::error::PdfError::InvalidFormat(
+                        "--include-bbox cannot be combined with --pages".to_string(),
+                    ));
+                }
+                let parsed_pages = if let Some(spec) = pages.as_deref() {
+                    let doc = paperpilot_pdf::document::LopdfDocument::from_bytes(&bytes)?;
+                    let total_pages = paperpilot_core::traits::PdfDocument::page_count(&doc)? as usize;
+                    Some(
+                        paperpilot_pdf::operations::conversion::parse_page_range_1based(spec, total_pages)?
+                            .into_iter()
+                            .map(|p| p as u32)
+                            .collect::<Vec<u32>>(),
+                    )
+                } else {
+                    None
+                };
+                let out = paperpilot_pdf::operations::multiformat::to_markdown_with_page_options(
                     &bytes,
                     hint,
+                    parsed_pages.as_deref(),
                     *include_bbox,
                     *extract_math,
                     *extract_figures,

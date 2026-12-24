@@ -778,7 +778,8 @@ impl PaperPilotMcpServer {
                     "max_depth": { "type": "integer", "description": "Optional maximum tree depth." },
                     "include_content": { "type": "boolean", "default": false, "description": "Include full node text content." },
                     "format": { "type": "string", "enum": ["json", "md", "markdown"], "default": "json", "description": "Output format: 'json' (default) or 'md'/'markdown'." },
-                    "include_bbox": { "type": "boolean", "default": false, "description": "Include bounding-box citation coordinates." }
+                    "include_bbox": { "type": "boolean", "default": false, "description": "Include bounding-box citation coordinates." },
+                    "include_counts": { "type": "boolean", "default": false, "description": "Include equation, table, and figure counts per node." }
                 },
                 "required": ["input"]
             }),
@@ -4126,15 +4127,36 @@ impl PaperPilotMcpServer {
                 };
 
                 let (md_data, per_page) = if include_bbox || extract_math || extract_figures {
-                    if split_pages || pages.is_some() {
+                    if split_pages {
                         return Err(ErrorData::invalid_params(
-                            "include_bbox/extract_math/extract_figures cannot be combined with split_pages or pages",
+                            "include_bbox/extract_math/extract_figures cannot be combined with split_pages",
                             None,
                         ));
                     }
-                    let md = paperpilot_pdf::operations::multiformat::to_markdown_with_full_options(
+                    if include_bbox && pages.is_some() {
+                        return Err(ErrorData::invalid_params(
+                            "include_bbox cannot be combined with pages",
+                            None,
+                        ));
+                    }
+                    let parsed_pages = if let Some(spec) = pages.as_deref() {
+                        let doc = LopdfDocument::from_bytes(&raw_bytes)
+                            .map_err(crate::error::to_mcp_error)?;
+                        let total_pages = doc.page_count().map_err(crate::error::to_mcp_error)? as usize;
+                        Some(
+                            paperpilot_pdf::operations::conversion::parse_page_range_1based(spec, total_pages)
+                                .map_err(crate::error::to_mcp_error)?
+                                .into_iter()
+                                .map(|p| p as u32)
+                                .collect::<Vec<u32>>(),
+                        )
+                    } else {
+                        None
+                    };
+                    let md = paperpilot_pdf::operations::multiformat::to_markdown_with_page_options(
                         &raw_bytes,
                         Some(detected.as_str()),
+                        parsed_pages.as_deref(),
                         include_bbox,
                         extract_math,
                         extract_figures,
@@ -5945,6 +5967,9 @@ impl PaperPilotMcpServer {
                 }
                 if let Ok(include_bbox) = get_bool("include_bbox") {
                     options.include_bbox = include_bbox;
+                }
+                if let Ok(include_counts) = get_bool("include_counts") {
+                    options.include_counts = include_counts;
                 }
                 let result = paperpilot_pdf::operations::to_tree::to_tree_bytes(&input_bytes, &options)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;

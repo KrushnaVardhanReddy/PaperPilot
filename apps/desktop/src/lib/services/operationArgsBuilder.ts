@@ -15,6 +15,7 @@ export interface OperationContext {
     splitPages?: boolean;
     markdownPages?: string;
     includeBbox?: boolean;
+    includeCounts?: boolean;
     extractMath?: boolean;
     extractFigures?: boolean;
     deletePages?: string;
@@ -882,7 +883,7 @@ export async function buildOperationArgs(toolId: string, context: OperationConte
                     : {}),
                 ...(context.includeBbox ? { include_bbox: true } : {}),
                 ...(context.extractMath ? { extract_math: true } : {}),
-                ...(context.extractFigures && !splitPages && !(context.markdownPages && context.markdownPages.trim() !== '')
+                ...(context.extractFigures && !splitPages
                     ? { extract_figures: true }
                     : {})
             };
@@ -1449,7 +1450,8 @@ export async function buildOperationArgs(toolId: string, context: OperationConte
             args = {
                 input: docPath,
                 output: customOutputPath || getOutputPath(`${docName.replace(/\.[^.]+$/i, '')}_tree.json`),
-                ...(context.includeBbox ? { include_bbox: true } : {})
+                ...(context.includeBbox ? { include_bbox: true } : {}),
+                ...(context.includeCounts ? { include_counts: true } : {})
             };
             break;
         case 'pdf_ua_lint':
