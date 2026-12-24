@@ -3,7 +3,7 @@
 //! Supports PDF, DOCX, PPTX, XLSX, HTML, and EPUB via magic-byte / ZIP-entry
 //! auto-detection or an explicit `format` hint.
 
-use crate::operations::extract_text::run_extract_text_bytes;
+use crate::operations::extract_text::run_extract_text_bytes_with_repeating;
 pub use crate::operations::pdf_chunk::{chunk_pdf_bytes, ChunkOptions, ChunkResult, DocumentChunk};
 use paperpilot_core::error::{OperationResult, PdfError};
 use scraper::{ElementRef, Html, Selector};
@@ -347,7 +347,8 @@ pub fn to_markdown_pages_with_pages(
             } else {
                 None
             };
-            let pages = run_extract_text_bytes(data, selected_pages.as_deref())?;
+            let (pages, repeating_patterns) =
+                run_extract_text_bytes_with_repeating(data, selected_pages.as_deref())?;
             let is_first_page_included = selected_pages
                 .as_deref()
                 .map(|p| p.first() == Some(&1))
@@ -360,6 +361,9 @@ pub fn to_markdown_pages_with_pages(
                     let mut cleaned = clean_markdown_output(&p);
                     if is_multipage {
                         cleaned = strip_edge_page_numbers(&cleaned);
+                        if !repeating_patterns.is_empty() {
+                            cleaned = strip_repeating_header_lines(&cleaned, &repeating_patterns);
+                        }
                     }
                     cleaned = crate::operations::conversion::strip_arxiv_margin_stamps(&cleaned);
                     cleaned = crate::operations::conversion::dehyphenate_markdown(&cleaned);
@@ -412,6 +416,58 @@ fn strip_edge_page_numbers(page_md: &str) -> String {
     page_md
         .lines()
         .filter(|line| !is_standalone_page_number_line(line))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn strip_markdown_emphasis_and_heading(line: &str) -> &str {
+    let mut s = line.trim();
+    s = s.trim_start_matches('#').trim();
+    loop {
+        if let Some(inner) = s.strip_prefix("**").and_then(|x| x.strip_suffix("**")) {
+            s = inner.trim();
+        } else if let Some(inner) = s.strip_prefix('*').and_then(|x| x.strip_suffix('*')) {
+            s = inner.trim();
+        } else if let Some(inner) = s.strip_prefix('_').and_then(|x| x.strip_suffix('_')) {
+            s = inner.trim();
+        } else {
+            break;
+        }
+    }
+    s
+}
+
+fn matches_repeating_pattern(
+    norm: &str,
+    repeating_patterns: &std::collections::HashSet<String>,
+) -> bool {
+    if repeating_patterns.contains(norm) {
+        return true;
+    }
+    if let Some(rest) = norm.strip_prefix("# ")
+        && repeating_patterns.contains(rest.trim())
+    {
+        return true;
+    }
+    if let Some(rest) = norm.strip_suffix(" #")
+        && repeating_patterns.contains(rest.trim())
+    {
+        return true;
+    }
+    false
+}
+
+fn strip_repeating_header_lines(
+    page_md: &str,
+    repeating_patterns: &std::collections::HashSet<String>,
+) -> String {
+    page_md
+        .lines()
+        .filter(|line| {
+            let inner = strip_markdown_emphasis_and_heading(line);
+            let norm = crate::operations::xycut::normalize_digits(inner);
+            norm.is_empty() || !matches_repeating_pattern(&norm, repeating_patterns)
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
