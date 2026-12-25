@@ -210,6 +210,8 @@ export interface OperationContext {
     editTextPage?: number | string;
     editTextOccurrence?: number | string;
     editTextMatchCase?: boolean;
+    summary?: boolean;
+    detail?: boolean;
 }
 
 export async function buildOperationArgs(toolId: string, context: OperationContext): Promise<Record<string, any> | null> {
@@ -1474,6 +1476,13 @@ export async function buildOperationArgs(toolId: string, context: OperationConte
                 output: customOutputPath || getOutputPath(`${docName.replace(/\.pdf$/i, '')}_output.pdf`)
             };
             break;
+    }
+
+    if (context.summary) {
+        args.summary = true;
+    }
+    if (context.detail) {
+        args.detail = true;
     }
 
     return args;

@@ -23,6 +23,14 @@ pub struct Cli {
     #[arg(global = true, long)]
     pub json: bool,
 
+    /// Output a concise one-line summary of the operation
+    #[arg(long, global = true, default_value_t = false)]
+    pub summary: bool,
+
+    /// Output detailed step-by-step breakdown of the operation
+    #[arg(long, global = true, default_value_t = false)]
+    pub detail: bool,
+
     /// Post result as JSON to webhook URL
     #[arg(global = true, long)]
     pub webhook: Option<String>,

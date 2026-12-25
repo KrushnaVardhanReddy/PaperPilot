@@ -69,6 +69,12 @@ Use the `--json` flag to receive structured JSON status output, ideal for parsin
 paperpilot hash --input document.pdf --json | jq '.operation, .success'
 ```
 
+You can also pass `--summary` for a concise one-line summary and `--detail` for a step-by-step breakdown of the operation (supported in both text and `--json` modes):
+
+```bash
+paperpilot hash --input document.pdf --summary --detail --json
+```
+
 You can also fire automated webhooks on completion or failure:
 
 ```bash

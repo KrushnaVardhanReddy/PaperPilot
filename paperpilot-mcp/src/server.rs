@@ -1589,6 +1589,14 @@ impl PaperPilotMcpServer {
         }
 
         let args = request.arguments.clone().unwrap_or_default();
+        let want_summary = args
+            .get("summary")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let want_detail = args
+            .get("detail")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
         let is_zero_trace = args
             .get("_zero_trace")
             .and_then(|v| v.as_bool())
@@ -6757,9 +6765,45 @@ impl PaperPilotMcpServer {
         };
 
         match result {
-            Ok(res) => Ok(CallToolResponse::Complete(CallToolResult::success(vec![
-                ContentBlock::text(serde_json::to_string(&res).unwrap()),
-            ]))),
+            Ok(res) => {
+                let text = if want_summary || want_detail {
+                    let mut val = serde_json::to_value(&res).unwrap_or_default();
+                    if let Some(obj) = val.as_object_mut() {
+                        if want_summary {
+                            let status = if res.success { "succeeded" } else { "failed" };
+                            obj.insert(
+                                "summary".to_string(),
+                                serde_json::Value::String(format!(
+                                    "{} {}: {}",
+                                    tool_name, status, res.message
+                                )),
+                            );
+                        }
+                        if want_detail {
+                            let mut details = vec![
+                                format!("tool={}", tool_name),
+                                format!("success={}", res.success),
+                                format!("message={}", res.message),
+                            ];
+                            if let Some(ref out) = res.output_path {
+                                details.push(format!("output_path={}", out));
+                            }
+                            obj.insert(
+                                "details".to_string(),
+                                serde_json::Value::Array(
+                                    details.into_iter().map(serde_json::Value::String).collect(),
+                                ),
+                            );
+                        }
+                    }
+                    serde_json::to_string(&val).unwrap()
+                } else {
+                    serde_json::to_string(&res).unwrap()
+                };
+                Ok(CallToolResponse::Complete(CallToolResult::success(vec![
+                    ContentBlock::text(text),
+                ])))
+            }
             Err(e) => {
                 if !is_zero_trace {
                     tracing::error!(tool = %tool_name, error = %e.message, "MCP agent tool failed");
