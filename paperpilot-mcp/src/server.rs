@@ -4624,11 +4624,19 @@ impl PaperPilotMcpServer {
                 doc.save(&std::path::PathBuf::from(&output))
                     .map_err(crate::error::to_mcp_error)?;
 
+                let mut categories = std::collections::BTreeMap::new();
+                categories.insert("Redactions".to_string(), 1);
+                let summary =
+                    paperpilot_pdf::operations::redact::RedactionSummary::new(categories);
+
                 Ok(OperationResult {
-                    data: None,
+                    data: serde_json::to_value(&summary).ok(),
                     success: true,
 
-                    message: "PDF redacted successfully.".to_string(),
+                    message: format!(
+                        "PDF redacted successfully.\n{}",
+                        paperpilot_pdf::operations::redact::DEFAULT_REDACTION_NOTE
+                    ),
                     output_path: Some(output),
                     diff_detected: None,
                 })

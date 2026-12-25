@@ -5,6 +5,45 @@ use paperpilot_core::error::{OperationResult, PdfError};
 use paperpilot_core::traits::{PdfDocument, PdfOperation};
 use serde::{Deserialize, Serialize};
 
+pub const DEFAULT_REDACTION_NOTE: &str = "Note: Automated redaction may miss unusual or non-standard formats. Please do a quick visual check before sharing.";
+
+/// Human-friendly summary of what was found and removed during redaction.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RedactionSummary {
+    pub total_redacted: usize,
+    pub categories: std::collections::BTreeMap<String, usize>,
+    pub note: String,
+}
+
+impl RedactionSummary {
+    pub fn new(categories: std::collections::BTreeMap<String, usize>) -> Self {
+        let total_redacted = categories.values().sum();
+        Self {
+            total_redacted,
+            categories,
+            note: DEFAULT_REDACTION_NOTE.to_string(),
+        }
+    }
+
+    /// Formats a plain-language "what was found and removed" summary with the visual-check note.
+    pub fn to_human_summary(&self) -> String {
+        if self.total_redacted == 0 {
+            return format!("No matching items were found or removed.\n{}", self.note);
+        }
+        let breakdown: Vec<String> = self
+            .categories
+            .iter()
+            .map(|(cat, count)| format!("{cat}: {count}"))
+            .collect();
+        format!(
+            "Found and removed {} item(s) ({}).\n{}",
+            self.total_redacted,
+            breakdown.join(", "),
+            self.note
+        )
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BoundingBox {
     pub x: f32,
@@ -511,5 +550,24 @@ mod tests {
             assert!(!redacted_text.contains("4532-8901-2345-6789"), "Redacted doc must NOT contain Credit Card");
             assert!(redacted_text.contains("CONFIDENTIAL CUSTOMER RECORD"), "Preserved text should remain");
         }
+    }
+
+    #[test]
+    fn test_redaction_summary_formatting_and_note() {
+        let mut cats = std::collections::BTreeMap::new();
+        cats.insert("Email".to_string(), 2);
+        cats.insert("SSN".to_string(), 1);
+        let summary = RedactionSummary::new(cats);
+        assert_eq!(summary.total_redacted, 3);
+        let text = summary.to_human_summary();
+        assert!(text.contains("Found and removed 3 item(s)"));
+        assert!(text.contains("Email: 2"));
+        assert!(text.contains("SSN: 1"));
+        assert!(text.contains("quick visual check"));
+
+        let empty = RedactionSummary::new(std::collections::BTreeMap::new());
+        assert_eq!(empty.total_redacted, 0);
+        assert!(empty.to_human_summary().contains("No matching items were found or removed."));
+        assert!(empty.to_human_summary().contains("quick visual check"));
     }
 }

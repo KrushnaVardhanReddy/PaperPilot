@@ -43,7 +43,7 @@ use paperpilot_pdf::operations::{
     pdf_stamp::{PdfStampOptions, pdf_stamp_bytes},
     pdf_to_epub::{PdfToEpubOptions, pdf_to_epub_bytes},
     pii::{PiiScanOptions, scan_pii as run_scan_pii},
-    redact::RedactOperation,
+    redact::{RedactOperation, RedactionSummary},
     reorder::ReorderPagesOperation,
     repair::RepairOperation,
     rotate::RotatePagesOperation,
@@ -110,6 +110,8 @@ fn merge<'py>(py: Python<'py>, pdfs: Vec<Vec<u8>>) -> PyResult<Bound<'py, PyByte
     Ok(PyBytes::new(py, &bytes))
 }
 
+
+
 /// Split a PDF at 1-based page numbers (e.g. "2,5") and return a list of PDF byte buffers.
 #[pyfunction]
 fn split<'py>(
@@ -170,6 +172,8 @@ fn compress<'py>(
     let bytes = out_bytes.map_err(map_pdf_err)?;
     Ok(PyBytes::new(py, &bytes))
 }
+
+
 
 /// Convert a document (PDF, DOCX, PPTX, XLSX, HTML, EPUB) to layout-aware Markdown.
 /// Auto-detects format from magic bytes unless `format` is explicitly provided.
@@ -546,6 +550,43 @@ fn redact<'py>(
     Ok(PyBytes::new(py, &bytes))
 }
 
+
+
+/// Redact matching text terms from a PDF and return `(redacted_pdf_bytes, summary_text)`.
+#[pyfunction]
+#[pyo3(signature = (pdf, terms, overlay_text=None))]
+fn redact_with_summary<'py>(
+    py: Python<'py>,
+    pdf: Vec<u8>,
+    terms: Vec<String>,
+    overlay_text: Option<String>,
+) -> PyResult<(Bound<'py, PyBytes>, String)> {
+    if terms.is_empty() {
+        return Err(PyValueError::new_err("terms list must not be empty"));
+    }
+
+    let result = py.detach(|| -> Result<(Vec<u8>, String), PdfError> {
+        let mut categories = std::collections::BTreeMap::new();
+        categories.insert("Matched terms".to_string(), terms.len());
+        let summary = RedactionSummary::new(categories);
+
+        let mut doc = LopdfDocument::from_bytes(&pdf)?;
+        let op = RedactOperation::from_patterns(terms, overlay_text);
+        op.execute(&mut doc)?;
+
+        let mut out = Vec::new();
+        doc.inner
+            .save_to(&mut out)
+            .map_err(|e| PdfError::Other(format!("Failed to serialize redacted PDF: {e}")))?;
+        let summary_json = serde_json::to_string(&summary)
+            .map_err(|e| PdfError::Other(format!("Failed to serialize redaction summary: {e}")))?;
+        Ok((out, summary_json))
+    });
+
+    let (bytes, summary_text) = result.map_err(map_pdf_err)?;
+    Ok((PyBytes::new(py, &bytes), summary_text))
+}
+
 /// Encrypt a PDF with user and optional owner passwords.
 #[pyfunction]
 #[pyo3(signature = (pdf, user_password, owner_password=None))]
@@ -573,6 +614,8 @@ fn encrypt<'py>(
     let bytes = out_bytes.map_err(map_pdf_err)?;
     Ok(PyBytes::new(py, &bytes))
 }
+
+
 
 /// Return basic metadata (page_count, version) for a PDF.
 #[pyfunction]
@@ -632,6 +675,8 @@ fn rotate<'py>(
     Ok(PyBytes::new(py, &bytes))
 }
 
+
+
 /// Add a diagonal text watermark to a PDF.
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
@@ -668,6 +713,8 @@ fn watermark<'py>(
     let bytes = out_bytes.map_err(map_pdf_err)?;
     Ok(PyBytes::new(py, &bytes))
 }
+
+
 
 /// In-memory bytes alias for `merge` (for RAG/FastAPI pipelines).
 #[pyfunction]
@@ -1959,6 +2006,7 @@ fn _paperpilot(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(extract_text, m)?)?;
     m.add_function(wrap_pyfunction!(chunk_rag, m)?)?;
     m.add_function(wrap_pyfunction!(redact, m)?)?;
+    m.add_function(wrap_pyfunction!(redact_with_summary, m)?)?;
     m.add_function(wrap_pyfunction!(encrypt, m)?)?;
     m.add_function(wrap_pyfunction!(info, m)?)?;
     m.add_function(wrap_pyfunction!(repair, m)?)?;
