@@ -158,6 +158,7 @@ pub fn handle_redact(
     regex: Option<&str>,
     overlay_text: Option<&str>,
     occurrence: Option<&str>,
+    detail: bool,
     output: &std::path::Path,
 ) -> OperationResult<()> {
     let mut doc = super::load_document(input)?;
@@ -233,7 +234,20 @@ pub fn handle_redact(
     doc.save(output)?;
     let mut categories = std::collections::BTreeMap::new();
     categories.insert("Redactions".to_string(), 1);
-    let summary = paperpilot_pdf::operations::redact::RedactionSummary::new(categories);
+    let mut summary = paperpilot_pdf::operations::redact::RedactionSummary::new(categories);
+    if detail {
+        let mut details = Vec::new();
+        if let Some(q) = query {
+            details.push(format!("search: {q}"));
+        }
+        if let Some(r) = regex {
+            details.push(format!("regex: {r}"));
+        }
+        if details.is_empty() {
+            details.push(format!("pages: {pages}, rect: {rect}"));
+        }
+        summary = summary.with_details(details);
+    }
     if let Ok(json) = serde_json::to_string_pretty(&summary) {
         println!("{json}");
     }

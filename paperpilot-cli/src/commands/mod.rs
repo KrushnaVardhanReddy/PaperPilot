@@ -833,6 +833,7 @@ fn execute_document_ops(command: &DocumentOpsCommands) -> OperationResult<()> {
                 regex,
                 overlay_text,
                 occurrence,
+                detail,
                 output,
             } = args.as_ref();
             group_b::handle_redact(
@@ -844,6 +845,7 @@ fn execute_document_ops(command: &DocumentOpsCommands) -> OperationResult<()> {
                 regex.as_deref(),
                 overlay_text.as_deref(),
                 Some(occurrence),
+                *detail,
                 output,
             )
         }

@@ -12,6 +12,8 @@ pub const DEFAULT_REDACTION_NOTE: &str = "Note: Automated redaction may miss unu
 pub struct RedactionSummary {
     pub total_redacted: usize,
     pub categories: std::collections::BTreeMap<String, usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<Vec<String>>,
     pub note: String,
 }
 
@@ -21,7 +23,29 @@ impl RedactionSummary {
         Self {
             total_redacted,
             categories,
+            details: None,
             note: DEFAULT_REDACTION_NOTE.to_string(),
+        }
+    }
+
+    pub fn with_details(mut self, details: Vec<String>) -> Self {
+        self.details = Some(details);
+        self
+    }
+
+    /// Classifies a redaction term or pattern into a safe, non-leaking category label (e.g. "Email", "SSN", "Phone").
+    pub fn classify_term(term: &str) -> &'static str {
+        let lower = term.to_lowercase();
+        if term.contains('@') || lower.contains("email") {
+            "Email"
+        } else if lower.contains("ssn") || (term.len() == 11 && term.chars().filter(|c| *c == '-').count() == 2) {
+            "SSN"
+        } else if lower.contains("phone") || lower.contains("tel") {
+            "Phone"
+        } else if lower.contains("card") || lower.contains("cc") || (term.len() >= 16 && term.chars().filter(|c| *c == '-').count() == 3) {
+            "Credit Card"
+        } else {
+            "Redacted term"
         }
     }
 

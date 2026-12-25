@@ -4626,8 +4626,25 @@ impl PaperPilotMcpServer {
 
                 let mut categories = std::collections::BTreeMap::new();
                 categories.insert("Redactions".to_string(), 1);
-                let summary =
+                let mut summary =
                     paperpilot_pdf::operations::redact::RedactionSummary::new(categories);
+                if args
+                    .get("detail")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false)
+                {
+                    let mut details = Vec::new();
+                    if let Ok(q) = get_string("query").or_else(|_| get_string("search")) {
+                        details.push(format!("search: {q}"));
+                    }
+                    if let Ok(r) = get_string("regex") {
+                        details.push(format!("regex: {r}"));
+                    }
+                    if details.is_empty() {
+                        details.push("region/rule redaction".to_string());
+                    }
+                    summary = summary.with_details(details);
+                }
 
                 Ok(OperationResult {
                     data: serde_json::to_value(&summary).ok(),

@@ -132,6 +132,7 @@ export interface OperationContext {
     redactIsRegex?: boolean;
     redactOverlayText?: string;
     redactOccurrence?: string;
+    redactDetail?: boolean;
     redactRules?: Array<{
         search?: string;
         regex?: string;
@@ -505,6 +506,7 @@ export async function buildOperationArgs(toolId: string, context: OperationConte
                 data: rules.length > 0 ? rules : undefined,
                 overlay_text: context.redactOverlayText || undefined,
                 occurrence: context.redactOccurrence || 'all',
+                detail: context.redactDetail || false,
                 output: customOutputPath || getOutputPath(`${docName.replace(/\.pdf$/i, '')}_redacted.pdf`)
             };
             break;

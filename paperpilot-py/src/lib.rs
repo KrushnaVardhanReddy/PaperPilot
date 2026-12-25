@@ -554,12 +554,13 @@ fn redact<'py>(
 
 /// Redact matching text terms from a PDF and return `(redacted_pdf_bytes, summary_text)`.
 #[pyfunction]
-#[pyo3(signature = (pdf, terms, overlay_text=None))]
+#[pyo3(signature = (pdf, terms, overlay_text=None, detail=false))]
 fn redact_with_summary<'py>(
     py: Python<'py>,
     pdf: Vec<u8>,
     terms: Vec<String>,
     overlay_text: Option<String>,
+    detail: bool,
 ) -> PyResult<(Bound<'py, PyBytes>, String)> {
     if terms.is_empty() {
         return Err(PyValueError::new_err("terms list must not be empty"));
@@ -567,8 +568,18 @@ fn redact_with_summary<'py>(
 
     let result = py.detach(|| -> Result<(Vec<u8>, String), PdfError> {
         let mut categories = std::collections::BTreeMap::new();
-        categories.insert("Matched terms".to_string(), terms.len());
-        let summary = RedactionSummary::new(categories);
+        let mut detail_labels = Vec::new();
+        for term in &terms {
+            let cat = RedactionSummary::classify_term(term).to_string();
+            *categories.entry(cat.clone()).or_insert(0) += 1;
+            if detail {
+                detail_labels.push(format!("Redacted {cat}"));
+            }
+        }
+        let mut summary = RedactionSummary::new(categories);
+        if detail {
+            summary = summary.with_details(detail_labels);
+        }
 
         let mut doc = LopdfDocument::from_bytes(&pdf)?;
         let op = RedactOperation::from_patterns(terms, overlay_text);

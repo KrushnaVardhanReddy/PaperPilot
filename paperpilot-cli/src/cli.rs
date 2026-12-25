@@ -1105,6 +1105,8 @@ pub struct RedactArgs {
     pub rect: String,
     #[arg(long)]
     pub data: Option<String>,
+    #[arg(long, default_value_t = false, help = "Include detailed list of what was redacted in the JSON summary")]
+    pub detail: bool,
     #[arg(long)]
     pub query: Option<String>,
     #[arg(long)]
