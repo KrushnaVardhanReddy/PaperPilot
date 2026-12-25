@@ -594,4 +594,38 @@ mod tests {
         assert!(empty.to_human_summary().contains("No matching items were found or removed."));
         assert!(empty.to_human_summary().contains("quick visual check"));
     }
+
+    #[test]
+    fn test_classify_term() {
+        assert_eq!(RedactionSummary::classify_term("alice@example.com"), "Email");
+        assert_eq!(RedactionSummary::classify_term("user EMAIL"), "Email");
+        assert_eq!(RedactionSummary::classify_term("123-45-6789"), "SSN");
+        assert_eq!(RedactionSummary::classify_term("SSN"), "SSN");
+        assert_eq!(RedactionSummary::classify_term("phone number"), "Phone");
+        assert_eq!(RedactionSummary::classify_term("tel: 555-0199"), "Phone");
+        assert_eq!(RedactionSummary::classify_term("4111-1111-1111-1111"), "Credit Card");
+        assert_eq!(RedactionSummary::classify_term("Credit Card"), "Credit Card");
+        assert_eq!(RedactionSummary::classify_term("cc"), "Credit Card");
+        assert_eq!(RedactionSummary::classify_term("Confidential"), "Redacted term");
+    }
+
+    #[test]
+    fn test_with_details_and_serialization() {
+        let mut cats = std::collections::BTreeMap::new();
+        cats.insert("Email".to_string(), 1);
+
+        let without_details = RedactionSummary::new(cats.clone());
+        assert_eq!(without_details.details, None);
+        let json_without = serde_json::to_string(&without_details).unwrap();
+        assert!(!json_without.contains("details"));
+
+        let with_details = RedactionSummary::new(cats)
+            .with_details(vec!["Page 1: Email".to_string()]);
+        assert_eq!(
+            with_details.details,
+            Some(vec!["Page 1: Email".to_string()])
+        );
+        let json_with = serde_json::to_string(&with_details).unwrap();
+        assert!(json_with.contains("\"details\":[\"Page 1: Email\"]"));
+    }
 }
