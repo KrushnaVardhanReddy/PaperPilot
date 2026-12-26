@@ -8,6 +8,159 @@ use std::sync::{Arc, Mutex};
 /// Larger memory-mapped files use zero-copy parallel `lopdf` extraction to avoid multi-hundred-MB spikes.
 pub const MAX_PDF_OXIDE_HEAP_BYTES: usize = 32 * 1024 * 1024;
 
+/// Default minimum non-whitespace characters per page before triggering OCR fallback.
+pub const DEFAULT_OCR_FALLBACK_MIN_CHARS: usize = 20;
+
+/// Configuration for automatic OCR fallback on scanned or low-text-density PDFs.
+#[derive(Debug, Clone)]
+pub struct OcrFallbackOptions {
+    /// Enable automatic OCR fallback when native text extraction yields too little text.
+    pub enabled: bool,
+    /// Minimum non-whitespace characters per page before a page is treated as scanned.
+    pub min_chars_per_page: usize,
+    /// Rendering DPI used when rasterizing pages for OCR.
+    pub dpi: u32,
+    /// Optional OCR language code (defaults to `"eng"`).
+    pub language: Option<String>,
+}
+
+impl Default for OcrFallbackOptions {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            min_chars_per_page: DEFAULT_OCR_FALLBACK_MIN_CHARS,
+            dpi: 150,
+            language: None,
+        }
+    }
+}
+
+/// Result of text extraction with optional OCR fallback.
+#[derive(Debug, Clone)]
+pub struct OcrFallbackResult {
+    /// Extracted text per target page.
+    pub pages: Vec<String>,
+    /// Whether OCR fallback was triggered for at least one page.
+    pub used_ocr: bool,
+    /// 1-indexed page numbers that were processed via OCR.
+    pub ocr_pages: Vec<u32>,
+}
+
+/// Returns `true` if a single page's extracted text is below `min_chars_per_page`
+/// non-whitespace characters.
+pub fn page_needs_ocr_fallback(page_text: &str, min_chars_per_page: usize) -> bool {
+    let non_ws = page_text.chars().filter(|c| !c.is_whitespace()).count();
+    non_ws < min_chars_per_page
+}
+
+/// Returns `true` if `pages_text` is empty or every page has fewer than
+/// `min_chars_per_page` non-whitespace characters.
+pub fn needs_ocr_fallback(pages_text: &[String], min_chars_per_page: usize) -> bool {
+    pages_text.is_empty()
+        || pages_text
+            .iter()
+            .all(|page| page_needs_ocr_fallback(page, min_chars_per_page))
+}
+
+/// Extract text from PDF bytes, automatically routing low-text-density / scanned pages
+/// through `OcrsBackend` (or a custom `OcrBackend`).
+#[cfg(feature = "ocr")]
+pub fn extract_text_with_ocr_fallback_bytes(
+    input_bytes: &[u8],
+    pages: Option<&[u32]>,
+    options: &OcrFallbackOptions,
+    backend: Option<&dyn crate::operations::ocr::OcrBackend>,
+) -> OperationResult<OcrFallbackResult> {
+    let mut extracted = run_extract_text_bytes(input_bytes, pages)?;
+    if !options.enabled {
+        return Ok(OcrFallbackResult {
+            pages: extracted,
+            used_ocr: false,
+            ocr_pages: Vec::new(),
+        });
+    }
+
+    let target_pages: Vec<u32> = match pages {
+        Some(p) => p.to_vec(),
+        None => (1..=extracted.len() as u32).collect(),
+    };
+
+    let low_density_indices: Vec<usize> = extracted
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, text)| {
+            page_needs_ocr_fallback(text, options.min_chars_per_page).then_some(idx)
+        })
+        .collect();
+
+    if low_density_indices.is_empty() {
+        return Ok(OcrFallbackResult {
+            pages: extracted,
+            used_ocr: false,
+            ocr_pages: Vec::new(),
+        });
+    }
+
+    let owned_backend: Option<crate::operations::ocr::OcrsBackend> = match backend {
+        Some(_) => None,
+        None => {
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                Some(crate::operations::ocr::OcrsBackend::new()?)
+            }
+            #[cfg(target_arch = "wasm32")]
+            {
+                return Err(PdfError::Other(
+                    "Default OcrsBackend is not available on wasm32; provide a custom OcrBackend"
+                        .to_owned(),
+                ));
+            }
+        }
+    };
+
+    let active_backend: &dyn crate::operations::ocr::OcrBackend = match backend {
+        Some(b) => b,
+        None => owned_backend
+            .as_ref()
+            .expect("owned_backend initialized when backend is None"),
+    };
+
+    let mut doc = LopdfDocument::from_bytes(input_bytes)?;
+    let ocr_options = crate::operations::ocr::OcrOptions {
+        language: options.language.clone(),
+        ..Default::default()
+    };
+
+    let mut ocr_pages = Vec::with_capacity(low_density_indices.len());
+    for idx in low_density_indices {
+        if let Some(&page_num) = target_pages.get(idx) {
+            let mut render_op = crate::operations::render::RenderOperation::new();
+            render_op.page = Some(page_num);
+            render_op.dpi = options.dpi as f32;
+            render_op.execute(&mut doc)?;
+            let rendered_images = render_op.rendered_images.lock().unwrap();
+            let png_bytes = rendered_images.first().ok_or_else(|| {
+                PdfError::Other(format!("Failed to render page {page_num} for OCR"))
+            })?;
+            let ocr_res = active_backend.recognize_image(png_bytes, &ocr_options)?;
+            let page_text = ocr_res
+                .words
+                .iter()
+                .map(|w| w.text.as_str())
+                .collect::<Vec<_>>()
+                .join(" ");
+            extracted[idx] = page_text;
+            ocr_pages.push(page_num);
+        }
+    }
+
+    Ok(OcrFallbackResult {
+        pages: extracted,
+        used_ocr: !ocr_pages.is_empty(),
+        ocr_pages,
+    })
+}
+
 /// Extract plain text per page from a parsed [`lopdf::Document`] in parallel using `rayon`
 /// on native targets (preserving ascending/requested page order), with sequential WASM fallback.
 pub fn extract_lopdf_pages_parallel(
@@ -351,5 +504,82 @@ mod tests {
         let mut bytes = Vec::new();
         document.inner.save_to(&mut bytes).unwrap();
         assert!(run_extract_text_bytes(&bytes, None).is_err());
+    }
+
+    #[test]
+    fn test_needs_ocr_fallback_detects_empty_and_low_density_pages() {
+        assert!(needs_ocr_fallback(&[], 20));
+        assert!(needs_ocr_fallback(&["".to_owned(), "   \n ".to_owned()], 20));
+        assert!(!needs_ocr_fallback(
+            &["This page has plenty of native text content.".to_owned()],
+            20
+        ));
+    }
+
+    #[cfg(feature = "ocr")]
+    #[test]
+    fn test_extract_text_with_ocr_fallback_routes_blank_pdf_to_backend() {
+        struct MockOcrBackend;
+        impl crate::operations::ocr::OcrBackend for MockOcrBackend {
+            fn name(&self) -> &str {
+                "mock"
+            }
+            fn recognize_image(
+                &self,
+                _image_bytes: &[u8],
+                _options: &crate::operations::ocr::OcrOptions,
+            ) -> OperationResult<crate::operations::ocr::OcrResult> {
+                Ok(crate::operations::ocr::OcrResult {
+                    words: vec![crate::operations::ocr::OcrWord {
+                        text: "OCR extracted text from scanned page".to_owned(),
+                        frame: crate::operations::ocr::OcrBoundingBox {
+                            left: 0.0,
+                            top: 0.0,
+                            width: 100.0,
+                            height: 20.0,
+                        },
+                    }],
+                })
+            }
+        }
+
+        // Create a 1-page PDF with no text (simulating a scanned/image-only page)
+        let mut doc = LopdfDocument::new();
+        let pages_id = doc.inner.new_object_id();
+        let mut page_dict = lopdf::Dictionary::new();
+        page_dict.set("Type", "Page");
+        page_dict.set("Parent", pages_id);
+        page_dict.set(
+            "MediaBox",
+            vec![0.into(), 0.into(), 200.into(), 200.into()],
+        );
+        let page_id = doc.inner.add_object(page_dict);
+
+        let mut pages_dict = lopdf::Dictionary::new();
+        pages_dict.set("Type", "Pages");
+        pages_dict.set("Kids", vec![page_id.into()]);
+        pages_dict.set("Count", 1);
+        doc.inner
+            .objects
+            .insert(pages_id, lopdf::Object::Dictionary(pages_dict));
+
+        let mut catalog_dict = lopdf::Dictionary::new();
+        catalog_dict.set("Type", "Catalog");
+        catalog_dict.set("Pages", pages_id);
+        let catalog_id = doc.inner.add_object(catalog_dict);
+        doc.inner.trailer.set("Root", catalog_id);
+        let mut bytes = Vec::new();
+        doc.inner.save_to(&mut bytes).unwrap();
+
+        let res = extract_text_with_ocr_fallback_bytes(
+            &bytes,
+            None,
+            &OcrFallbackOptions::default(),
+            Some(&MockOcrBackend),
+        )
+        .unwrap();
+        assert!(res.used_ocr);
+        assert_eq!(res.ocr_pages, vec![1]);
+        assert_eq!(res.pages, vec!["OCR extracted text from scanned page"]);
     }
 }

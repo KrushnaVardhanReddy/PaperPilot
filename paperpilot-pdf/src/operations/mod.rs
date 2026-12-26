@@ -61,6 +61,7 @@ pub mod reorder;
 pub mod repair;
 pub mod rotate;
 pub mod sanitize;
+pub mod schema_extract;
 pub mod search;
 pub mod signature;
 pub mod split;

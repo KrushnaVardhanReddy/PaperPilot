@@ -22,6 +22,9 @@ pub use operations::pdf_ua_lint::{
     PdfUaIssue, PdfUaLintResult, PdfUaSeverity, pdf_ua_lint_bytes, pdf_ua_lint_path,
 };
 pub use operations::repair::RepairOperation;
+pub use operations::schema_extract::{
+    SchemaExtractOptions, SchemaExtractResult, schema_extract, schema_extract_pdf_bytes,
+};
 pub use paperpilot_core::document_source::{
     DEFAULT_MMAP_THRESHOLD_BYTES, DocumentSource, PageBatchIterator,
 };
