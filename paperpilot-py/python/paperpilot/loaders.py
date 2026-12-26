@@ -99,7 +99,11 @@ class PaperPilotLoader(_BaseLoader):
                 max_tokens=self.max_tokens,
                 overlap=self.overlap,
                 include_bbox=self.include_bbox,
-                pages=self.pages,
+                pages=(
+                    ",".join(str(p) for p in self.pages)
+                    if isinstance(self.pages, (list, tuple))
+                    else self.pages
+                ),
                 split_pages=self.split_pages,
                 extract_math=self.extract_math,
                 extract_figures=self.extract_figures,
@@ -123,7 +127,11 @@ class PaperPilotLoader(_BaseLoader):
                 data,
                 **kwargs,
                 include_bbox=self.include_bbox,
-                pages=self.pages,
+                pages=(
+                    ",".join(str(p) for p in self.pages)
+                    if isinstance(self.pages, (list, tuple))
+                    else self.pages
+                ),
                 split_pages=self.split_pages,
                 extract_math=self.extract_math,
                 extract_figures=self.extract_figures,
@@ -226,7 +234,11 @@ class PaperPilotDirectoryLoader(_BaseLoader):
                 max_tokens=self.max_tokens,
                 overlap=self.overlap,
                 include_bbox=self.include_bbox,
-                pages=self.pages,
+                pages=(
+                    ",".join(str(p) for p in self.pages)
+                    if isinstance(self.pages, (list, tuple))
+                    else self.pages
+                ),
                 split_pages=self.split_pages,
                 extract_math=self.extract_math,
                 extract_figures=self.extract_figures,

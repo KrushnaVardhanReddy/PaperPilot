@@ -21,6 +21,7 @@ def _expand_page_numbers(pages_arg: Optional[str], count: int) -> List[int]:
                 expanded.extend(range(int(start_s.strip()), int(end_s.strip()) + 1))
         elif part.isdigit():
             expanded.append(int(part))
+    expanded = sorted(set(expanded))
     return expanded if len(expanded) == count else list(range(1, count + 1))
 
 
@@ -83,7 +84,7 @@ class PaperPilotConverter:
                     extract_figures=self.extract_figures,
                 )
                 if isinstance(result, list):
-                    is_pdf = (self.format or "").lower() == "pdf" or path.suffix.lower() == ".pdf"
+                    is_pdf = (self.format or "").lower() == "pdf" or Path(source).suffix.lower() == ".pdf"
                     source_pages = (
                         _expand_page_numbers(pages_arg, len(result))
                         if is_pdf

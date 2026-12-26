@@ -2915,11 +2915,11 @@ let metadataFile: File | null = $state(null);
                     </div>
                     <div class="input-group">
                         <label for="redW">Width: {Math.round(selectedBox.w)}px</label>
-                        <input id="redW" type="number" min="10" value={Math.round(selectedBox.w)} oninput={(e) => { redactBoxes = updateRedactBox(redactBoxes, selectedRedactIndex, { w: Math.max(10, Number((e.currentTarget as HTMLInputElement).value) || 10) }); }} style="width: 100%; padding: 6px;" />
+                        <input id="redW" type="number" min="10" value={Math.round(selectedBox.w)} oninput={(e) => { redactBoxes = updateRedactBox(redactBoxes, selectedRedactIndex, { w: Number((e.currentTarget as HTMLInputElement).value) || 0 }); }} onblur={(e) => { redactBoxes = updateRedactBox(redactBoxes, selectedRedactIndex, { w: Math.max(10, Number((e.currentTarget as HTMLInputElement).value) || 10) }); }} style="width: 100%; padding: 6px;" />
                     </div>
                     <div class="input-group">
                         <label for="redH">Height: {Math.round(selectedBox.h)}px</label>
-                        <input id="redH" type="number" min="10" value={Math.round(selectedBox.h)} oninput={(e) => { redactBoxes = updateRedactBox(redactBoxes, selectedRedactIndex, { h: Math.max(10, Number((e.currentTarget as HTMLInputElement).value) || 10) }); }} style="width: 100%; padding: 6px;" />
+                        <input id="redH" type="number" min="10" value={Math.round(selectedBox.h)} oninput={(e) => { redactBoxes = updateRedactBox(redactBoxes, selectedRedactIndex, { h: Number((e.currentTarget as HTMLInputElement).value) || 0 }); }} onblur={(e) => { redactBoxes = updateRedactBox(redactBoxes, selectedRedactIndex, { h: Math.max(10, Number((e.currentTarget as HTMLInputElement).value) || 10) }); }} style="width: 100%; padding: 6px;" />
                     </div>
                 </div>
             {/if}

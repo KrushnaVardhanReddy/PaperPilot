@@ -63,7 +63,7 @@ with open("certificate.pdf", "rb") as f:
 
 redacted, summary_json = paperpilot.redact_with_summary(pdf, terms=["123-45-6789", "alice@example.com"], overlay_text="[REDACTED]")
 print(summary_json)
-# {"total_redacted":2,"categories":{"Matched terms":2},"note":"Note: Automated redaction may miss unusual or non-standard formats. Please do a quick visual check before sharing."}
+# {"total_redacted":2,"categories":{"Email":1,"SSN":1},"note":"Note: Automated redaction may miss unusual or non-standard formats. Please do a quick visual check before sharing."}
 
 with open("certificate_redacted.pdf", "wb") as f:
     f.write(redacted)
