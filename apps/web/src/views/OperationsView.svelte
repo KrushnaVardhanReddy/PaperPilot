@@ -1294,12 +1294,13 @@ let metadataFile: File | null = $state(null);
   async function handleRedactImage() {
     const file = redactImageFile;
     if (!file || redactBoxes.length === 0) return;
+    const rects = toWasmRedactRects(redactBoxes);
     const baseName = file.name.replace(/\.[^.]+$/i, '');
     isProcessing = true;
     try {
       const buffer = await normalizeImageForRedaction(file);
       const res = await wasmPdfClient.img_redact(buffer, {
-        rects: toWasmRedactRects(redactBoxes),
+        rects,
         color: '#000000'
       });
       const isJpeg = res.length >= 3 && res[0] === 0xff && res[1] === 0xd8 && res[2] === 0xff;

@@ -592,8 +592,6 @@ pub enum ExtractionCommands {
         pages: String,
         #[arg(long, default_value_t = false)]
         include_bbox: bool,
-        #[arg(long, default_value_t = false)]
-        include_counts: bool,
     },
     #[command(
         name = "extract-images",

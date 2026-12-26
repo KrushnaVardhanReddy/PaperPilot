@@ -203,8 +203,13 @@ fn ensure_page_font(doc: &mut lopdf::Document, page_id: lopdf::ObjectId) {
     }
 }
 
-impl PdfOperation for RedactOperation {
-    fn execute(&self, document: &mut dyn PdfDocument) -> OperationResult<()> {
+impl RedactOperation {
+    /// Executes the redaction operation and returns a category-only summary of applied redactions.
+    pub fn execute_with_summary(
+        &self,
+        document: &mut dyn PdfDocument,
+        include_details: bool,
+    ) -> OperationResult<RedactionSummary> {
         let lopdf_doc = document
             .as_any_mut()
             .downcast_mut::<LopdfDocument>()
@@ -213,8 +218,15 @@ impl PdfOperation for RedactOperation {
             })?;
 
         let mut targets = Vec::new();
+        let mut categories: std::collections::BTreeMap<String, usize> =
+            std::collections::BTreeMap::new();
+        let mut details: Vec<String> = Vec::new();
 
         if let (Some(page_number), Some(bounding_box)) = (self.page_number, &self.bounding_box) {
+            *categories.entry("Region".to_string()).or_insert(0) += 1;
+            if include_details {
+                details.push(format!("Region on page {page_number}"));
+            }
             targets.push(TargetRedaction {
                 page: page_number,
                 bbox: bounding_box.clone(),
@@ -238,6 +250,11 @@ impl PdfOperation for RedactOperation {
                     );
                     let filtered = crate::operations::pdf_extract_patterns::filter_occurrences(matches, &rule.occurrence);
                     for m in filtered {
+                        let cat = RedactionSummary::classify_term(&m.text);
+                        *categories.entry(cat.to_string()).or_insert(0) += 1;
+                        if include_details {
+                            details.push(format!("{cat} on page {}", m.page));
+                        }
                         targets.push(TargetRedaction {
                             page: m.page,
                             bbox: BoundingBox {
@@ -253,6 +270,10 @@ impl PdfOperation for RedactOperation {
                 } else if let Some(rect) = rule.rect {
                     let page = rule.page.unwrap_or(1);
                     if rule.pages.is_none() || rule.pages.as_ref().unwrap().contains(&page) {
+                        *categories.entry("Region".to_string()).or_insert(0) += 1;
+                        if include_details {
+                            details.push(format!("Region on page {page}"));
+                        }
                         targets.push(TargetRedaction {
                             page,
                             bbox: BoundingBox {
@@ -269,8 +290,13 @@ impl PdfOperation for RedactOperation {
             }
         }
 
+        let mut summary = RedactionSummary::new(categories);
+        if include_details {
+            summary = summary.with_details(details);
+        }
+
         if targets.is_empty() {
-            return Ok(());
+            return Ok(summary);
         }
 
         // Group targets by page
@@ -420,7 +446,13 @@ impl PdfOperation for RedactOperation {
                 .map_err(|e| PdfError::Other(format!("Failed to add redaction to page: {}", e)))?;
         }
 
-        Ok(())
+        Ok(summary)
+    }
+}
+
+impl PdfOperation for RedactOperation {
+    fn execute(&self, document: &mut dyn PdfDocument) -> OperationResult<()> {
+        self.execute_with_summary(document, false).map(|_| ())
     }
 }
 

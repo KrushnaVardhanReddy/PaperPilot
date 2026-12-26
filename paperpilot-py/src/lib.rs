@@ -193,9 +193,14 @@ fn to_markdown<'py>(
     extract_math: bool,
     extract_figures: bool,
 ) -> PyResult<Py<PyAny>> {
-    if (include_bbox || extract_math || extract_figures) && (page_chunks || split_pages) {
+    if include_bbox && (page_chunks || split_pages) {
         return Err(pyo3::exceptions::PyValueError::new_err(
-            "include_bbox, extract_math, and extract_figures cannot be combined with page_chunks or split_pages",
+            "include_bbox cannot be combined with page_chunks or split_pages",
+        ));
+    }
+    if (extract_math || extract_figures) && page_chunks {
+        return Err(pyo3::exceptions::PyValueError::new_err(
+            "extract_math and extract_figures cannot be combined with page_chunks",
         ));
     }
     if include_bbox && pages.is_some() {
@@ -213,6 +218,37 @@ fn to_markdown<'py>(
         return Ok(Py::new(py, iter)?.into_any());
     }
     if split_pages {
+        if extract_math || extract_figures {
+            let doc = LopdfDocument::from_bytes(&data).map_err(map_pdf_err)?;
+            let total_pages = doc.page_count().map_err(map_pdf_err)? as usize;
+            let target_pages = if let Some(spec) = pages.as_deref() {
+                paperpilot_pdf::operations::conversion::parse_page_range_1based(spec, total_pages)
+                    .map_err(map_pdf_err)?
+                    .into_iter()
+                    .map(|p| p as u32)
+                    .collect::<Vec<u32>>()
+            } else {
+                (1..=total_pages as u32).collect()
+            };
+            let pages_vec = py
+                .detach(|| -> Result<Vec<String>, PdfError> {
+                    let mut out = Vec::with_capacity(target_pages.len());
+                    for page in target_pages {
+                        let md = paperpilot_pdf::operations::multiformat::to_markdown_with_page_options(
+                            &data,
+                            format.as_deref(),
+                            Some(&[page]),
+                            false,
+                            extract_math,
+                            extract_figures,
+                        )?;
+                        out.push(md);
+                    }
+                    Ok(out)
+                })
+                .map_err(map_pdf_err)?;
+            return Ok(pages_vec.into_pyobject(py)?.into_any().unbind());
+        }
         let pages = py
             .detach(|| {
                 paperpilot_pdf::operations::multiformat::to_markdown_pages_with_pages(
@@ -567,23 +603,9 @@ fn redact_with_summary<'py>(
     }
 
     let result = py.detach(|| -> Result<(Vec<u8>, String), PdfError> {
-        let mut categories = std::collections::BTreeMap::new();
-        let mut detail_labels = Vec::new();
-        for term in &terms {
-            let cat = RedactionSummary::classify_term(term).to_string();
-            *categories.entry(cat.clone()).or_insert(0) += 1;
-            if detail {
-                detail_labels.push(format!("Redacted {cat}"));
-            }
-        }
-        let mut summary = RedactionSummary::new(categories);
-        if detail {
-            summary = summary.with_details(detail_labels);
-        }
-
         let mut doc = LopdfDocument::from_bytes(&pdf)?;
         let op = RedactOperation::from_patterns(terms, overlay_text);
-        op.execute(&mut doc)?;
+        let summary = op.execute_with_summary(&mut doc, detail)?;
 
         let mut out = Vec::new();
         doc.inner

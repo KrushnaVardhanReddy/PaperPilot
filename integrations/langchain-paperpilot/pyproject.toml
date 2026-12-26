@@ -10,7 +10,7 @@ readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.9"
 dependencies = [
-    "usepaperpilot>=0.10.0",
+    "usepaperpilot>=0.15.0",
     "langchain-core>=0.3.0",
 ]
 

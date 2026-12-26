@@ -10,6 +10,21 @@ from llama_index.core.readers.base import BaseReader
 from llama_index.core.schema import Document
 
 
+def _expand_page_numbers(pages_arg: Optional[str], count: int) -> List[int]:
+    if not pages_arg:
+        return list(range(1, count + 1))
+    expanded: List[int] = []
+    for part in pages_arg.split(","):
+        part = part.strip()
+        if "-" in part:
+            start_s, end_s = part.split("-", 1)
+            if start_s.strip().isdigit() and end_s.strip().isdigit():
+                expanded.extend(range(int(start_s.strip()), int(end_s.strip()) + 1))
+        elif part.isdigit():
+            expanded.append(int(part))
+    return expanded if len(expanded) == count else list(range(1, count + 1))
+
+
 class PaperPilotReader(BaseReader):
     """LlamaIndex reader powered by PaperPilot's pure-Rust document engine."""
 
@@ -44,19 +59,25 @@ class PaperPilotReader(BaseReader):
         base_meta: dict[str, Any] = {"source": path, **(extra_info or {})}
 
         if self.mode == "markdown":
+            pages_arg = (
+                ",".join(str(p) for p in self.pages)
+                if isinstance(self.pages, (list, tuple))
+                else self.pages
+            )
             result = paperpilot.document_to_markdown(
                 data,
                 format=self.format,
                 include_bbox=self.include_bbox,
-                pages=self.pages,
+                pages=pages_arg,
                 split_pages=self.split_pages,
                 extract_math=self.extract_math,
                 extract_figures=self.extract_figures,
             )
             if isinstance(result, list):
+                source_pages = _expand_page_numbers(pages_arg, len(result))
                 return [
-                    Document(text=page_md, metadata={**base_meta, "page": idx})
-                    for idx, page_md in enumerate(result, start=1)
+                    Document(text=page_md, metadata={**base_meta, "page": page_num})
+                    for page_num, page_md in zip(source_pages, result)
                 ]
             return [Document(text=result, metadata=base_meta)]
 

@@ -12,12 +12,6 @@ pub fn handle_compress(
         paperpilot_pdf::operations::compress::CompressOperation::new(Some(quality.to_string()));
     op.execute(&mut doc)?;
     doc.save(output)?;
-    let mut categories = std::collections::BTreeMap::new();
-    categories.insert("Redactions".to_string(), 1);
-    let summary = paperpilot_pdf::operations::redact::RedactionSummary::new(categories);
-    if let Ok(json) = serde_json::to_string_pretty(&summary) {
-        println!("{json}");
-    }
     Ok(())
 }
 
@@ -74,12 +68,6 @@ pub fn handle_linearize(input: &std::path::Path, output: &std::path::Path) -> Op
     let op = paperpilot_pdf::operations::linearize::LinearizeOperation::new();
     op.execute(&mut doc)?;
     doc.save(output)?;
-    let mut categories = std::collections::BTreeMap::new();
-    categories.insert("Redactions".to_string(), 1);
-    let summary = paperpilot_pdf::operations::redact::RedactionSummary::new(categories);
-    if let Ok(json) = serde_json::to_string_pretty(&summary) {
-        println!("{json}");
-    }
     Ok(())
 }
 
@@ -96,12 +84,6 @@ pub fn handle_encrypt(
     };
     op.execute(&mut doc)?;
     doc.save(output)?;
-    let mut categories = std::collections::BTreeMap::new();
-    categories.insert("Redactions".to_string(), 1);
-    let summary = paperpilot_pdf::operations::redact::RedactionSummary::new(categories);
-    if let Ok(json) = serde_json::to_string_pretty(&summary) {
-        println!("{json}");
-    }
     Ok(())
 }
 
@@ -114,12 +96,6 @@ pub fn handle_decrypt(
     let op = paperpilot_pdf::operations::decrypt::DecryptOperation::new(password.clone());
     op.execute(&mut doc)?;
     doc.save(output)?;
-    let mut categories = std::collections::BTreeMap::new();
-    categories.insert("Redactions".to_string(), 1);
-    let summary = paperpilot_pdf::operations::redact::RedactionSummary::new(categories);
-    if let Ok(json) = serde_json::to_string_pretty(&summary) {
-        println!("{json}");
-    }
     Ok(())
 }
 
@@ -140,12 +116,6 @@ pub fn handle_watermark(
     op.font_size = font_size;
     op.execute(&mut doc)?;
     doc.save(output)?;
-    let mut categories = std::collections::BTreeMap::new();
-    categories.insert("Redactions".to_string(), 1);
-    let summary = paperpilot_pdf::operations::redact::RedactionSummary::new(categories);
-    if let Ok(json) = serde_json::to_string_pretty(&summary) {
-        println!("{json}");
-    }
     Ok(())
 }
 
@@ -230,24 +200,8 @@ pub fn handle_redact(
         redact_op
     };
 
-    op.execute(&mut doc)?;
+    let summary = op.execute_with_summary(&mut doc, detail)?;
     doc.save(output)?;
-    let mut categories = std::collections::BTreeMap::new();
-    categories.insert("Redactions".to_string(), 1);
-    let mut summary = paperpilot_pdf::operations::redact::RedactionSummary::new(categories);
-    if detail {
-        let mut details = Vec::new();
-        if let Some(q) = query {
-            details.push(format!("search: {q}"));
-        }
-        if let Some(r) = regex {
-            details.push(format!("regex: {r}"));
-        }
-        if details.is_empty() {
-            details.push(format!("pages: {pages}, rect: {rect}"));
-        }
-        summary = summary.with_details(details);
-    }
     if let Ok(json) = serde_json::to_string_pretty(&summary) {
         println!("{json}");
     }
@@ -270,12 +224,6 @@ pub fn handle_metadata(
     op.keywords = keywords.clone();
     op.execute(&mut doc)?;
     doc.save(output)?;
-    let mut categories = std::collections::BTreeMap::new();
-    categories.insert("Redactions".to_string(), 1);
-    let summary = paperpilot_pdf::operations::redact::RedactionSummary::new(categories);
-    if let Ok(json) = serde_json::to_string_pretty(&summary) {
-        println!("{json}");
-    }
     Ok(())
 }
 
@@ -288,12 +236,6 @@ pub fn handle_signature(
     let op = paperpilot_pdf::operations::signature::SignatureOperation::new();
     op.execute(&mut doc)?;
     doc.save(output)?;
-    let mut categories = std::collections::BTreeMap::new();
-    categories.insert("Redactions".to_string(), 1);
-    let summary = paperpilot_pdf::operations::redact::RedactionSummary::new(categories);
-    if let Ok(json) = serde_json::to_string_pretty(&summary) {
-        println!("{json}");
-    }
     Ok(())
 }
 
@@ -302,12 +244,6 @@ pub fn handle_flatten(input: &std::path::Path, output: &std::path::Path) -> Oper
     let op = paperpilot_pdf::operations::flatten::FlattenOperation::new();
     op.execute(&mut doc)?;
     doc.save(output)?;
-    let mut categories = std::collections::BTreeMap::new();
-    categories.insert("Redactions".to_string(), 1);
-    let summary = paperpilot_pdf::operations::redact::RedactionSummary::new(categories);
-    if let Ok(json) = serde_json::to_string_pretty(&summary) {
-        println!("{json}");
-    }
     Ok(())
 }
 
@@ -316,12 +252,6 @@ pub fn handle_pdf_a(input: &std::path::Path, output: &std::path::Path) -> Operat
     let op = paperpilot_pdf::operations::pdf_a::PdfAConversionOperation::new();
     op.execute(&mut doc)?;
     doc.save(output)?;
-    let mut categories = std::collections::BTreeMap::new();
-    categories.insert("Redactions".to_string(), 1);
-    let summary = paperpilot_pdf::operations::redact::RedactionSummary::new(categories);
-    if let Ok(json) = serde_json::to_string_pretty(&summary) {
-        println!("{json}");
-    }
     Ok(())
 }
 
@@ -338,12 +268,6 @@ pub fn handle_header_footer(
     );
     op.execute(&mut doc)?;
     doc.save(output)?;
-    let mut categories = std::collections::BTreeMap::new();
-    categories.insert("Redactions".to_string(), 1);
-    let summary = paperpilot_pdf::operations::redact::RedactionSummary::new(categories);
-    if let Ok(json) = serde_json::to_string_pretty(&summary) {
-        println!("{json}");
-    }
     Ok(())
 }
 
@@ -363,12 +287,6 @@ pub fn handle_bates(
     .with_position(position);
     op.execute(&mut doc)?;
     doc.save(output)?;
-    let mut categories = std::collections::BTreeMap::new();
-    categories.insert("Redactions".to_string(), 1);
-    let summary = paperpilot_pdf::operations::redact::RedactionSummary::new(categories);
-    if let Ok(json) = serde_json::to_string_pretty(&summary) {
-        println!("{json}");
-    }
     Ok(())
 }
 
@@ -384,11 +302,5 @@ pub fn handle_page_numbers(
     );
     op.execute(&mut doc)?;
     doc.save(output)?;
-    let mut categories = std::collections::BTreeMap::new();
-    categories.insert("Redactions".to_string(), 1);
-    let summary = paperpilot_pdf::operations::redact::RedactionSummary::new(categories);
-    if let Ok(json) = serde_json::to_string_pretty(&summary) {
-        println!("{json}");
-    }
     Ok(())
 }

@@ -1376,9 +1376,9 @@ fn execute_extended_pdf(command: &ExtendedPdfCommands) -> OperationResult<()> {
             let bytes = std::fs::read(input).map_err(paperpilot_core::error::PdfError::IoError)?;
             let hint = input.extension().and_then(|e| e.to_str());
             if *include_bbox || *extract_math || *extract_figures {
-                if *split_pages {
+                if *include_bbox && *split_pages {
                     return Err(paperpilot_core::error::PdfError::InvalidFormat(
-                        "--include-bbox, --extract-math, and --extract-figures cannot be combined with --split-pages".to_string(),
+                        "--include-bbox cannot be combined with --split-pages".to_string(),
                     ));
                 }
                 if *include_bbox && pages.is_some() {
@@ -1386,9 +1386,9 @@ fn execute_extended_pdf(command: &ExtendedPdfCommands) -> OperationResult<()> {
                         "--include-bbox cannot be combined with --pages".to_string(),
                     ));
                 }
+                let doc = paperpilot_pdf::document::LopdfDocument::from_bytes(&bytes)?;
+                let total_pages = paperpilot_core::traits::PdfDocument::page_count(&doc)? as usize;
                 let parsed_pages = if let Some(spec) = pages.as_deref() {
-                    let doc = paperpilot_pdf::document::LopdfDocument::from_bytes(&bytes)?;
-                    let total_pages = paperpilot_core::traits::PdfDocument::page_count(&doc)? as usize;
                     Some(
                         paperpilot_pdf::operations::conversion::parse_page_range_1based(spec, total_pages)?
                             .into_iter()
@@ -1398,16 +1398,35 @@ fn execute_extended_pdf(command: &ExtendedPdfCommands) -> OperationResult<()> {
                 } else {
                     None
                 };
-                let out = paperpilot_pdf::operations::multiformat::to_markdown_with_page_options(
-                    &bytes,
-                    hint,
-                    parsed_pages.as_deref(),
-                    *include_bbox,
-                    *extract_math,
-                    *extract_figures,
-                )
-                .map_err(|e| paperpilot_core::error::PdfError::Other(e.to_string()))?;
-                std::fs::write(output, out).map_err(paperpilot_core::error::PdfError::IoError)?;
+                if *split_pages {
+                    let target_pages = parsed_pages
+                        .unwrap_or_else(|| (1..=total_pages as u32).collect());
+                    let mut pages_vec = Vec::with_capacity(target_pages.len());
+                    for page in target_pages {
+                        let md = paperpilot_pdf::operations::multiformat::to_markdown_with_page_options(
+                            &bytes,
+                            hint,
+                            Some(&[page]),
+                            false,
+                            *extract_math,
+                            *extract_figures,
+                        )
+                        .map_err(|e| paperpilot_core::error::PdfError::Other(e.to_string()))?;
+                        pages_vec.push(md);
+                    }
+                    group_d::write_split_pages_list(Some(output), input, &pages_vec)?;
+                } else {
+                    let out = paperpilot_pdf::operations::multiformat::to_markdown_with_page_options(
+                        &bytes,
+                        hint,
+                        parsed_pages.as_deref(),
+                        *include_bbox,
+                        *extract_math,
+                        *extract_figures,
+                    )
+                    .map_err(|e| paperpilot_core::error::PdfError::Other(e.to_string()))?;
+                    std::fs::write(output, out).map_err(paperpilot_core::error::PdfError::IoError)?;
+                }
             } else if *split_pages {
                 let pages_vec =
                     paperpilot_pdf::operations::multiformat::to_markdown_pages_with_pages(

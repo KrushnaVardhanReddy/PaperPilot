@@ -99,6 +99,20 @@ impl PaperPilotMcpServer {
                         serde_json::Value::Bool(false),
                     );
                 }
+                if let Some(props) = obj.get_mut("properties").and_then(|p| p.as_object_mut()) {
+                    props.entry("summary".to_string()).or_insert_with(|| {
+                        serde_json::json!({
+                            "type": "boolean",
+                            "description": "Return a concise human-readable summary of the operation"
+                        })
+                    });
+                    props.entry("detail".to_string()).or_insert_with(|| {
+                        serde_json::json!({
+                            "type": "boolean",
+                            "description": "Include category-only detail breakdown in redaction summaries"
+                        })
+                    });
+                }
             }
             tools.push(Tool::new(
                 name.to_string(),
@@ -4135,9 +4149,9 @@ impl PaperPilotMcpServer {
                 };
 
                 let (md_data, per_page) = if include_bbox || extract_math || extract_figures {
-                    if split_pages {
+                    if include_bbox && split_pages {
                         return Err(ErrorData::invalid_params(
-                            "include_bbox/extract_math/extract_figures cannot be combined with split_pages",
+                            "include_bbox cannot be combined with split_pages",
                             None,
                         ));
                     }
@@ -4147,10 +4161,10 @@ impl PaperPilotMcpServer {
                             None,
                         ));
                     }
+                    let doc = LopdfDocument::from_bytes(&raw_bytes)
+                        .map_err(crate::error::to_mcp_error)?;
+                    let total_pages = doc.page_count().map_err(crate::error::to_mcp_error)? as usize;
                     let parsed_pages = if let Some(spec) = pages.as_deref() {
-                        let doc = LopdfDocument::from_bytes(&raw_bytes)
-                            .map_err(crate::error::to_mcp_error)?;
-                        let total_pages = doc.page_count().map_err(crate::error::to_mcp_error)? as usize;
                         Some(
                             paperpilot_pdf::operations::conversion::parse_page_range_1based(spec, total_pages)
                                 .map_err(crate::error::to_mcp_error)?
@@ -4161,16 +4175,35 @@ impl PaperPilotMcpServer {
                     } else {
                         None
                     };
-                    let md = paperpilot_pdf::operations::multiformat::to_markdown_with_page_options(
-                        &raw_bytes,
-                        Some(detected.as_str()),
-                        parsed_pages.as_deref(),
-                        include_bbox,
-                        extract_math,
-                        extract_figures,
-                    )
-                    .map_err(crate::error::to_mcp_error)?;
-                    (md, None)
+                    if split_pages {
+                        let target_pages = parsed_pages
+                            .unwrap_or_else(|| (1..=total_pages as u32).collect());
+                        let mut pages_vec = Vec::with_capacity(target_pages.len());
+                        for page in target_pages {
+                            let md = paperpilot_pdf::operations::multiformat::to_markdown_with_page_options(
+                                &raw_bytes,
+                                Some(detected.as_str()),
+                                Some(&[page]),
+                                false,
+                                extract_math,
+                                extract_figures,
+                            )
+                            .map_err(crate::error::to_mcp_error)?;
+                            pages_vec.push(md);
+                        }
+                        (pages_vec.join("\n\n---\n\n"), Some(pages_vec))
+                    } else {
+                        let md = paperpilot_pdf::operations::multiformat::to_markdown_with_page_options(
+                            &raw_bytes,
+                            Some(detected.as_str()),
+                            parsed_pages.as_deref(),
+                            include_bbox,
+                            extract_math,
+                            extract_figures,
+                        )
+                        .map_err(crate::error::to_mcp_error)?;
+                        (md, None)
+                    }
                 } else {
                     match detected {
                         paperpilot_pdf::operations::multiformat::DocumentFormat::Pdf => {
@@ -4628,31 +4661,15 @@ impl PaperPilotMcpServer {
                     op
                 };
 
-                op.execute(&mut doc).map_err(crate::error::to_mcp_error)?;
-                doc.save(&std::path::PathBuf::from(&output))
-                    .map_err(crate::error::to_mcp_error)?;
-
-                let mut categories = std::collections::BTreeMap::new();
-                categories.insert("Redactions".to_string(), 1);
-                let mut summary =
-                    paperpilot_pdf::operations::redact::RedactionSummary::new(categories);
-                if args
+                let detail = args
                     .get("detail")
                     .and_then(|v| v.as_bool())
-                    .unwrap_or(false)
-                {
-                    let mut details = Vec::new();
-                    if let Ok(q) = get_string("query").or_else(|_| get_string("search")) {
-                        details.push(format!("search: {q}"));
-                    }
-                    if let Ok(r) = get_string("regex") {
-                        details.push(format!("regex: {r}"));
-                    }
-                    if details.is_empty() {
-                        details.push("region/rule redaction".to_string());
-                    }
-                    summary = summary.with_details(details);
-                }
+                    .unwrap_or(false);
+                let summary = op
+                    .execute_with_summary(&mut doc, detail)
+                    .map_err(crate::error::to_mcp_error)?;
+                doc.save(&std::path::PathBuf::from(&output))
+                    .map_err(crate::error::to_mcp_error)?;
 
                 Ok(OperationResult {
                     data: serde_json::to_value(&summary).ok(),
@@ -7289,9 +7306,11 @@ mod tests {
         let json_to_pdf_props = by_name["json_to_pdf"].input_schema["properties"]
             .as_object()
             .unwrap();
-        assert_eq!(json_to_pdf_props.len(), 2);
+        assert_eq!(json_to_pdf_props.len(), 4);
         assert!(json_to_pdf_props.contains_key("input"));
         assert!(json_to_pdf_props.contains_key("output"));
+        assert!(json_to_pdf_props.contains_key("summary"));
+        assert!(json_to_pdf_props.contains_key("detail"));
 
         assert_eq!(
             by_name["office_extract_text"].input_schema["required"],
