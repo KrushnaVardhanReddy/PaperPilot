@@ -218,7 +218,7 @@ export async function buildOperationArgs(toolId: string, context: OperationConte
     const {
         docName, docPath, getOutputPath, customOutputPath,
         splitPoints, splitPages, deletePages, extractPages, rotateAngle, watermarkText, watermarkOrientation, watermarkOpacity, watermarkColor,
-        password, batesPrefix, batesStart, batesPadding, ocrOutputFormat, cropBox,
+        password, batesPrefix, batesStart, batesPadding, ocrOutputFormat, ocrLanguage, cropBox,
         convertPreset, convertOrientation, reorderList, signCertPath, headerText, footerText, metadataTitle, compressQuality,
         blankSensitivity, searchQuery
     } = context;
@@ -860,7 +860,8 @@ export async function buildOperationArgs(toolId: string, context: OperationConte
                 : getOutputPath(`${docName.replace(/\.pdf$/i, '')}_ocr.${defaultExt}`));
             args = {
                 input: docPath,
-                output: targetOut
+                output: targetOut,
+                ...(ocrLanguage ? { language: ocrLanguage } : {})
             };
             break;
         }
@@ -1447,7 +1448,8 @@ export async function buildOperationArgs(toolId: string, context: OperationConte
         case 'ocr-image':
             args = {
                 input: docPath,
-                output: customOutputPath || getOutputPath(`${docName.replace(/\.[^.]+$/i, '')}_ocr.txt`)
+                output: customOutputPath || getOutputPath(`${docName.replace(/\.[^.]+$/i, '')}_ocr.txt`),
+                ...(ocrLanguage ? { language: ocrLanguage } : {})
             };
             break;
         case 'to_tree':

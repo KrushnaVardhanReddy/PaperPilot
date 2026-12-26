@@ -112,8 +112,23 @@ describe('operationArgsBuilder', () => {
         const args = await buildOperationArgs('ocr', { ...defaultContext, ocrOutputFormat: 'clipboard' });
         expect(args).toEqual({
             input: '/docs/test.pdf',
-            output: '/docs/temp_ocr_clipboard.txt'
+            output: '/docs/temp_ocr_clipboard.txt',
+            language: 'eng'
         });
+    });
+
+    it('includes language for ocr, pdf_ocr, and ocr-image', async () => {
+        const ocrArgs = await buildOperationArgs('ocr', { ...defaultContext, ocrLanguage: 'en+zh' });
+        expect(ocrArgs.language).toBe('en+zh');
+
+        const pdfOcrArgs = await buildOperationArgs('pdf_ocr', { ...defaultContext, ocrLanguage: 'fr' });
+        expect(pdfOcrArgs.language).toBe('fr');
+
+        const ocrImageArgs = await buildOperationArgs('ocr-image', { ...defaultContext, ocrLanguage: 'en+zh' });
+        expect(ocrImageArgs.language).toBe('en+zh');
+
+        const autoOcrArgs = await buildOperationArgs('ocr', { ...defaultContext, ocrLanguage: 'auto' });
+        expect(autoOcrArgs.language).toBe('auto');
     });
 
     it('handles remove_blank sensitivity option', async () => {

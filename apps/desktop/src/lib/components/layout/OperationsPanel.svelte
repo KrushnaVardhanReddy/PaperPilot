@@ -180,6 +180,48 @@
   let headerText = $state("");
   let footerText = $state("");
   let ocrOutputFormat = $state<"pdf" | "txt" | "clipboard">("pdf");
+  let ocrLanguage = $state("auto");
+
+  const OCR_LANGUAGE_PRESETS = [
+    { code: "auto", label: "Auto (detect installed scripts)" },
+    { code: "en", label: "English (en)" },
+    { code: "zh", label: "Chinese (zh)" },
+    { code: "ja", label: "Japanese (ja)" },
+    { code: "ko", label: "Korean (ko)" },
+    { code: "hi", label: "Hindi (hi)" },
+  ];
+
+  function isOcrLanguageSelected(code: string): boolean {
+    const normalized = ocrLanguage.trim().toLowerCase();
+    if (code === "auto") {
+      return normalized === "" || normalized === "auto";
+    }
+    if (normalized === "" || normalized === "auto") return false;
+    return normalized
+      .split(/[+,]/)
+      .map((t) => t.trim())
+      .includes(code);
+  }
+
+  function toggleOcrLanguage(code: string) {
+    if (code === "auto") {
+      ocrLanguage = "auto";
+      return;
+    }
+    const current = ocrLanguage
+      .trim()
+      .toLowerCase()
+      .split(/[+,]/)
+      .map((t) => t.trim())
+      .filter((t) => t && t !== "auto");
+    const idx = current.indexOf(code);
+    if (idx >= 0) {
+      current.splice(idx, 1);
+    } else {
+      current.push(code);
+    }
+    ocrLanguage = current.length > 0 ? current.join("+") : "auto";
+  }
 
   // Pattern & Keyword Extraction parameter states
   let extractPatternsKeywords = $state("");
@@ -1119,7 +1161,7 @@
             batesPadding,
             batesPosition,
             ocrOutputFormat,
-            ocrLanguage: "eng",
+            ocrLanguage,
             cropBox,
             pageNumberPosition: pageNumberPos,
             pageNumberStart: 1,
@@ -1420,7 +1462,7 @@
           batesPadding,
           batesPosition,
           ocrOutputFormat,
-          ocrLanguage: "eng",
+          ocrLanguage,
 
           cropBox,
           pageNumberPosition: pageNumberPos,
@@ -3031,6 +3073,35 @@
               <option value="txt">Plain Text File (.txt)</option>
               <option value="clipboard">Copy to Clipboard</option>
             </select>
+            <label
+              for="ocrLanguage"
+              class="section-desc"
+              style="margin-top: 10px; display: block;"
+              >OCR Language(s):</label
+            >
+            <div
+              class="ocr-language-presets"
+              style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px;"
+            >
+              {#each OCR_LANGUAGE_PRESETS as preset}
+                <button
+                  type="button"
+                  class="preset-chip"
+                  class:active={isOcrLanguageSelected(preset.code)}
+                  onclick={() => toggleOcrLanguage(preset.code)}
+                  style="padding: 4px 8px; font-size: 0.75rem; border-radius: 4px; border: 1px solid #3f3f46; background: {isOcrLanguageSelected(preset.code) ? '#3b82f6' : '#27272a'}; color: #f4f4f5; cursor: pointer;"
+                >
+                  {preset.label}
+                </button>
+              {/each}
+            </div>
+            <input
+              id="ocrLanguage"
+              type="text"
+              bind:value={ocrLanguage}
+              placeholder="auto, or e.g. en, en+zh"
+              class="form-input"
+            />
             <p
               class="section-desc"
               style="font-size: 0.78rem; color: #a1a1aa; margin-top: 6px;"

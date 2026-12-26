@@ -265,6 +265,8 @@ pub enum Commands {
         input: PathBuf,
         #[arg(long)]
         output: PathBuf,
+        #[arg(long)]
+        language: Option<String>,
     },
     /// Document to Tree: Build a deterministic hierarchical bookmark and heading tree index with page ranges and token estimates for vectorless RAG.
     #[command(name = "to-tree")]
@@ -653,6 +655,8 @@ pub enum ExtractionCommands {
         clipboard: bool,
         #[arg(long)]
         tier: Option<String>,
+        #[arg(long)]
+        language: Option<String>,
     },
     /// Extract Bookmarks: Read document outline and bookmarks [Input: .pdf | Output: .json]
     Bookmarks {
@@ -1884,6 +1888,41 @@ mod tests {
                 }
                 _ => panic!("Expected PdfEditText command for subcommand {subcommand}"),
             }
+        }
+    }
+
+    #[test]
+    fn parses_ocr_and_ocr_image_language_flag() {
+        let cli = Cli::try_parse_from([
+            "paperpilot",
+            "ocr",
+            "--input",
+            "in.pdf",
+            "--language",
+            "en+zh",
+        ])
+        .unwrap();
+        match cli.command {
+            Commands::Extraction(ExtractionCommands::Ocr { language, .. }) => {
+                assert_eq!(language.as_deref(), Some("en+zh"))
+            }
+            _ => panic!("Expected Extraction Ocr command"),
+        }
+
+        let cli_img = Cli::try_parse_from([
+            "paperpilot",
+            "ocr-image",
+            "--input",
+            "in.png",
+            "--output",
+            "out.txt",
+            "--language",
+            "en+zh",
+        ])
+        .unwrap();
+        match cli_img.command {
+            Commands::OcrImage { language, .. } => assert_eq!(language.as_deref(), Some("en+zh")),
+            _ => panic!("Expected OcrImage command"),
         }
     }
 }

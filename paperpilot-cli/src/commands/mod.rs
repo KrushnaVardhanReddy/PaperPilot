@@ -284,7 +284,11 @@ pub fn execute_command(command: &Commands) -> OperationResult<()> {
                 )
             }
         }
-        Commands::OcrImage { input, output } => ocr_image::handle_ocr_image_command(input, output),
+        Commands::OcrImage {
+            input,
+            output,
+            language,
+        } => ocr_image::handle_ocr_image_command(input, output, language.as_deref()),
         Commands::ToTree {
             input,
             output,
@@ -995,12 +999,14 @@ fn execute_extraction(command: &ExtractionCommands) -> OperationResult<()> {
             format,
             clipboard,
             tier,
+            language,
         } => group_c::handle_ocr(
             &resolve_input_path(input)?,
             output.as_deref(),
             format,
             *clipboard,
             tier.as_deref(),
+            language.as_deref(),
         ),
         ExtractionCommands::Bookmarks { input } => {
             group_c::handle_bookmarks(&resolve_input_path(input)?)

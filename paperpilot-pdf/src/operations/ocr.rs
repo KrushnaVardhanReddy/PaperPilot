@@ -6,6 +6,7 @@ use image;
 use lopdf::dictionary;
 use paperpilot_core::error::OperationResult;
 use paperpilot_core::traits::{PdfDocument, PdfOperation};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -38,35 +39,240 @@ pub trait OcrBackend: Send + Sync {
     fn recognize_image(&self, image_bytes: &[u8], options: &OcrOptions) -> OperationResult<OcrResult>;
 }
 
+/// Parse `OcrOptions::language` into normalized, deduplicated script/language codes.
+pub fn parse_language_list(language: Option<&str>) -> Vec<String> {
+    let Some(raw) = language else {
+        return Vec::new();
+    };
+    let mut result = Vec::new();
+    for token in raw.split(['+', ',']) {
+        let normalized = token.trim().to_ascii_lowercase();
+        if !normalized.is_empty() && normalized != "auto" && !result.contains(&normalized) {
+            result.push(normalized);
+        }
+    }
+    result
+}
+
+/// Discover installed script-specific recognition models (`rec_<lang>.rten` or `rec_<lang>.onnx`
+/// with a matching `dict_<lang>.txt` or `ppocr_keys_<lang>.txt`) in a single directory.
+pub fn discover_installed_scripts_in_dir(dir: &std::path::Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut scripts = std::collections::BTreeSet::new();
+    for entry in entries.flatten() {
+        let file_name = entry.file_name();
+        let Some(name) = file_name.to_str() else {
+            continue;
+        };
+        let lang = name
+            .strip_prefix("rec_")
+            .and_then(|rest| rest.strip_suffix(".rten").or_else(|| rest.strip_suffix(".onnx")));
+        if let Some(lang) = lang {
+            let normalized = lang.trim().to_ascii_lowercase();
+            if normalized.is_empty() {
+                continue;
+            }
+            let has_dict = dir.join(format!("dict_{normalized}.txt")).exists()
+                || dir.join(format!("ppocr_keys_{normalized}.txt")).exists();
+            if has_dict {
+                scripts.insert(normalized);
+            }
+        }
+    }
+    scripts.into_iter().collect()
+}
+
+/// Discover all installed script-specific recognition models across the OCR model search paths.
+pub fn discover_installed_scripts() -> Vec<String> {
+    let mut scripts = std::collections::BTreeSet::new();
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    if let Ok(dir) = std::env::var("PAPERPILOT_OCR_MODELS_DIR") {
+        dirs.push(PathBuf::from(dir));
+    }
+    for rel in [
+        "models/ocr",
+        "models/ocr/ppocrv4",
+        "models/ocr/ppocrv6",
+        "../models/ocr",
+        "../models/ocr/ppocrv4",
+        "../../models/ocr",
+        "../../models/ocr/ppocrv4",
+        "../../../models/ocr",
+        "../../../models/ocr/ppocrv4",
+    ] {
+        dirs.push(PathBuf::from(rel));
+    }
+    for dir in dirs {
+        for script in discover_installed_scripts_in_dir(&dir) {
+            scripts.insert(script);
+        }
+    }
+    scripts.into_iter().collect()
+}
+
+/// Resolve recognition model and dictionary paths for an optional language/script code,
+/// falling back to the default `rec` and `dict` models when script-specific files are absent.
+pub fn resolve_script_models_with<F>(
+    lang: Option<&str>,
+    mut lookup: F,
+) -> OperationResult<(PathBuf, PathBuf)>
+where
+    F: FnMut(&str) -> Option<PathBuf>,
+{
+    let rec_path = lang
+        .and_then(|l| {
+            let rten = format!("rec_{l}.rten");
+            let onnx = format!("rec_{l}.onnx");
+            lookup(&rten).or_else(|| lookup(&onnx))
+        })
+        .or_else(|| lookup("rec.rten").or_else(|| lookup("rec.onnx")));
+
+    let dict_path = lang
+        .and_then(|l| {
+            let dict = format!("dict_{l}.txt");
+            let keys = format!("ppocr_keys_{l}.txt");
+            lookup(&dict).or_else(|| lookup(&keys))
+        })
+        .or_else(|| lookup("ppocr_keys_v1.txt").or_else(|| lookup("dict.txt")));
+
+    match (rec_path, dict_path) {
+        (Some(rec), Some(dict)) => Ok((rec, dict)),
+        _ => Err(paperpilot_core::error::PdfError::Other(
+            match lang {
+                Some(l) => format!(
+                    "OCR models not found for language '{l}' (and no default fallback). Run 'paperpilot ocr setup' or download the model pack from settings."
+                ),
+                None => "OCR models not found. Run 'paperpilot ocr setup' or download the model pack from settings.".to_string(),
+            },
+        )),
+    }
+}
+
+fn bbox_iou(a: &OcrBoundingBox, b: &OcrBoundingBox) -> f32 {
+    let x_left = a.left.max(b.left);
+    let y_top = a.top.max(b.top);
+    let x_right = (a.left + a.width).min(b.left + b.width);
+    let y_bottom = (a.top + a.height).min(b.top + b.height);
+
+    if x_right <= x_left || y_bottom <= y_top {
+        return 0.0;
+    }
+
+    let intersection = (x_right - x_left) * (y_bottom - y_top);
+    let area_a = (a.width * a.height).max(0.0);
+    let area_b = (b.width * b.height).max(0.0);
+    let union = area_a + area_b - intersection;
+    if union <= 0.0 {
+        0.0
+    } else {
+        intersection / union
+    }
+}
+
+/// Merge `OcrWord`s from multiple script passes, deduplicating overlapping bounding boxes.
+pub fn merge_ocr_words(words: Vec<OcrWord>) -> Vec<OcrWord> {
+    let mut merged: Vec<OcrWord> = Vec::with_capacity(words.len());
+    for word in words {
+        let is_duplicate = merged
+            .iter()
+            .any(|existing| bbox_iou(&existing.frame, &word.frame) >= 0.5);
+        if !is_duplicate {
+            merged.push(word);
+        }
+    }
+    merged
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 pub struct OcrsBackend {
-    engine: Mutex<rusto::RustO>,
+    det_path: PathBuf,
+    engines: Mutex<HashMap<String, rusto::RustO>>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 impl OcrsBackend {
     pub fn new() -> OperationResult<Self> {
         let det_path = find_model("det.rten").or_else(|| find_model("det.onnx"));
-        let rec_path = find_model("rec.rten").or_else(|| find_model("rec.onnx"));
-        let dict_path = find_model("ppocr_keys_v1.txt").or_else(|| find_model("dict.txt"));
+        let Some(det) = det_path else {
+            return Err(paperpilot_core::error::PdfError::Other(
+                "OCR detection model not found. Run 'paperpilot ocr setup' or download the model pack from settings."
+                    .to_string(),
+            ));
+        };
 
-        if let (Some(det), Some(rec), Some(dict)) = (det_path, rec_path, dict_path) {
-            let config = rusto::config::InitializeConfig::ppv4(det, rec, dict);
+        let (rec, dict) = resolve_script_models_with(None, find_model)?;
+        let config = rusto::config::InitializeConfig::ppv4(det.clone(), rec, dict);
+        let engine = rusto::RustO::initialize(config).map_err(|err| {
+            paperpilot_core::error::PdfError::Other(format!(
+                "Failed to initialize rusto-rs OCR engine: {:?}",
+                err
+            ))
+        })?;
+
+        let mut engines = HashMap::new();
+        engines.insert("default".to_string(), engine);
+
+        Ok(Self {
+            det_path: det,
+            engines: Mutex::new(engines),
+        })
+    }
+
+    fn run_with_script(
+        &self,
+        script_key: Option<&str>,
+        image_bytes: &[u8],
+        run_options: &rusto::OcrRunOptions,
+    ) -> OperationResult<Vec<OcrWord>> {
+        let cache_key = script_key.unwrap_or("default");
+        let mut engines = self.engines.lock().map_err(|_| {
+            paperpilot_core::error::PdfError::Other("OCR engine lock poisoned".to_string())
+        })?;
+
+        if !engines.contains_key(cache_key) {
+            let (rec, dict) = resolve_script_models_with(script_key, find_model)?;
+            let config = rusto::config::InitializeConfig::ppv4(self.det_path.clone(), rec, dict);
             let engine = rusto::RustO::initialize(config).map_err(|err| {
                 paperpilot_core::error::PdfError::Other(format!(
-                    "Failed to initialize rusto-rs OCR engine: {:?}",
+                    "Failed to initialize rusto-rs OCR engine for '{cache_key}': {:?}",
                     err
                 ))
             })?;
-            Ok(Self {
-                engine: Mutex::new(engine),
-            })
-        } else {
-            Err(paperpilot_core::error::PdfError::Other(
-                "OCR models not found. Run 'paperpilot ocr setup' or download the model pack from settings."
-                    .to_string(),
-            ))
+            engines.insert(cache_key.to_string(), engine);
         }
+
+        let engine = engines.get_mut(cache_key).ok_or_else(|| {
+            paperpilot_core::error::PdfError::Other("OCR engine missing from cache".to_string())
+        })?;
+
+        let ocr_results = match engine.detect_text(
+            &rusto::rusto_ocr::ImageSource::Bytes(image_bytes.to_vec()),
+            run_options,
+        ) {
+            Ok(rusto::rusto_ocr::DetectTextResult::Structured(results)) => results,
+            Ok(_) => Vec::new(),
+            Err(err) => {
+                return Err(paperpilot_core::error::PdfError::Other(format!(
+                    "OCR text detection failed: {:?}",
+                    err
+                )));
+            }
+        };
+
+        Ok(ocr_results
+            .into_iter()
+            .map(|w| OcrWord {
+                text: w.text,
+                frame: OcrBoundingBox {
+                    left: w.frame.left,
+                    top: w.frame.top,
+                    width: w.frame.width,
+                    height: w.frame.height,
+                },
+            })
+            .collect())
     }
 }
 
@@ -79,7 +285,7 @@ impl OcrBackend for OcrsBackend {
     fn recognize_image(
         &self,
         image_bytes: &[u8],
-        _options: &OcrOptions,
+        options: &OcrOptions,
     ) -> OperationResult<OcrResult> {
         let run_options = rusto::OcrRunOptions {
             output: rusto::rusto_ocr::OutputGranularity::Words,
@@ -100,36 +306,28 @@ impl OcrBackend for OcrsBackend {
             ..Default::default()
         };
 
-        let mut engine = self.engine.lock().map_err(|_| {
-            paperpilot_core::error::PdfError::Other("OCR engine lock poisoned".to_string())
-        })?;
-
-        let ocr_results = match engine.detect_text(
-            &rusto::rusto_ocr::ImageSource::Bytes(image_bytes.to_vec()),
-            &run_options,
-        ) {
-            Ok(rusto::rusto_ocr::DetectTextResult::Structured(results)) => results,
-            Ok(_) => Vec::new(),
-            Err(err) => {
-                return Err(paperpilot_core::error::PdfError::Other(format!(
-                    "OCR text detection failed: {:?}",
-                    err
-                )));
+        let scripts = parse_language_list(options.language.as_deref());
+        let words = if scripts.is_empty() {
+            let discovered = discover_installed_scripts();
+            if discovered.is_empty() {
+                self.run_with_script(None, image_bytes, &run_options)?
+            } else {
+                let mut all_words = self.run_with_script(None, image_bytes, &run_options)?;
+                for script in &discovered {
+                    let pass_words =
+                        self.run_with_script(Some(script), image_bytes, &run_options)?;
+                    all_words.extend(pass_words);
+                }
+                merge_ocr_words(all_words)
             }
+        } else {
+            let mut all_words = Vec::new();
+            for script in &scripts {
+                let pass_words = self.run_with_script(Some(script), image_bytes, &run_options)?;
+                all_words.extend(pass_words);
+            }
+            merge_ocr_words(all_words)
         };
-
-        let words = ocr_results
-            .into_iter()
-            .map(|w| OcrWord {
-                text: w.text,
-                frame: OcrBoundingBox {
-                    left: w.frame.left,
-                    top: w.frame.top,
-                    width: w.frame.width,
-                    height: w.frame.height,
-                },
-            })
-            .collect();
 
         Ok(OcrResult { words })
     }
@@ -1075,5 +1273,114 @@ mod tests {
         assert!(res.is_ok(), "OCR operation failed: {:?}", res);
         assert!(out_path.exists(), "Output PDF was not created!");
         println!(">>> Successfully generated: {:?}", out_path);
+    }
+
+    #[test]
+    fn test_parse_language_list() {
+        assert_eq!(parse_language_list(None), Vec::<String>::new());
+        assert_eq!(parse_language_list(Some("")), Vec::<String>::new());
+        assert_eq!(parse_language_list(Some("   ")), Vec::<String>::new());
+        assert_eq!(parse_language_list(Some("auto")), Vec::<String>::new());
+        assert_eq!(parse_language_list(Some(" AUTO ")), Vec::<String>::new());
+        assert_eq!(parse_language_list(Some("en")), vec!["en".to_string()]);
+        assert_eq!(
+            parse_language_list(Some("en+zh")),
+            vec!["en".to_string(), "zh".to_string()]
+        );
+        assert_eq!(
+            parse_language_list(Some("en, ja")),
+            vec!["en".to_string(), "ja".to_string()]
+        );
+        assert_eq!(
+            parse_language_list(Some(" EN + Zh , en ,  JA + zh ")),
+            vec!["en".to_string(), "zh".to_string(), "ja".to_string()]
+        );
+    }
+
+    #[test]
+    fn test_resolve_script_models_fallback_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::write(root.join("rec.rten"), b"default_rec").unwrap();
+        std::fs::write(root.join("ppocr_keys_v1.txt"), b"default_dict").unwrap();
+        std::fs::write(root.join("rec_zh.onnx"), b"zh_rec").unwrap();
+        std::fs::write(root.join("dict_zh.txt"), b"zh_dict").unwrap();
+
+        let lookup = |name: &str| {
+            let p = root.join(name);
+            p.exists().then_some(p)
+        };
+
+        // Default (None) -> default rec + dict
+        let (rec, dict) = resolve_script_models_with(None, lookup).unwrap();
+        assert_eq!(rec.file_name().unwrap(), "rec.rten");
+        assert_eq!(dict.file_name().unwrap(), "ppocr_keys_v1.txt");
+
+        // Specific script present -> script-specific rec + dict
+        let (rec_zh, dict_zh) = resolve_script_models_with(Some("zh"), lookup).unwrap();
+        assert_eq!(rec_zh.file_name().unwrap(), "rec_zh.onnx");
+        assert_eq!(dict_zh.file_name().unwrap(), "dict_zh.txt");
+
+        // Specific script missing -> falls back to default rec + dict
+        let (rec_ja, dict_ja) = resolve_script_models_with(Some("ja"), lookup).unwrap();
+        assert_eq!(rec_ja.file_name().unwrap(), "rec.rten");
+        assert_eq!(dict_ja.file_name().unwrap(), "ppocr_keys_v1.txt");
+    }
+
+    #[test]
+    fn test_discover_installed_scripts_in_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        // Default model should not be listed as a script-specific code
+        std::fs::write(root.join("rec.rten"), b"default_rec").unwrap();
+        std::fs::write(root.join("ppocr_keys_v1.txt"), b"default_dict").unwrap();
+        // Script-specific models with matching dictionaries
+        std::fs::write(root.join("rec_zh.onnx"), b"zh_rec").unwrap();
+        std::fs::write(root.join("ppocr_keys_zh.txt"), b"zh_dict").unwrap();
+        std::fs::write(root.join("rec_ja.rten"), b"ja_rec").unwrap();
+        std::fs::write(root.join("dict_ja.txt"), b"ja_dict").unwrap();
+        // Script-specific model without matching dictionary should be ignored
+        std::fs::write(root.join("rec_ko.onnx"), b"ko_rec").unwrap();
+
+        let scripts = discover_installed_scripts_in_dir(root);
+        assert_eq!(scripts, vec!["ja".to_string(), "zh".to_string()]);
+    }
+
+    #[test]
+    fn test_merge_ocr_words_deduplicates_overlaps() {
+        let w1 = OcrWord {
+            text: "Hello".to_string(),
+            frame: OcrBoundingBox {
+                left: 10.0,
+                top: 10.0,
+                width: 50.0,
+                height: 20.0,
+            },
+        };
+        // Overlapping duplicate from second script pass
+        let w1_dup = OcrWord {
+            text: "Hel1o".to_string(),
+            frame: OcrBoundingBox {
+                left: 12.0,
+                top: 10.0,
+                width: 48.0,
+                height: 20.0,
+            },
+        };
+        // Non-overlapping word from second script pass
+        let w2 = OcrWord {
+            text: "世界".to_string(),
+            frame: OcrBoundingBox {
+                left: 80.0,
+                top: 10.0,
+                width: 40.0,
+                height: 20.0,
+            },
+        };
+
+        let merged = merge_ocr_words(vec![w1.clone(), w1_dup, w2.clone()]);
+        assert_eq!(merged.len(), 2);
+        assert_eq!(merged[0].text, "Hello");
+        assert_eq!(merged[1].text, "世界");
     }
 }

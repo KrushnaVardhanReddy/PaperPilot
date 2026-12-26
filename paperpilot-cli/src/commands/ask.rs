@@ -404,7 +404,7 @@ pub fn handle_ask(
                 return Err(PdfError::InvalidInput("Ocr requires an input file".into()));
             }
             let out = output_path.unwrap_or_else(|| std::path::PathBuf::from("ocr_out.pdf"));
-            crate::commands::group_c::handle_ocr(&inputs_paths[0], Some(&out), "eng", false, None)
+            crate::commands::group_c::handle_ocr(&inputs_paths[0], Some(&out), "eng", false, None, None)
         }
         Intent::Bookmarks => {
             if inputs_paths.is_empty() {

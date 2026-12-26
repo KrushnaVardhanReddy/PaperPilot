@@ -173,9 +173,11 @@ pub fn handle_ocr(
     format: &str,
     clipboard: bool,
     tier: Option<&str>,
+    language: Option<&str>,
 ) -> OperationResult<()> {
     let mut doc = super::load_document(input)?;
     let mut op = paperpilot_pdf::operations::ocr::OcrOperation::new();
+    op.language = language.map(str::to_string);
 
     if let Some(t) = tier {
         log::info!("OCR Tier selected: {}", t);
