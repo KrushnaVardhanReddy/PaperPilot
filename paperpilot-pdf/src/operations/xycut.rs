@@ -84,7 +84,7 @@ pub(crate) fn order_page_spans_to_markdown(spans: &[LayoutSpan], page_height: f3
 pub(crate) fn order_page_spans_to_markdown_with_repeating(
     spans: &[LayoutSpan],
     page_height: f32,
-    repeating_margin_patterns: &std::collections::HashSet<String>,
+    repeating_margin_patterns: &std::collections::HashSet<(String, i32)>,
 ) -> String {
     let lines = group_spans_into_lines(spans);
     if lines.is_empty() {
@@ -108,17 +108,21 @@ pub(crate) fn order_page_spans_to_markdown_with_repeating(
                 return false;
             }
             if !repeating_margin_patterns.is_empty() {
+                let trimmed = line.text.trim();
+                if line.y0.is_finite() {
+                    let y_bucket = (line.y0 / Y_BUCKET_PT).round() as i32;
+                    if repeating_margin_patterns.contains(&(normalize_digits(trimmed), y_bucket)) {
+                        return false;
+                    }
+                }
                 if let Some((max_y0, min_y1)) = extrema {
                     let (top, bottom) =
                         is_edge_candidate(line, max_y0, min_y1, page_height, line_height);
                     if top || bottom {
-                        let trimmed = line.text.trim();
                         let is_standalone_page_num = !trimmed.is_empty()
                             && trimmed.len() <= 4
                             && trimmed.chars().all(|c| c.is_ascii_digit());
-                        if is_standalone_page_num
-                            || repeating_margin_patterns.contains(&normalize_digits(trimmed))
-                        {
+                        if is_standalone_page_num {
                             return false;
                         }
                     }
@@ -296,7 +300,7 @@ pub(crate) fn normalize_digits(s: &str) -> String {
 /// across `>= 3` distinct pages using the document's own line geometry.
 pub(crate) fn detect_repeating_margin_headers_footers(
     pages_spans: &[(Vec<LayoutSpan>, f32)],
-) -> std::collections::HashSet<String> {
+) -> std::collections::HashSet<(String, i32)> {
     if pages_spans.len() < MIN_REPEATING_PAGES {
         return std::collections::HashSet::new();
     }
@@ -341,7 +345,7 @@ pub(crate) fn detect_repeating_margin_headers_footers(
     pattern_pages
         .into_iter()
         .filter(|(_, pages)| pages.len() >= MIN_REPEATING_PAGES)
-        .map(|((pattern, _, _), _)| pattern)
+        .map(|((pattern, _, y_bucket), _)| (pattern, y_bucket))
         .collect()
 }
 
@@ -874,8 +878,8 @@ mod tests {
         }
 
         let repeating = detect_repeating_margin_headers_footers(&pages);
-        assert!(repeating.contains("# Magazine Title"));
-        assert!(repeating.contains("Chapter # #"));
+        assert!(repeating.iter().any(|(p, _)| p == "# Magazine Title"));
+        assert!(repeating.iter().any(|(p, _)| p == "Chapter # #"));
 
         for (i, (spans, h)) in pages.iter().enumerate() {
             let md = order_page_spans_to_markdown_with_repeating(spans, *h, &repeating);
@@ -934,7 +938,7 @@ mod tests {
 
         let repeating = detect_repeating_margin_headers_footers(&pages);
         assert!(
-            repeating.contains("MAGAZINE # · #"),
+            repeating.iter().any(|(p, _)| p == "MAGAZINE # · #"),
             "Expected geometry-based detector to find repeating topmost header at 15% from top, got: {:?}",
             repeating
         );
@@ -969,7 +973,7 @@ mod tests {
 
         let repeating = detect_repeating_margin_headers_footers(&pages);
         assert!(
-            !repeating.contains("Note: see appendix."),
+            !repeating.iter().any(|(p, _)| p == "Note: see appendix."),
             "Body line at varying Y should not be detected as repeating header/footer"
         );
     }
@@ -1013,5 +1017,39 @@ mod tests {
         };
         let (is_top, _) = is_edge_candidate(&line, 2350.0, 100.0, 2400.0, 12.0);
         assert!(is_top, "Expected line 50pt from top on 2400pt poster to be an edge candidate");
+    }
+
+    #[test]
+    fn test_running_header_stripped_when_folio_closer_to_edge() {
+        let page_height = 800.0;
+        // Pages 0..3 have the running header at y0=740.0.
+        // Page 3 also has a folio ("4") closer to the top edge at y0=780.0 (40pt above header).
+        // Body text at y0=500.0 also happens to contain the same text on page 3, which must NOT be stripped.
+        let mut pages = Vec::new();
+        for i in 0..4 {
+            let mut spans = vec![
+                span(72.0, 740.0, 250.0, 10.0, 10.0, "CHAPTER I · THE BEGINNING"),
+                span(72.0, 600.0, 400.0, 12.0, 12.0, &format!("Body paragraph on page {i}.")),
+                span(72.0, 100.0, 400.0, 12.0, 12.0, &format!("Closing line {i}.")),
+            ];
+            if i == 3 {
+                spans.push(span(500.0, 780.0, 520.0, 10.0, 10.0, "4"));
+                spans.push(span(72.0, 500.0, 250.0, 12.0, 12.0, "CHAPTER I · THE BEGINNING"));
+            }
+            pages.push((spans, page_height));
+        }
+
+        let repeating = detect_repeating_margin_headers_footers(&pages);
+        let md_page3 = order_page_spans_to_markdown_with_repeating(&pages[3].0, page_height, &repeating);
+        assert!(
+            md_page3.contains("Body paragraph on page 3."),
+            "Expected body paragraph to be preserved"
+        );
+        // The running header at y0=740.0 must be stripped, while the body occurrence at y0=500.0 is preserved
+        assert_eq!(
+            md_page3.matches("CHAPTER I · THE BEGINNING").count(),
+            1,
+            "Expected running header at y0=740.0 to be stripped even with folio at y0=780.0, but body text at y0=500.0 preserved; got:\n{md_page3}"
+        );
     }
 }

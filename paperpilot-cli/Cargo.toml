@@ -1,9 +1,16 @@
 [package]
 name = "paperpilot-cli"
-version = "0.14.0"
+version = "0.15.0"
 edition = "2024"
-
 default-run = "paperpilot-cli"
+
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-v{ version }-{ target }{ archive-suffix }"
+bin-dir = "{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-fmt = "zip"
 
 [[bin]]
 name = "paperpilot-cli"

@@ -16,3 +16,13 @@ from llama_index.readers.paperpilot import PaperPilotReader
 reader = PaperPilotReader(mode="markdown")
 documents = reader.load_data("paper.pdf")
 ```
+
+### Options
+
+`PaperPilotReader` supports:
+
+- `include_bbox` (`bool`, default `False`): include bounding-box coordinates in Markdown output.
+- `pages` (`list[int] | None`, default `None`): 1-indexed page numbers to extract.
+- `split_pages` (`bool`, default `False`): return one `Document` per page with `metadata["page"]` set.
+- `extract_math` (`bool`, default `False`): extract equations as LaTeX math blocks.
+- `extract_figures` (`bool`, default `False`): extract figure captions.

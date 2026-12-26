@@ -99,6 +99,20 @@ impl PaperPilotMcpServer {
                         serde_json::Value::Bool(false),
                     );
                 }
+                if let Some(props) = obj.get_mut("properties").and_then(|p| p.as_object_mut()) {
+                    props.entry("summary".to_string()).or_insert_with(|| {
+                        serde_json::json!({
+                            "type": "boolean",
+                            "description": "Return a concise human-readable summary of the operation"
+                        })
+                    });
+                    props.entry("detail".to_string()).or_insert_with(|| {
+                        serde_json::json!({
+                            "type": "boolean",
+                            "description": "Include category-only detail breakdown in redaction summaries"
+                        })
+                    });
+                }
             }
             tools.push(Tool::new(
                 name.to_string(),
@@ -778,7 +792,8 @@ impl PaperPilotMcpServer {
                     "max_depth": { "type": "integer", "description": "Optional maximum tree depth." },
                     "include_content": { "type": "boolean", "default": false, "description": "Include full node text content." },
                     "format": { "type": "string", "enum": ["json", "md", "markdown"], "default": "json", "description": "Output format: 'json' (default) or 'md'/'markdown'." },
-                    "include_bbox": { "type": "boolean", "default": false, "description": "Include bounding-box citation coordinates." }
+                    "include_bbox": { "type": "boolean", "default": false, "description": "Include bounding-box citation coordinates." },
+                    "include_counts": { "type": "boolean", "default": false, "description": "Include equation, table, and figure counts per node." }
                 },
                 "required": ["input"]
             }),
@@ -1588,6 +1603,14 @@ impl PaperPilotMcpServer {
         }
 
         let args = request.arguments.clone().unwrap_or_default();
+        let want_summary = args
+            .get("summary")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let want_detail = args
+            .get("detail")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
         let is_zero_trace = args
             .get("_zero_trace")
             .and_then(|v| v.as_bool())
@@ -1602,8 +1625,11 @@ impl PaperPilotMcpServer {
         }
         let tool_name = request.name.clone();
         if request.name == "batch_fill" || request.name == "cli_fill_batch" {
+            let mut batch_args = args.clone();
+            batch_args.remove("summary");
+            batch_args.remove("detail");
             let input: paperpilot_pdf::operations::batch_fill::BatchFillRequest =
-                serde_json::from_value(serde_json::Value::Object(args.clone()))
+                serde_json::from_value(serde_json::Value::Object(batch_args))
                     .map_err(|e| ErrorData::invalid_params(e.to_string(), None))?;
             let receipt = input
                 .execute()
@@ -4126,21 +4152,66 @@ impl PaperPilotMcpServer {
                 };
 
                 let (md_data, per_page) = if include_bbox || extract_math || extract_figures {
-                    if split_pages || pages.is_some() {
+                    if include_bbox && split_pages {
                         return Err(ErrorData::invalid_params(
-                            "include_bbox/extract_math/extract_figures cannot be combined with split_pages or pages",
+                            "include_bbox cannot be combined with split_pages",
                             None,
                         ));
                     }
-                    let md = paperpilot_pdf::operations::multiformat::to_markdown_with_full_options(
-                        &raw_bytes,
-                        Some(detected.as_str()),
-                        include_bbox,
-                        extract_math,
-                        extract_figures,
-                    )
-                    .map_err(crate::error::to_mcp_error)?;
-                    (md, None)
+                    if include_bbox && pages.is_some() {
+                        return Err(ErrorData::invalid_params(
+                            "include_bbox cannot be combined with pages",
+                            None,
+                        ));
+                    }
+                    let (total_pages, parsed_pages) = if pages.is_some() || split_pages {
+                        let doc = LopdfDocument::from_bytes(&raw_bytes)
+                            .map_err(crate::error::to_mcp_error)?;
+                        let total = doc.page_count().map_err(crate::error::to_mcp_error)? as usize;
+                        let parsed = if let Some(spec) = pages.as_deref() {
+                            Some(
+                                paperpilot_pdf::operations::conversion::parse_page_range_1based(spec, total)
+                                    .map_err(crate::error::to_mcp_error)?
+                                    .into_iter()
+                                    .map(|p| p as u32)
+                                    .collect::<Vec<u32>>(),
+                            )
+                        } else {
+                            None
+                        };
+                        (total, parsed)
+                    } else {
+                        (0, None)
+                    };
+                    if split_pages {
+                        let target_pages = parsed_pages
+                            .unwrap_or_else(|| (1..=total_pages as u32).collect());
+                        let mut pages_vec = Vec::with_capacity(target_pages.len());
+                        for page in target_pages {
+                            let md = paperpilot_pdf::operations::multiformat::to_markdown_with_page_options(
+                                &raw_bytes,
+                                Some(detected.as_str()),
+                                Some(&[page]),
+                                false,
+                                extract_math,
+                                extract_figures,
+                            )
+                            .map_err(crate::error::to_mcp_error)?;
+                            pages_vec.push(md);
+                        }
+                        (pages_vec.join("\n\n---\n\n"), Some(pages_vec))
+                    } else {
+                        let md = paperpilot_pdf::operations::multiformat::to_markdown_with_page_options(
+                            &raw_bytes,
+                            Some(detected.as_str()),
+                            parsed_pages.as_deref(),
+                            include_bbox,
+                            extract_math,
+                            extract_figures,
+                        )
+                        .map_err(crate::error::to_mcp_error)?;
+                        (md, None)
+                    }
                 } else {
                     match detected {
                         paperpilot_pdf::operations::multiformat::DocumentFormat::Pdf => {
@@ -4598,15 +4669,24 @@ impl PaperPilotMcpServer {
                     op
                 };
 
-                op.execute(&mut doc).map_err(crate::error::to_mcp_error)?;
+                let detail = args
+                    .get("detail")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let summary = op
+                    .execute_with_summary(&mut doc, detail)
+                    .map_err(crate::error::to_mcp_error)?;
                 doc.save(&std::path::PathBuf::from(&output))
                     .map_err(crate::error::to_mcp_error)?;
 
                 Ok(OperationResult {
-                    data: None,
+                    data: serde_json::to_value(&summary).ok(),
                     success: true,
 
-                    message: "PDF redacted successfully.".to_string(),
+                    message: format!(
+                        "PDF redacted successfully.\n{}",
+                        paperpilot_pdf::operations::redact::DEFAULT_REDACTION_NOTE
+                    ),
                     output_path: Some(output),
                     diff_detected: None,
                 })
@@ -5946,6 +6026,9 @@ impl PaperPilotMcpServer {
                 if let Ok(include_bbox) = get_bool("include_bbox") {
                     options.include_bbox = include_bbox;
                 }
+                if let Ok(include_counts) = get_bool("include_counts") {
+                    options.include_counts = include_counts;
+                }
                 let result = paperpilot_pdf::operations::to_tree::to_tree_bytes(&input_bytes, &options)
                     .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
 
@@ -6707,9 +6790,45 @@ impl PaperPilotMcpServer {
         };
 
         match result {
-            Ok(res) => Ok(CallToolResponse::Complete(CallToolResult::success(vec![
-                ContentBlock::text(serde_json::to_string(&res).unwrap()),
-            ]))),
+            Ok(res) => {
+                let text = if want_summary || want_detail {
+                    let mut val = serde_json::to_value(&res).unwrap_or_default();
+                    if let Some(obj) = val.as_object_mut() {
+                        if want_summary {
+                            let status = if res.success { "succeeded" } else { "failed" };
+                            obj.insert(
+                                "summary".to_string(),
+                                serde_json::Value::String(format!(
+                                    "{} {}: {}",
+                                    tool_name, status, res.message
+                                )),
+                            );
+                        }
+                        if want_detail {
+                            let mut details = vec![
+                                format!("tool={}", tool_name),
+                                format!("success={}", res.success),
+                                format!("message={}", res.message),
+                            ];
+                            if let Some(ref out) = res.output_path {
+                                details.push(format!("output_path={}", out));
+                            }
+                            obj.insert(
+                                "details".to_string(),
+                                serde_json::Value::Array(
+                                    details.into_iter().map(serde_json::Value::String).collect(),
+                                ),
+                            );
+                        }
+                    }
+                    serde_json::to_string(&val).unwrap()
+                } else {
+                    serde_json::to_string(&res).unwrap()
+                };
+                Ok(CallToolResponse::Complete(CallToolResult::success(vec![
+                    ContentBlock::text(text),
+                ])))
+            }
             Err(e) => {
                 if !is_zero_trace {
                     tracing::error!(tool = %tool_name, error = %e.message, "MCP agent tool failed");
@@ -7195,9 +7314,11 @@ mod tests {
         let json_to_pdf_props = by_name["json_to_pdf"].input_schema["properties"]
             .as_object()
             .unwrap();
-        assert_eq!(json_to_pdf_props.len(), 2);
+        assert_eq!(json_to_pdf_props.len(), 4);
         assert!(json_to_pdf_props.contains_key("input"));
         assert!(json_to_pdf_props.contains_key("output"));
+        assert!(json_to_pdf_props.contains_key("summary"));
+        assert!(json_to_pdf_props.contains_key("detail"));
 
         assert_eq!(
             by_name["office_extract_text"].input_schema["required"],
