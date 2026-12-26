@@ -1625,8 +1625,11 @@ impl PaperPilotMcpServer {
         }
         let tool_name = request.name.clone();
         if request.name == "batch_fill" || request.name == "cli_fill_batch" {
+            let mut batch_args = args.clone();
+            batch_args.remove("summary");
+            batch_args.remove("detail");
             let input: paperpilot_pdf::operations::batch_fill::BatchFillRequest =
-                serde_json::from_value(serde_json::Value::Object(args.clone()))
+                serde_json::from_value(serde_json::Value::Object(batch_args))
                     .map_err(|e| ErrorData::invalid_params(e.to_string(), None))?;
             let receipt = input
                 .execute()
@@ -4161,19 +4164,24 @@ impl PaperPilotMcpServer {
                             None,
                         ));
                     }
-                    let doc = LopdfDocument::from_bytes(&raw_bytes)
-                        .map_err(crate::error::to_mcp_error)?;
-                    let total_pages = doc.page_count().map_err(crate::error::to_mcp_error)? as usize;
-                    let parsed_pages = if let Some(spec) = pages.as_deref() {
-                        Some(
-                            paperpilot_pdf::operations::conversion::parse_page_range_1based(spec, total_pages)
-                                .map_err(crate::error::to_mcp_error)?
-                                .into_iter()
-                                .map(|p| p as u32)
-                                .collect::<Vec<u32>>(),
-                        )
+                    let (total_pages, parsed_pages) = if pages.is_some() || split_pages {
+                        let doc = LopdfDocument::from_bytes(&raw_bytes)
+                            .map_err(crate::error::to_mcp_error)?;
+                        let total = doc.page_count().map_err(crate::error::to_mcp_error)? as usize;
+                        let parsed = if let Some(spec) = pages.as_deref() {
+                            Some(
+                                paperpilot_pdf::operations::conversion::parse_page_range_1based(spec, total)
+                                    .map_err(crate::error::to_mcp_error)?
+                                    .into_iter()
+                                    .map(|p| p as u32)
+                                    .collect::<Vec<u32>>(),
+                            )
+                        } else {
+                            None
+                        };
+                        (total, parsed)
                     } else {
-                        None
+                        (0, None)
                     };
                     if split_pages {
                         let target_pages = parsed_pages

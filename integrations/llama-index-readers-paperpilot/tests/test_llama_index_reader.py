@@ -133,7 +133,7 @@ def test_load_data_forwards_v015_options(monkeypatch: pytest.MonkeyPatch, tmp_pa
         b"%PDF-1.4\n",
         format=None,
         include_bbox=True,
-        pages=[1],
+        pages="1",
         split_pages=False,
         extract_math=True,
         extract_figures=True,

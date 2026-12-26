@@ -74,7 +74,12 @@ class PaperPilotReader(BaseReader):
                 extract_figures=self.extract_figures,
             )
             if isinstance(result, list):
-                source_pages = _expand_page_numbers(pages_arg, len(result))
+                is_pdf = (self.format or "").lower() == "pdf" or path.suffix.lower() == ".pdf"
+                source_pages = (
+                    _expand_page_numbers(pages_arg, len(result))
+                    if is_pdf
+                    else list(range(1, len(result) + 1))
+                )
                 return [
                     Document(text=page_md, metadata={**base_meta, "page": page_num})
                     for page_num, page_md in zip(source_pages, result)

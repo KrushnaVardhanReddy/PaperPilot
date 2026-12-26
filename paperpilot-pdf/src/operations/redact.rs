@@ -35,14 +35,29 @@ impl RedactionSummary {
 
     /// Classifies a redaction term or pattern into a safe, non-leaking category label (e.g. "Email", "SSN", "Phone").
     pub fn classify_term(term: &str) -> &'static str {
-        let lower = term.to_lowercase();
-        if term.contains('@') || lower.contains("email") {
+        let trimmed = term.trim();
+        let bytes = trimmed.as_bytes();
+        let is_ssn = bytes.len() == 11
+            && bytes[3] == b'-'
+            && bytes[6] == b'-'
+            && bytes.iter().enumerate().all(|(i, b)| i == 3 || i == 6 || b.is_ascii_digit());
+        let is_phone = bytes.len() == 12
+            && bytes[3] == b'-'
+            && bytes[7] == b'-'
+            && bytes.iter().enumerate().all(|(i, b)| i == 3 || i == 7 || b.is_ascii_digit());
+        let digit_count = bytes.iter().filter(|b| b.is_ascii_digit()).count();
+        let is_credit_card = digit_count == 16
+            && bytes
+                .iter()
+                .all(|b| b.is_ascii_digit() || *b == b'-' || *b == b' ');
+
+        if trimmed.contains('@') {
             "Email"
-        } else if lower.contains("ssn") || (term.len() == 11 && term.chars().filter(|c| *c == '-').count() == 2) {
+        } else if is_ssn {
             "SSN"
-        } else if lower.contains("phone") || lower.contains("tel") {
+        } else if is_phone {
             "Phone"
-        } else if lower.contains("card") || lower.contains("cc") || (term.len() >= 16 && term.chars().filter(|c| *c == '-').count() == 3) {
+        } else if is_credit_card {
             "Credit Card"
         } else {
             "Redacted term"
@@ -630,14 +645,11 @@ mod tests {
     #[test]
     fn test_classify_term() {
         assert_eq!(RedactionSummary::classify_term("alice@example.com"), "Email");
-        assert_eq!(RedactionSummary::classify_term("user EMAIL"), "Email");
         assert_eq!(RedactionSummary::classify_term("123-45-6789"), "SSN");
-        assert_eq!(RedactionSummary::classify_term("SSN"), "SSN");
-        assert_eq!(RedactionSummary::classify_term("phone number"), "Phone");
-        assert_eq!(RedactionSummary::classify_term("tel: 555-0199"), "Phone");
+        assert_eq!(RedactionSummary::classify_term("555-123-4567"), "Phone");
         assert_eq!(RedactionSummary::classify_term("4111-1111-1111-1111"), "Credit Card");
-        assert_eq!(RedactionSummary::classify_term("Credit Card"), "Credit Card");
-        assert_eq!(RedactionSummary::classify_term("cc"), "Credit Card");
+        assert_eq!(RedactionSummary::classify_term("hotel"), "Redacted term");
+        assert_eq!(RedactionSummary::classify_term("account"), "Redacted term");
         assert_eq!(RedactionSummary::classify_term("Confidential"), "Redacted term");
     }
 

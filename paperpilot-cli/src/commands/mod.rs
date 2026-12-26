@@ -1386,17 +1386,22 @@ fn execute_extended_pdf(command: &ExtendedPdfCommands) -> OperationResult<()> {
                         "--include-bbox cannot be combined with --pages".to_string(),
                     ));
                 }
-                let doc = paperpilot_pdf::document::LopdfDocument::from_bytes(&bytes)?;
-                let total_pages = paperpilot_core::traits::PdfDocument::page_count(&doc)? as usize;
-                let parsed_pages = if let Some(spec) = pages.as_deref() {
-                    Some(
-                        paperpilot_pdf::operations::conversion::parse_page_range_1based(spec, total_pages)?
-                            .into_iter()
-                            .map(|p| p as u32)
-                            .collect::<Vec<u32>>(),
-                    )
+                let (total_pages, parsed_pages) = if pages.is_some() || *split_pages {
+                    let doc = paperpilot_pdf::document::LopdfDocument::from_bytes(&bytes)?;
+                    let total = paperpilot_core::traits::PdfDocument::page_count(&doc)? as usize;
+                    let parsed = if let Some(spec) = pages.as_deref() {
+                        Some(
+                            paperpilot_pdf::operations::conversion::parse_page_range_1based(spec, total)?
+                                .into_iter()
+                                .map(|p| p as u32)
+                                .collect::<Vec<u32>>(),
+                        )
+                    } else {
+                        None
+                    };
+                    (total, parsed)
                 } else {
-                    None
+                    (0, None)
                 };
                 if *split_pages {
                     let target_pages = parsed_pages
