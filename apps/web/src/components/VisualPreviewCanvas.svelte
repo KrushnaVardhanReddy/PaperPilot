@@ -427,12 +427,12 @@
     if (mode !== 'redact' || !showAfter || !canvasEl || e.button !== 0 || isDragging) return;
     if (!loadedImage || imageNaturalW <= 0 || imageNaturalH <= 0) return;
     e.preventDefault();
+    canvasEl.focus();
     const pt = pointerToNaturalCoords(e);
     if (redactBoxes) {
       const hitIdx = hitTestRedactBox(redactBoxes, pt.x, pt.y);
       if (hitIdx >= 0) {
         onSelectedRedactIndexChange?.(hitIdx);
-        canvasEl.focus();
         return;
       }
     }

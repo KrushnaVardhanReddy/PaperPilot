@@ -134,7 +134,7 @@ pub(crate) fn run_extract_text_bytes_with_repeating(
         None => (1..=page_count as u32).collect(),
     };
 
-    let md_pages: Vec<String> = target_pages
+    let mut md_pages: Vec<String> = target_pages
         .iter()
         .map(|&page| {
             pdf.to_markdown((page - 1) as usize).map_err(|error| {
@@ -143,7 +143,7 @@ pub(crate) fn run_extract_text_bytes_with_repeating(
         })
         .collect::<OperationResult<Vec<String>>>()?;
 
-    let mut repeating = std::collections::HashSet::new();
+    let repeating = std::collections::HashSet::new();
     if target_pages.len() >= 3 {
         let mut pages_for_repeating = Vec::with_capacity(target_pages.len());
         for &page in &target_pages {
@@ -165,10 +165,19 @@ pub(crate) fn run_extract_text_bytes_with_repeating(
                 .fold(792.0_f32, f32::max);
             pages_for_repeating.push((layout_spans, page_height));
         }
-        for (pattern, _) in
-            crate::operations::xycut::detect_repeating_margin_headers_footers(&pages_for_repeating)
-        {
-            repeating.insert(pattern);
+        let repeating_with_y =
+            crate::operations::xycut::detect_repeating_margin_headers_footers(&pages_for_repeating);
+        if !repeating_with_y.is_empty() {
+            md_pages = pages_for_repeating
+                .iter()
+                .map(|(layout_spans, page_height)| {
+                    crate::operations::xycut::order_page_spans_to_markdown_with_repeating(
+                        layout_spans,
+                        *page_height,
+                        &repeating_with_y,
+                    )
+                })
+                .collect();
         }
     }
 

@@ -247,7 +247,13 @@ pub fn to_markdown_with_page_options(
     extract_math: bool,
     extract_figures: bool,
 ) -> OperationResult<String> {
-    let mut markdown = to_markdown_bytes(data, format_hint)?;
+    let pages_spec: Option<String> = pages.map(|p| {
+        p.iter()
+            .map(|n| n.to_string())
+            .collect::<Vec<_>>()
+            .join(",")
+    });
+    let mut markdown = to_markdown_bytes_with_pages(data, format_hint, pages_spec.as_deref())?;
     if !include_bbox && !extract_math && !extract_figures {
         return Ok(markdown);
     }

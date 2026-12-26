@@ -200,11 +200,8 @@ pub fn handle_redact(
         redact_op
     };
 
-    let summary = op.execute_with_summary(&mut doc, detail)?;
+    let _summary = op.execute_with_summary(&mut doc, detail)?;
     doc.save(output)?;
-    if let Ok(json) = serde_json::to_string_pretty(&summary) {
-        println!("{json}");
-    }
     Ok(())
 }
 
