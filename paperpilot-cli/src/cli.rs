@@ -268,6 +268,16 @@ pub enum Commands {
         #[arg(long)]
         language: Option<String>,
     },
+    /// OCR Setup: List or download script-specific OCR model packs
+    #[command(name = "ocr-setup", alias = "ocr_setup")]
+    OcrSetup {
+        #[arg(long, default_value_t = false)]
+        list: bool,
+        #[arg(long)]
+        language: Option<String>,
+        #[arg(long)]
+        models_dir: Option<PathBuf>,
+    },
     /// Document to Tree: Build a deterministic hierarchical bookmark and heading tree index with page ranges and token estimates for vectorless RAG.
     #[command(name = "to-tree")]
     ToTree {
@@ -1923,6 +1933,28 @@ mod tests {
         match cli_img.command {
             Commands::OcrImage { language, .. } => assert_eq!(language.as_deref(), Some("en+zh")),
             _ => panic!("Expected OcrImage command"),
+        }
+    }
+
+    #[test]
+    fn test_ocr_setup_parsing() {
+        let cli_list = Cli::try_parse_from(["paperpilot", "ocr-setup", "--list"]).unwrap();
+        match cli_list.command {
+            Commands::OcrSetup { list, language, .. } => {
+                assert!(list);
+                assert!(language.is_none());
+            }
+            _ => panic!("Expected OcrSetup command"),
+        }
+
+        let cli_lang =
+            Cli::try_parse_from(["paperpilot", "ocr-setup", "--language", "hi,ar"]).unwrap();
+        match cli_lang.command {
+            Commands::OcrSetup { list, language, .. } => {
+                assert!(!list);
+                assert_eq!(language.as_deref(), Some("hi,ar"));
+            }
+            _ => panic!("Expected OcrSetup command"),
         }
     }
 }

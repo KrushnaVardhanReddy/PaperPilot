@@ -32,6 +32,7 @@ pub mod math_latex;
 pub mod metadata;
 #[cfg(feature = "ocr")]
 pub mod ocr;
+pub mod script_models;
 #[cfg(feature = "office")]
 pub mod office;
 pub mod output_naming;

@@ -52,6 +52,7 @@ pub mod table;
 pub mod validate;
 pub mod workflow;
 pub mod ocr_image;
+pub mod ocr_setup;
 pub mod to_tree;
 pub mod pdf_ua_lint;
 pub mod pdf_fingerprint;
@@ -289,6 +290,11 @@ pub fn execute_command(command: &Commands) -> OperationResult<()> {
             output,
             language,
         } => ocr_image::handle_ocr_image_command(input, output, language.as_deref()),
+        Commands::OcrSetup {
+            list,
+            language,
+            models_dir,
+        } => ocr_setup::handle_ocr_setup(*list, language.as_deref(), models_dir.as_deref()),
         Commands::ToTree {
             input,
             output,

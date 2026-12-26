@@ -14,6 +14,23 @@
         is_downloaded: boolean;
     }
 
+    interface ScriptPackInfo {
+        code: string;
+        name: string;
+        recFilename: string;
+        dictFilename: string;
+        sizeMb: number;
+    }
+
+    const SCRIPT_LANGUAGE_PACKS: ScriptPackInfo[] = [
+        { code: 'hi', name: 'Hindi (Devanagari)', recFilename: 'rec_hi.onnx', dictFilename: 'dict_hi.txt', sizeMb: 12 },
+        { code: 'ar', name: 'Arabic', recFilename: 'rec_ar.onnx', dictFilename: 'dict_ar.txt', sizeMb: 12 },
+        { code: 'ko', name: 'Korean (Hangul)', recFilename: 'rec_ko.onnx', dictFilename: 'dict_ko.txt', sizeMb: 14 },
+        { code: 'ja', name: 'Japanese', recFilename: 'rec_ja.onnx', dictFilename: 'dict_ja.txt', sizeMb: 15 },
+        { code: 'cyrillic', name: 'Cyrillic', recFilename: 'rec_cyrillic.onnx', dictFilename: 'dict_cyrillic.txt', sizeMb: 11 },
+        { code: 'latin', name: 'Latin (English / European)', recFilename: 'rec_latin.onnx', dictFilename: 'dict_latin.txt', sizeMb: 10 }
+    ];
+
     let availableModels = $state<OcrModelInfo[]>([]);
     let activeModel = $state<string | null>(null);
     let activeDownloads = $state<Record<string, { percent: number, bytes_downloaded: number, total_bytes: number }>>({});
@@ -181,6 +198,27 @@
                 </div>
             {/each}
         {/if}
+    </div>
+
+    <div class="script-packs-section" data-testid="ocr-script-packs">
+        <h4 class="section-subtitle">Script-Specific Language Packs</h4>
+        <p class="section-desc">
+            Install additional recognition models for non-Latin scripts via CLI:
+            <code>paperpilot ocr-setup --language hi,ar</code>
+        </p>
+        <div class="script-packs-grid">
+            {#each SCRIPT_LANGUAGE_PACKS as pack (pack.code)}
+                <div class="script-pack-card">
+                    <div class="script-pack-header">
+                        <span class="script-pack-name">{pack.name}</span>
+                        <span class="script-pack-size">~{pack.sizeMb} MB</span>
+                    </div>
+                    <div class="script-pack-files">
+                        <code>{pack.recFilename}</code> + <code>{pack.dictFilename}</code>
+                    </div>
+                </div>
+            {/each}
+        </div>
     </div>
 </div>
 
