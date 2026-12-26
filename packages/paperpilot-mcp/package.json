@@ -1,6 +1,6 @@
 {
   "name": "@usepaperpilot/mcp",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "Local-first PDF manipulation & RAG prep MCP server — extract, chunk, redact, merge, split, and compare PDFs locally",
   "main": "bin/paperpilot-mcp.js",
   "bin": {

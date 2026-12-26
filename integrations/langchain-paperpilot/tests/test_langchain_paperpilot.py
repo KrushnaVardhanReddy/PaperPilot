@@ -29,3 +29,56 @@ def test_load_sample_file(tmp_path):
     assert isinstance(docs[0], Document)
     assert "Hello PaperPilot" in docs[0].page_content
     assert "source" in docs[0].metadata
+
+
+def test_loader_forwards_v015_options(tmp_path):
+    from unittest.mock import patch
+
+    sample = tmp_path / "sample.pdf"
+    sample.write_bytes(b"%PDF-1.4\n")
+
+    loader = PaperPilotLoader(
+        str(sample),
+        include_bbox=True,
+        pages=[1, 2],
+        split_pages=False,
+        extract_math=True,
+        extract_figures=True,
+    )
+    with (
+        patch("paperpilot.info_bytes", return_value={"page_count": 2}),
+        patch("paperpilot.to_markdown", return_value="# Page 1\n$$x^2$$") as mock_md,
+    ):
+        docs = loader.load()
+
+    assert len(docs) == 1
+    assert "$$x^2$$" in docs[0].page_content
+    mock_md.assert_called_once_with(
+        b"%PDF-1.4\n",
+        format="pdf",
+        include_bbox=True,
+        pages=[1, 2],
+        split_pages=False,
+        extract_math=True,
+        extract_figures=True,
+    )
+
+
+def test_loader_split_pages_produces_per_page_documents(tmp_path):
+    from unittest.mock import patch
+
+    sample = tmp_path / "sample.pdf"
+    sample.write_bytes(b"%PDF-1.4\n")
+
+    loader = PaperPilotLoader(str(sample), split_pages=True)
+    with (
+        patch("paperpilot.info_bytes", return_value={"page_count": 2}),
+        patch("paperpilot.to_markdown", return_value=["# Page 1", "# Page 2"]),
+    ):
+        docs = loader.load()
+
+    assert len(docs) == 2
+    assert docs[0].page_content == "# Page 1"
+    assert docs[0].metadata["page"] == 1
+    assert docs[1].page_content == "# Page 2"
+    assert docs[1].metadata["page"] == 2

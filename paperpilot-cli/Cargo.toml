@@ -1,9 +1,17 @@
 [package]
 name = "paperpilot-cli"
-version = "0.14.0"
+version = "0.15.0"
 edition = "2024"
-
 default-run = "paperpilot-cli"
+repository = "https://github.com/PaperPilot-PDF/PaperPilot"
+
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-v{ version }-{ target }{ archive-suffix }"
+bin-dir = "{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-fmt = "zip"
 
 [[bin]]
 name = "paperpilot-cli"
@@ -14,7 +22,7 @@ name = "paperpilot"
 path = "src/bin/paperpilot.rs"
 
 [dependencies]
-paperpilot-nlp = { path = "../paperpilot-nlp" }
+paperpilot-nlp = { version = "0.15.0", path = "../paperpilot-nlp" }
 clap = { version = "4.5", features = ["derive", "env"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
 serde = { version = "1.0", features = ["derive"] }
@@ -29,12 +37,12 @@ env_logger = "0.11"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 
-paperpilot-core = { path = "../paperpilot-core" }
-paperpilot-pdf = { path = "../paperpilot-pdf", optional = true }
+paperpilot-core = { version = "0.15.0", path = "../paperpilot-core" }
+paperpilot-pdf = { version = "0.15.0", path = "../paperpilot-pdf", optional = true }
 hmac = "0.13.0"
 sha2 = "0.11.0"
 hex = "0.4.3"
-paperpilot-gateway = { path = "../paperpilot-gateway", optional = true }
+paperpilot-gateway = { version = "0.15.0", path = "../paperpilot-gateway", optional = true }
 tokio = { version = "1.53.1", features = ["rt-multi-thread", "macros", "signal"] }
 notify = "6.1"
 clap_complete = "4.6.11"

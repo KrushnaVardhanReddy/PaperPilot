@@ -25,6 +25,8 @@ pub struct ToTreeOptions {
     pub format: String,
     #[serde(default)]
     pub include_bbox: bool,
+    #[serde(default)]
+    pub include_counts: bool,
 }
 
 fn default_preview_chars() -> usize {
@@ -43,6 +45,7 @@ impl Default for ToTreeOptions {
             preview_chars: default_preview_chars(),
             format: default_format(),
             include_bbox: false,
+            include_counts: false,
         }
     }
 }
@@ -61,6 +64,12 @@ pub struct TreeNode {
     pub content: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bbox: Option<BBox>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub equation_count: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub table_count: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub figure_count: Option<usize>,
     #[serde(default)]
     pub children: Vec<TreeNode>,
 }
@@ -168,6 +177,11 @@ fn build_document_tree(
     if options.include_bbox {
         populate_node_bboxes(doc, &mut nodes);
     }
+    if options.include_counts {
+        if let Some(bytes) = input_bytes {
+            populate_node_counts(bytes, &mut nodes);
+        }
+    }
     if let Some(max_depth) = options.max_depth {
         prune_depth(&mut nodes, max_depth, 1);
     }
@@ -243,6 +257,9 @@ fn bookmarks_to_nodes(items: &[BookmarkItem], prefix: &str, total_pages: u32) ->
                 preview: None,
                 content: None,
                 bbox: None,
+                equation_count: None,
+                table_count: None,
+                figure_count: None,
                 children,
             }
         })
@@ -275,6 +292,9 @@ fn headings_to_nodes(page_texts: &[String], doc_title: &str, total_pages: u32) -
             preview: None,
             content: None,
             bbox: None,
+            equation_count: None,
+            table_count: None,
+            figure_count: None,
             children: Vec::new(),
         }];
     }
@@ -312,6 +332,9 @@ fn headings_to_nodes(page_texts: &[String], doc_title: &str, total_pages: u32) -
             preview: None,
             content: None,
             bbox: None,
+            equation_count: None,
+            table_count: None,
+            figure_count: None,
             children: Vec::new(),
         };
         stack.push((level, node));
@@ -377,6 +400,54 @@ fn populate_node_bboxes(doc: &Document, nodes: &mut [TreeNode]) {
     for node in nodes.iter_mut() {
         node.bbox = Some(page_media_box(doc, node.start_page));
         populate_node_bboxes(doc, &mut node.children);
+    }
+}
+
+fn populate_node_counts(bytes: &[u8], nodes: &mut [TreeNode]) {
+    use std::collections::HashMap;
+
+    let mut eq_by_page: HashMap<u32, usize> = HashMap::new();
+    if let Ok(eqs) = crate::operations::math_latex::extract_equations_bytes(bytes, None) {
+        for eq in eqs {
+            *eq_by_page.entry(eq.page).or_insert(0) += 1;
+        }
+    }
+
+    let mut fig_by_page: HashMap<u32, usize> = HashMap::new();
+    if let Ok(figs) = crate::operations::figure_captions::extract_figure_captions_bytes(bytes) {
+        for fig in figs {
+            *fig_by_page.entry(fig.page).or_insert(0) += 1;
+        }
+    }
+
+    let mut tbl_by_page: HashMap<u32, usize> = HashMap::new();
+    if let Ok(res) = crate::operations::table::extract_tables_bytes(
+        bytes,
+        &crate::operations::table::TableExtractOptions::default(),
+    ) {
+        for tbl in res.tables {
+            *tbl_by_page.entry(tbl.page).or_insert(0) += 1;
+        }
+    }
+
+    assign_node_counts(nodes, &eq_by_page, &tbl_by_page, &fig_by_page);
+}
+
+fn assign_node_counts(
+    nodes: &mut [TreeNode],
+    eq_by_page: &std::collections::HashMap<u32, usize>,
+    tbl_by_page: &std::collections::HashMap<u32, usize>,
+    fig_by_page: &std::collections::HashMap<u32, usize>,
+) {
+    for node in nodes.iter_mut() {
+        let range = node.start_page..=node.end_page.max(node.start_page);
+        let eq_sum: usize = range.clone().filter_map(|p| eq_by_page.get(&p)).sum();
+        let tbl_sum: usize = range.clone().filter_map(|p| tbl_by_page.get(&p)).sum();
+        let fig_sum: usize = range.filter_map(|p| fig_by_page.get(&p)).sum();
+        node.equation_count = Some(eq_sum);
+        node.table_count = Some(tbl_sum);
+        node.figure_count = Some(fig_sum);
+        assign_node_counts(&mut node.children, eq_by_page, tbl_by_page, fig_by_page);
     }
 }
 
@@ -810,5 +881,33 @@ mod tests {
                 titles
             );
         }
+    }
+
+    #[test]
+    fn test_to_tree_include_counts_populates_node_counts() {
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../tests/fixtures/math/1706.03762.pdf");
+        let bytes = std::fs::read(&fixture).unwrap();
+
+        let default_out = to_tree_bytes(&bytes, &ToTreeOptions::default()).unwrap();
+        let default_json: serde_json::Value = serde_json::from_slice(&default_out).unwrap();
+        assert!(
+            default_json["nodes"][0].get("equation_count").is_none(),
+            "equation_count must be omitted when include_counts=false"
+        );
+
+        let opts = ToTreeOptions {
+            include_counts: true,
+            ..Default::default()
+        };
+        let out = to_tree_bytes(&bytes, &opts).unwrap();
+        let tree: DocumentTree = serde_json::from_slice(&out).unwrap();
+        assert!(!tree.nodes.is_empty());
+        assert!(
+            tree.nodes
+                .iter()
+                .all(|n| n.equation_count.is_some() && n.table_count.is_some() && n.figure_count.is_some()),
+            "all nodes must have equation_count, table_count, and figure_count when include_counts=true"
+        );
     }
 }

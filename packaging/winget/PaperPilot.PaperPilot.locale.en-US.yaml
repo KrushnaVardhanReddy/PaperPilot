@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
 
 PackageIdentifier: PaperPilot.PaperPilot
-PackageVersion: 0.6.0
+PackageVersion: 0.15.0
 PackageLocale: en-US
 Publisher: PaperPilot
 PublisherUrl: https://usepaperpilot.com
@@ -28,6 +28,6 @@ Tags:
   - editor
   - privacy
   - open-source
-ReleaseNotesUrl: https://github.com/KrushnaVardhanReddy/PaperPilot/releases/tag/v0.6.0
+ReleaseNotesUrl: https://github.com/KrushnaVardhanReddy/PaperPilot/releases/tag/v0.15.0
 ManifestType: defaultLocale
 ManifestVersion: 1.6.0

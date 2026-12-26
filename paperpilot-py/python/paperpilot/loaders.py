@@ -69,6 +69,11 @@ class PaperPilotLoader(_BaseLoader):
         overlap: int = 50,
         glob: str = "**/*",
         recursive: bool = True,
+        include_bbox: bool = False,
+        pages: list[int] | None = None,
+        split_pages: bool = False,
+        extract_math: bool = False,
+        extract_figures: bool = False,
     ) -> None:
         _validate_mode(mode)
         self.file_path = str(file_path)
@@ -77,6 +82,11 @@ class PaperPilotLoader(_BaseLoader):
         self.overlap = overlap
         self.glob = glob
         self.recursive = recursive
+        self.include_bbox = include_bbox
+        self.pages = pages
+        self.split_pages = split_pages
+        self.extract_math = extract_math
+        self.extract_figures = extract_figures
 
     def lazy_load(self) -> Iterator[Any]:
         path = Path(self.file_path)
@@ -88,6 +98,15 @@ class PaperPilotLoader(_BaseLoader):
                 mode=self.mode,
                 max_tokens=self.max_tokens,
                 overlap=self.overlap,
+                include_bbox=self.include_bbox,
+                pages=(
+                    ",".join(str(p) for p in self.pages)
+                    if isinstance(self.pages, (list, tuple))
+                    else self.pages
+                ),
+                split_pages=self.split_pages,
+                extract_math=self.extract_math,
+                extract_figures=self.extract_figures,
             ).lazy_load()
             return
 
@@ -104,8 +123,27 @@ class PaperPilotLoader(_BaseLoader):
         kwargs: dict[str, Any] = {"format": fmt} if fmt is not None else {}
 
         if self.mode == "markdown":
-            text = paperpilot.to_markdown(data, **kwargs)
-            yield Document(page_content=text, metadata=base_meta)
+            result = paperpilot.to_markdown(
+                data,
+                **kwargs,
+                include_bbox=self.include_bbox,
+                pages=(
+                    ",".join(str(p) for p in self.pages)
+                    if isinstance(self.pages, (list, tuple))
+                    else self.pages
+                ),
+                split_pages=self.split_pages,
+                extract_math=self.extract_math,
+                extract_figures=self.extract_figures,
+            )
+            if isinstance(result, list):
+                for idx, page_md in enumerate(result, start=1):
+                    yield Document(
+                        page_content=page_md,
+                        metadata={**base_meta, "page": idx},
+                    )
+            else:
+                yield Document(page_content=result, metadata=base_meta)
             return
         if self.mode == "text":
             if fmt == "pdf":
@@ -146,6 +184,11 @@ class PaperPilotDirectoryLoader(_BaseLoader):
         mode: str = "markdown",
         max_tokens: int = 512,
         overlap: int = 50,
+        include_bbox: bool = False,
+        pages: list[int] | None = None,
+        split_pages: bool = False,
+        extract_math: bool = False,
+        extract_figures: bool = False,
     ) -> None:
         _validate_mode(mode)
         self.path = Path(path)
@@ -154,6 +197,11 @@ class PaperPilotDirectoryLoader(_BaseLoader):
         self.mode = mode
         self.max_tokens = max_tokens
         self.overlap = overlap
+        self.include_bbox = include_bbox
+        self.pages = pages
+        self.split_pages = split_pages
+        self.extract_math = extract_math
+        self.extract_figures = extract_figures
 
     def _iter_files(self) -> list[Path]:
         if not self.path.exists():
@@ -185,6 +233,15 @@ class PaperPilotDirectoryLoader(_BaseLoader):
                 mode=self.mode,
                 max_tokens=self.max_tokens,
                 overlap=self.overlap,
+                include_bbox=self.include_bbox,
+                pages=(
+                    ",".join(str(p) for p in self.pages)
+                    if isinstance(self.pages, (list, tuple))
+                    else self.pages
+                ),
+                split_pages=self.split_pages,
+                extract_math=self.extract_math,
+                extract_figures=self.extract_figures,
             ).lazy_load()
 
     def load(self) -> list[Any]:
