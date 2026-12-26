@@ -44,3 +44,27 @@ redacted = paperpilot.redact(pdf, terms=["SSN", "Confidential"], overlay_text="[
 with open("redacted.pdf", "wb") as f:
     f.write(redacted)
 ```
+
+---
+
+### Redaction with Summary (`redact_with_summary`)
+
+```python
+redact_with_summary(pdf: bytes, terms: list[str], overlay_text: str | None = None) -> tuple[bytes, str]
+```
+
+Redacts the specified terms and returns `(redacted_pdf_bytes, summary_text)` with a plain-language **"what was found and removed"** summary and a reminder to do a quick visual check before sharing:
+
+```python
+import paperpilot
+
+with open("certificate.pdf", "rb") as f:
+    pdf = f.read()
+
+redacted, summary_json = paperpilot.redact_with_summary(pdf, terms=["123-45-6789", "alice@example.com"], overlay_text="[REDACTED]")
+print(summary_json)
+# {"total_redacted":2,"categories":{"Email":1,"SSN":1},"note":"Note: Automated redaction may miss unusual or non-standard formats. Please do a quick visual check before sharing."}
+
+with open("certificate_redacted.pdf", "wb") as f:
+    f.write(redacted)
+```

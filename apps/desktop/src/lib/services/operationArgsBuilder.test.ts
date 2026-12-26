@@ -290,6 +290,22 @@ describe('operationArgsBuilder', () => {
         });
     });
 
+    it('builds args for pdf_to_markdown with markdownPages, extractMath, and extractFigures', async () => {
+        const args = await buildOperationArgs('pdf_to_markdown', {
+            ...defaultContext,
+            markdownPages: '1-3',
+            extractMath: true,
+            extractFigures: true
+        });
+        expect(args).toEqual({
+            input: '/docs/test.pdf',
+            output: '/docs/test.md',
+            pages: '1-3',
+            extract_math: true,
+            extract_figures: true
+        });
+    });
+
     it('builds args for pdf_attachments', async () => {
         const args = await buildOperationArgs('pdf_attachments', defaultContext);
         expect(args).toEqual({
@@ -682,6 +698,18 @@ describe('operationArgsBuilder', () => {
         expect(args).toEqual({
             input: '/docs/test.pdf',
             output: '/docs/test_tree.json'
+        });
+    });
+
+    it('builds args for to_tree with includeCounts', async () => {
+        const args = await buildOperationArgs('to_tree', {
+            ...defaultContext,
+            includeCounts: true
+        });
+        expect(args).toEqual({
+            input: '/docs/test.pdf',
+            output: '/docs/test_tree.json',
+            include_counts: true
         });
     });
 

@@ -106,6 +106,84 @@ pub fn run_extract_text_bytes(
         .collect()
 }
 
+/// Extracts per-page Markdown and detects document-wide repeating margin
+/// header/footer patterns (digit-normalized) across 3+ pages.
+pub(crate) fn run_extract_text_bytes_with_repeating(
+    input_bytes: &[u8],
+    pages: Option<&[u32]>,
+) -> OperationResult<(Vec<String>, std::collections::HashSet<String>)> {
+    let mut pdf = pdf_oxide::api::Pdf::from_bytes(input_bytes.to_vec())
+        .map_err(|error| PdfError::ParseError(error.to_string()))?;
+    if pdf
+        .editor()
+        .is_some_and(|editor| editor.source().is_encrypted() && !editor.source().is_authenticated())
+    {
+        return Err(PdfError::InvalidInput(
+            "Unlock the encrypted PDF before extracting text".to_owned(),
+        ));
+    }
+    let page_count = pdf
+        .page_count()
+        .map_err(|error| PdfError::ParseError(error.to_string()))?;
+    let target_pages: Vec<u32> = match pages {
+        Some(pages) => pages
+            .iter()
+            .copied()
+            .filter(|&page| page >= 1 && page as usize <= page_count)
+            .collect(),
+        None => (1..=page_count as u32).collect(),
+    };
+
+    let mut md_pages: Vec<String> = target_pages
+        .iter()
+        .map(|&page| {
+            pdf.to_markdown((page - 1) as usize).map_err(|error| {
+                PdfError::Other(format!("Failed to extract text from page {page}: {error}"))
+            })
+        })
+        .collect::<OperationResult<Vec<String>>>()?;
+
+    let repeating = std::collections::HashSet::new();
+    if target_pages.len() >= 3 {
+        let mut pages_for_repeating = Vec::with_capacity(target_pages.len());
+        for &page in &target_pages {
+            let spans = pdf.extract_spans((page - 1) as usize).unwrap_or_default();
+            let layout_spans: Vec<crate::operations::xycut::LayoutSpan> = spans
+                .iter()
+                .map(|s| crate::operations::xycut::LayoutSpan {
+                    x: s.bbox.x,
+                    y: s.bbox.y,
+                    width: s.bbox.width,
+                    height: s.bbox.height,
+                    font_size: s.font_size,
+                    text: s.text.clone(),
+                })
+                .collect();
+            let page_height = layout_spans
+                .iter()
+                .map(|s| s.y + s.height)
+                .fold(792.0_f32, f32::max);
+            pages_for_repeating.push((layout_spans, page_height));
+        }
+        let repeating_with_y =
+            crate::operations::xycut::detect_repeating_margin_headers_footers(&pages_for_repeating);
+        if !repeating_with_y.is_empty() {
+            md_pages = pages_for_repeating
+                .iter()
+                .map(|(layout_spans, page_height)| {
+                    crate::operations::xycut::order_page_spans_to_markdown_with_repeating(
+                        layout_spans,
+                        *page_height,
+                        &repeating_with_y,
+                    )
+                })
+                .collect();
+        }
+    }
+
+    Ok((md_pages, repeating))
+}
+
 pub struct ExtractTextOperation {
     pub pages: Option<Vec<u32>>,
     pub extracted_text: Arc<Mutex<Option<Vec<String>>>>,

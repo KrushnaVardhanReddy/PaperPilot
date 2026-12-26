@@ -11,7 +11,8 @@ pub fn handle_compress(
     let op =
         paperpilot_pdf::operations::compress::CompressOperation::new(Some(quality.to_string()));
     op.execute(&mut doc)?;
-    doc.save(output)
+    doc.save(output)?;
+    Ok(())
 }
 
 pub fn handle_repair(input: &std::path::Path, output: &std::path::Path) -> OperationResult<()> {
@@ -66,7 +67,8 @@ pub fn handle_linearize(input: &std::path::Path, output: &std::path::Path) -> Op
     let mut doc = super::load_document(input)?;
     let op = paperpilot_pdf::operations::linearize::LinearizeOperation::new();
     op.execute(&mut doc)?;
-    doc.save(output)
+    doc.save(output)?;
+    Ok(())
 }
 
 pub fn handle_encrypt(
@@ -81,7 +83,8 @@ pub fn handle_encrypt(
         owner_password: owner_password.clone(),
     };
     op.execute(&mut doc)?;
-    doc.save(output)
+    doc.save(output)?;
+    Ok(())
 }
 
 pub fn handle_decrypt(
@@ -92,7 +95,8 @@ pub fn handle_decrypt(
     let mut doc = super::load_document(input)?;
     let op = paperpilot_pdf::operations::decrypt::DecryptOperation::new(password.clone());
     op.execute(&mut doc)?;
-    doc.save(output)
+    doc.save(output)?;
+    Ok(())
 }
 
 pub fn handle_watermark(
@@ -111,7 +115,8 @@ pub fn handle_watermark(
     op.color = color;
     op.font_size = font_size;
     op.execute(&mut doc)?;
-    doc.save(output)
+    doc.save(output)?;
+    Ok(())
 }
 
 pub fn handle_redact(
@@ -123,6 +128,7 @@ pub fn handle_redact(
     regex: Option<&str>,
     overlay_text: Option<&str>,
     occurrence: Option<&str>,
+    detail: bool,
     output: &std::path::Path,
 ) -> OperationResult<()> {
     let mut doc = super::load_document(input)?;
@@ -194,8 +200,9 @@ pub fn handle_redact(
         redact_op
     };
 
-    op.execute(&mut doc)?;
-    doc.save(output)
+    let _summary = op.execute_with_summary(&mut doc, detail)?;
+    doc.save(output)?;
+    Ok(())
 }
 
 pub fn handle_metadata(
@@ -213,7 +220,8 @@ pub fn handle_metadata(
     op.subject = subject.clone();
     op.keywords = keywords.clone();
     op.execute(&mut doc)?;
-    doc.save(output)
+    doc.save(output)?;
+    Ok(())
 }
 
 pub fn handle_signature(
@@ -224,21 +232,24 @@ pub fn handle_signature(
     let mut doc = super::load_document(input)?;
     let op = paperpilot_pdf::operations::signature::SignatureOperation::new();
     op.execute(&mut doc)?;
-    doc.save(output)
+    doc.save(output)?;
+    Ok(())
 }
 
 pub fn handle_flatten(input: &std::path::Path, output: &std::path::Path) -> OperationResult<()> {
     let mut doc = super::load_document(input)?;
     let op = paperpilot_pdf::operations::flatten::FlattenOperation::new();
     op.execute(&mut doc)?;
-    doc.save(output)
+    doc.save(output)?;
+    Ok(())
 }
 
 pub fn handle_pdf_a(input: &std::path::Path, output: &std::path::Path) -> OperationResult<()> {
     let mut doc = super::load_document(input)?;
     let op = paperpilot_pdf::operations::pdf_a::PdfAConversionOperation::new();
     op.execute(&mut doc)?;
-    doc.save(output)
+    doc.save(output)?;
+    Ok(())
 }
 
 pub fn handle_header_footer(
@@ -253,7 +264,8 @@ pub fn handle_header_footer(
         position.to_string(),
     );
     op.execute(&mut doc)?;
-    doc.save(output)
+    doc.save(output)?;
+    Ok(())
 }
 
 pub fn handle_bates(
@@ -271,7 +283,8 @@ pub fn handle_bates(
     )
     .with_position(position);
     op.execute(&mut doc)?;
-    doc.save(output)
+    doc.save(output)?;
+    Ok(())
 }
 
 pub fn handle_page_numbers(
@@ -285,5 +298,6 @@ pub fn handle_page_numbers(
         "Page {n} of {total}".to_string(),
     );
     op.execute(&mut doc)?;
-    doc.save(output)
+    doc.save(output)?;
+    Ok(())
 }

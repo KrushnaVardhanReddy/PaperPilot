@@ -107,3 +107,52 @@ def test_load_data_rag(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     assert docs[1].text == "chunk 2"
     assert docs[0].metadata["chunk_index"] == 0
     assert docs[1].metadata["chunk_index"] == 1
+
+
+def test_load_data_forwards_v015_options(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _ensure_fake_llama_index(monkeypatch)
+    from llama_index.readers.paperpilot import PaperPilotReader
+
+    sample = tmp_path / "sample.pdf"
+    sample.write_bytes(b"%PDF-1.4\n")
+
+    reader = PaperPilotReader(
+        mode="markdown",
+        include_bbox=True,
+        pages=[1],
+        split_pages=False,
+        extract_math=True,
+        extract_figures=True,
+    )
+    with patch("paperpilot.document_to_markdown", return_value="# Math\n$$E=mc^2$$") as mock_md:
+        docs = reader.load_data(sample)
+
+    assert len(docs) == 1
+    assert "$$E=mc^2$$" in docs[0].text
+    mock_md.assert_called_once_with(
+        b"%PDF-1.4\n",
+        format=None,
+        include_bbox=True,
+        pages="1",
+        split_pages=False,
+        extract_math=True,
+        extract_figures=True,
+    )
+
+
+def test_load_data_split_pages(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _ensure_fake_llama_index(monkeypatch)
+    from llama_index.readers.paperpilot import PaperPilotReader
+
+    sample = tmp_path / "sample.pdf"
+    sample.write_bytes(b"%PDF-1.4\n")
+
+    reader = PaperPilotReader(mode="markdown", split_pages=True)
+    with patch("paperpilot.document_to_markdown", return_value=["Page 1", "Page 2"]):
+        docs = reader.load_data(sample)
+
+    assert len(docs) == 2
+    assert docs[0].text == "Page 1"
+    assert docs[0].metadata["page"] == 1
+    assert docs[1].text == "Page 2"
+    assert docs[1].metadata["page"] == 2

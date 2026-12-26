@@ -61,3 +61,8 @@ curl -s -X POST http://127.0.0.1:7823/api/v1/pdf/to-tree \
     "output": "tests/e2e_fixtures/out/penta_e2e/to_tree_out.json"
   }'
 ```
+
+---
+
+### Options
+- `include_counts` (`bool`, default: `false`): *(v0.15.0+, Spec 220)* When `true`, populates `equation_count`, `table_count`, and `figure_count` on each tree node for its page range.

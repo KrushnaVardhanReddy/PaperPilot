@@ -3,7 +3,7 @@
 //! Supports PDF, DOCX, PPTX, XLSX, HTML, and EPUB via magic-byte / ZIP-entry
 //! auto-detection or an explicit `format` hint.
 
-use crate::operations::extract_text::run_extract_text_bytes;
+use crate::operations::extract_text::run_extract_text_bytes_with_repeating;
 pub use crate::operations::pdf_chunk::{chunk_pdf_bytes, ChunkOptions, ChunkResult, DocumentChunk};
 use paperpilot_core::error::{OperationResult, PdfError};
 use scraper::{ElementRef, Html, Selector};
@@ -229,18 +229,42 @@ pub fn to_markdown_with_full_options(
     extract_math: bool,
     extract_figures: bool,
 ) -> OperationResult<String> {
-    let mut markdown = to_markdown_bytes(data, format_hint)?;
+    to_markdown_with_page_options(
+        data,
+        format_hint,
+        None,
+        include_bbox,
+        extract_math,
+        extract_figures,
+    )
+}
+
+pub fn to_markdown_with_page_options(
+    data: &[u8],
+    format_hint: Option<&str>,
+    pages: Option<&[u32]>,
+    include_bbox: bool,
+    extract_math: bool,
+    extract_figures: bool,
+) -> OperationResult<String> {
+    let pages_spec: Option<String> = pages.map(|p| {
+        p.iter()
+            .map(|n| n.to_string())
+            .collect::<Vec<_>>()
+            .join(",")
+    });
+    let mut markdown = to_markdown_bytes_with_pages(data, format_hint, pages_spec.as_deref())?;
     if !include_bbox && !extract_math && !extract_figures {
         return Ok(markdown);
     }
     let fmt = detect_format(data, format_hint)?;
     let equations = if extract_math && fmt == DocumentFormat::Pdf {
-        crate::operations::math_latex::extract_equations_bytes(data, None)?
+        crate::operations::math_latex::extract_equations_bytes(data, pages)?
     } else {
         Vec::new()
     };
     let figures = if extract_figures && fmt == DocumentFormat::Pdf {
-        crate::operations::figure_captions::extract_figure_captions_bytes(data)?
+        crate::operations::figure_captions::extract_figure_captions_bytes_for_pages(data, pages)?
     } else {
         Vec::new()
     };
@@ -253,6 +277,7 @@ pub fn to_markdown_with_full_options(
         if let Ok(doc) = crate::operations::repair::RepairOperation::load_document_resilient(data) {
             let total_pages = doc.get_pages().len() as u32;
             (1..=total_pages)
+                .filter(|p| pages.map_or(true, |filter| filter.contains(p)))
                 .map(|p| crate::operations::to_tree::page_media_box(&doc, p))
                 .collect()
         } else {
@@ -328,7 +353,8 @@ pub fn to_markdown_pages_with_pages(
             } else {
                 None
             };
-            let pages = run_extract_text_bytes(data, selected_pages.as_deref())?;
+            let (pages, repeating_patterns) =
+                run_extract_text_bytes_with_repeating(data, selected_pages.as_deref())?;
             let is_first_page_included = selected_pages
                 .as_deref()
                 .map(|p| p.first() == Some(&1))
@@ -341,6 +367,9 @@ pub fn to_markdown_pages_with_pages(
                     let mut cleaned = clean_markdown_output(&p);
                     if is_multipage {
                         cleaned = strip_edge_page_numbers(&cleaned);
+                        if !repeating_patterns.is_empty() {
+                            cleaned = strip_repeating_header_lines(&cleaned, &repeating_patterns);
+                        }
                     }
                     cleaned = crate::operations::conversion::strip_arxiv_margin_stamps(&cleaned);
                     cleaned = crate::operations::conversion::dehyphenate_markdown(&cleaned);
@@ -393,6 +422,58 @@ fn strip_edge_page_numbers(page_md: &str) -> String {
     page_md
         .lines()
         .filter(|line| !is_standalone_page_number_line(line))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn strip_markdown_emphasis_and_heading(line: &str) -> &str {
+    let mut s = line.trim();
+    s = s.trim_start_matches('#').trim();
+    loop {
+        if let Some(inner) = s.strip_prefix("**").and_then(|x| x.strip_suffix("**")) {
+            s = inner.trim();
+        } else if let Some(inner) = s.strip_prefix('*').and_then(|x| x.strip_suffix('*')) {
+            s = inner.trim();
+        } else if let Some(inner) = s.strip_prefix('_').and_then(|x| x.strip_suffix('_')) {
+            s = inner.trim();
+        } else {
+            break;
+        }
+    }
+    s
+}
+
+fn matches_repeating_pattern(
+    norm: &str,
+    repeating_patterns: &std::collections::HashSet<String>,
+) -> bool {
+    if repeating_patterns.contains(norm) {
+        return true;
+    }
+    if let Some(rest) = norm.strip_prefix("# ")
+        && repeating_patterns.contains(rest.trim())
+    {
+        return true;
+    }
+    if let Some(rest) = norm.strip_suffix(" #")
+        && repeating_patterns.contains(rest.trim())
+    {
+        return true;
+    }
+    false
+}
+
+fn strip_repeating_header_lines(
+    page_md: &str,
+    repeating_patterns: &std::collections::HashSet<String>,
+) -> String {
+    page_md
+        .lines()
+        .filter(|line| {
+            let inner = strip_markdown_emphasis_and_heading(line);
+            let norm = crate::operations::xycut::normalize_digits(inner);
+            norm.is_empty() || !matches_repeating_pattern(&norm, repeating_patterns)
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -1492,6 +1573,32 @@ mod tests {
         assert!(
             figures.len() >= 2,
             "1706.03762.pdf should emit at least 2 figures"
+        );
+    }
+
+    #[test]
+    fn test_to_markdown_with_page_options_filters_math_and_figures() {
+        let pdf_bytes = include_bytes!("../../../tests/fixtures/math/1706.03762.pdf");
+        let out = to_markdown_with_page_options(
+            pdf_bytes,
+            Some("pdf"),
+            Some(&[3]),
+            true,
+            true,
+            true,
+        )
+        .unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&out).unwrap();
+        let figs = parsed["figures"].as_array().expect("figures array");
+        assert!(!figs.is_empty(), "page 3 has Figure 1");
+        assert!(
+            figs.iter().all(|f| f["page"].as_u64() == Some(3)),
+            "figures must be filtered to page 3"
+        );
+        let eqs = parsed["equations"].as_array().expect("equations array");
+        assert!(
+            eqs.iter().all(|e| e["page"].as_u64() == Some(3)),
+            "equations must be filtered to page 3"
         );
     }
 }

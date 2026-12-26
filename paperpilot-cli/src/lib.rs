@@ -1,5 +1,6 @@
 pub mod cli;
 pub mod commands;
+pub mod summary;
 
 use clap::Parser;
 use std::path::PathBuf;
@@ -59,6 +60,10 @@ struct CommandResult {
     batch: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     workflow: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    summary: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    details: Option<Vec<String>>,
 }
 
 pub fn run() {
@@ -249,22 +254,76 @@ fn run_impl() {
 
     tracing::debug!(subcommand = %op_name, "Dispatching CLI subcommand");
 
+    let (tool_summary, tool_details) = if result.is_ok() && (cli.summary || cli.detail) {
+        let (s, d) = summary::build_tool_summary_and_details(
+            &cli.command,
+            &op_name,
+            batch.is_some(),
+            workflow.is_some(),
+        );
+        (Some(s), Some(d))
+    } else {
+        (None, None)
+    };
+
+    let build_summary = |_success: bool, err: Option<&str>| -> Option<String> {
+        if !cli.summary {
+            return None;
+        }
+        Some(match err {
+            Some(e) => format!("{} failed: {}", op_name, e),
+            None => tool_summary
+                .clone()
+                .unwrap_or_else(|| format!("{} succeeded", op_name)),
+        })
+    };
+
+    let build_details = |success: bool, err: Option<&str>| -> Option<Vec<String>> {
+        if !cli.detail {
+            return None;
+        }
+        if success {
+            if let Some(d) = &tool_details {
+                return Some(d.clone());
+            }
+        }
+        let mut items = vec![
+            format!("operation={}", op_name),
+            format!("success={}", success),
+        ];
+        if let Some(e) = err {
+            items.push(format!("error={}", e));
+        }
+        if batch.is_some() {
+            items.push("mode=batch".to_string());
+        }
+        if workflow.is_some() {
+            items.push("mode=workflow".to_string());
+        }
+        Some(items)
+    };
+
     let payload = match result {
         Ok(_) => CommandResult {
             success: true,
             operation: op_name.clone(),
             error: None,
-            batch,
-            workflow,
+            batch: batch.clone(),
+            workflow: workflow.clone(),
+            summary: build_summary(true, None),
+            details: build_details(true, None),
         },
         Err(e) => {
-            tracing::error!(subcommand = %op_name, error = %e, "CLI execution failed");
+            let err_msg = e.to_string();
+            tracing::error!(subcommand = %op_name, error = %err_msg, "CLI execution failed");
             CommandResult {
                 success: false,
                 operation: op_name.clone(),
-                error: Some(e.to_string()),
-                batch,
-                workflow,
+                error: Some(err_msg.clone()),
+                batch: batch.clone(),
+                workflow: workflow.clone(),
+                summary: build_summary(false, Some(&err_msg)),
+                details: build_details(false, Some(&err_msg)),
             }
         }
     };
@@ -280,6 +339,14 @@ fn run_impl() {
                 batch["failed"],
                 batch["receipt_path"].as_str().unwrap_or("")
             );
+        }
+        if let Some(summary) = &payload.summary {
+            println!("Summary: {}", summary);
+        }
+        if let Some(details) = &payload.details {
+            for item in details {
+                println!("Detail: {}", item);
+            }
         }
         match &payload.error {
             Some(err) => error!("Operation failed: {}", err),
