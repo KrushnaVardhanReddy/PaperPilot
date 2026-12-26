@@ -1,0 +1,20 @@
+PaperPilot v0.14.0 is officially live on PyPI and npm.
+
+100% pure Rust. Zero cloud uploads. Apache-2.0.
+
+If you're building RAG pipelines, AI agents, or document workflows over academic and real-world PDFs, v0.14.0 brings major upgrades across every surface:
+
+• Formula & Math Equation Extraction to LaTeX — pure-Rust `math_latex` engine reconstructs display & inline equations, Greek/math symbols, `\sqrt{...}`, subscripts/superscripts, and equation numbers.
+• Figure & Caption Pairing — structured extraction pairing `extract_spans` captions with `lopdf` XObject bounding boxes for charts and diagrams.
+• Coordinate-Based `(x, y)` Span Table Detection — resolves borderless tables, stacked same-page tables, and multi-page academic tables with tight bounding boxes.
+• Interactive Visual Redaction & Handwritten Signature Stamp UI — draw redaction boxes directly on rendered pages with corner handles, plus Type/Draw/Upload signature adoption in Desktop.
+
+Quick install:
+pip install -U usepaperpilot
+npx -y @usepaperpilot/mcp@latest
+
+Learn more: https://usepaperpilot.com
+
+What's next? v0.15.0 is already in the works with page-aware `extract_math` & `extract_figures`, multi-box redaction, and PII redaction summaries — stay tuned!
+
+#Rust #PDF #RAG #AI #OpenSource #MCP #Python #DocumentAI #PaperPilot #LocalFirst
