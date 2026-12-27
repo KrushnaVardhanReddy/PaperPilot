@@ -50,6 +50,10 @@ pub struct ScriptModelPack {
     pub repo_dir: &'static str,
     /// Approximate combined download size in megabytes.
     pub size_mb: u32,
+    /// Optional per-pack base URL override (e.g. for community/custom HuggingFace repos
+    /// when a language is not hosted in `monkt/paddleocr-onnx`).
+    /// Overridden by `PAPERPILOT_OCR_MODEL_BASE_URL` if that env var is set.
+    pub base_url_override: Option<&'static str>,
 }
 
 impl ScriptModelPack {
@@ -59,14 +63,30 @@ impl ScriptModelPack {
             && models_dir.join(self.dict_filename).is_file()
     }
 
-    /// Construct the download URL for the recognition model using `resolve_model_base_url()`.
-    pub fn rec_url(&self) -> String {
-        self.rec_url_with_base(&resolve_model_base_url())
+    /// Resolve the effective base URL for this pack.
+    ///
+    /// Precedence: `PAPERPILOT_OCR_MODEL_BASE_URL` env var > `base_url_override` > `DEFAULT_OCR_MODEL_BASE_URL`.
+    fn effective_base_url(&self) -> String {
+        if let Ok(val) = std::env::var("PAPERPILOT_OCR_MODEL_BASE_URL") {
+            let trimmed = val.trim().trim_end_matches('/');
+            if !trimmed.is_empty() {
+                return trimmed.to_string();
+            }
+        }
+        if let Some(override_url) = self.base_url_override {
+            return override_url.trim().trim_end_matches('/').to_string();
+        }
+        DEFAULT_OCR_MODEL_BASE_URL.to_string()
     }
 
-    /// Construct the download URL for the dictionary file using `resolve_model_base_url()`.
+    /// Construct the download URL for the recognition model.
+    pub fn rec_url(&self) -> String {
+        self.rec_url_with_base(&self.effective_base_url())
+    }
+
+    /// Construct the download URL for the dictionary file.
     pub fn dict_url(&self) -> String {
-        self.dict_url_with_base(&resolve_model_base_url())
+        self.dict_url_with_base(&self.effective_base_url())
     }
 
     /// Construct the download URL for the recognition model using an explicit base URL.
@@ -220,6 +240,7 @@ pub static SCRIPT_MODEL_PACKS: &[ScriptModelPack] = &[
         dict_filename: "dict_hi.txt",
         repo_dir: "hindi",
         size_mb: 12,
+        base_url_override: None,
     },
     ScriptModelPack {
         code: "ar",
@@ -229,6 +250,7 @@ pub static SCRIPT_MODEL_PACKS: &[ScriptModelPack] = &[
         dict_filename: "dict_ar.txt",
         repo_dir: "arabic",
         size_mb: 12,
+        base_url_override: None,
     },
     ScriptModelPack {
         code: "ko",
@@ -238,6 +260,7 @@ pub static SCRIPT_MODEL_PACKS: &[ScriptModelPack] = &[
         dict_filename: "dict_ko.txt",
         repo_dir: "korean",
         size_mb: 14,
+        base_url_override: None,
     },
     ScriptModelPack {
         code: "ja",
@@ -247,6 +270,7 @@ pub static SCRIPT_MODEL_PACKS: &[ScriptModelPack] = &[
         dict_filename: "dict_ja.txt",
         repo_dir: "chinese",
         size_mb: 15,
+        base_url_override: None,
     },
     ScriptModelPack {
         code: "cyrillic",
@@ -256,6 +280,7 @@ pub static SCRIPT_MODEL_PACKS: &[ScriptModelPack] = &[
         dict_filename: "dict_cyrillic.txt",
         repo_dir: "eslav",
         size_mb: 11,
+        base_url_override: None,
     },
     ScriptModelPack {
         code: "latin",
@@ -265,6 +290,7 @@ pub static SCRIPT_MODEL_PACKS: &[ScriptModelPack] = &[
         dict_filename: "dict_latin.txt",
         repo_dir: "latin",
         size_mb: 10,
+        base_url_override: None,
     },
     ScriptModelPack {
         code: "te",
@@ -274,6 +300,7 @@ pub static SCRIPT_MODEL_PACKS: &[ScriptModelPack] = &[
         dict_filename: "dict_te.txt",
         repo_dir: "telugu",
         size_mb: 12,
+        base_url_override: None,
     },
     ScriptModelPack {
         code: "ta",
@@ -283,6 +310,7 @@ pub static SCRIPT_MODEL_PACKS: &[ScriptModelPack] = &[
         dict_filename: "dict_ta.txt",
         repo_dir: "tamil",
         size_mb: 12,
+        base_url_override: None,
     },
     ScriptModelPack {
         code: "th",
@@ -292,6 +320,7 @@ pub static SCRIPT_MODEL_PACKS: &[ScriptModelPack] = &[
         dict_filename: "dict_th.txt",
         repo_dir: "thai",
         size_mb: 12,
+        base_url_override: None,
     },
     ScriptModelPack {
         code: "el",
@@ -301,6 +330,7 @@ pub static SCRIPT_MODEL_PACKS: &[ScriptModelPack] = &[
         dict_filename: "dict_el.txt",
         repo_dir: "greek",
         size_mb: 11,
+        base_url_override: None,
     },
 ];
 
@@ -462,5 +492,46 @@ mod tests {
         assert!(ScriptManifest::clear(dir.path()).expect("clear manifest"));
         assert!(!ScriptManifest::clear(dir.path()).expect("clear again"));
         assert!(ScriptManifest::load(dir.path()).is_none());
+    }
+
+    #[test]
+    fn test_base_url_override() {
+        let prev = std::env::var("PAPERPILOT_OCR_MODEL_BASE_URL").ok();
+        unsafe {
+            std::env::remove_var("PAPERPILOT_OCR_MODEL_BASE_URL");
+        }
+        let custom_pack = ScriptModelPack {
+            code: "bn",
+            name: "Bengali",
+            script: "Bengali",
+            rec_filename: "rec_bn.onnx",
+            dict_filename: "dict_bn.txt",
+            repo_dir: "bengali",
+            size_mb: 12,
+            base_url_override: Some("https://huggingface.co/paperpilot/paddleocr-extra/resolve/main/languages/"),
+        };
+        assert_eq!(
+            custom_pack.rec_url(),
+            "https://huggingface.co/paperpilot/paddleocr-extra/resolve/main/languages/bengali/rec.onnx"
+        );
+        assert_eq!(
+            custom_pack.dict_url(),
+            "https://huggingface.co/paperpilot/paddleocr-extra/resolve/main/languages/bengali/dict.txt"
+        );
+
+        unsafe {
+            std::env::set_var("PAPERPILOT_OCR_MODEL_BASE_URL", "https://mirror.local/ocr");
+        }
+        assert_eq!(
+            custom_pack.rec_url(),
+            "https://mirror.local/ocr/bengali/rec.onnx"
+        );
+
+        unsafe {
+            match prev {
+                Some(v) => std::env::set_var("PAPERPILOT_OCR_MODEL_BASE_URL", v),
+                None => std::env::remove_var("PAPERPILOT_OCR_MODEL_BASE_URL"),
+            }
+        }
     }
 }
