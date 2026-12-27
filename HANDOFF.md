@@ -4,7 +4,10 @@
 > Start any new agent or human session by reading this document.  
 > **Date of Last Update:** December 22, 2026
 >
-> **Active Target (Milestone: `v0.14.0` — Active; `v0.13.0` Released):**
+> **Active Target (Milestone: `v0.16.0` — Complete; Branch: `feature/v0.16.0`):**
+> - **`v0.16.0` Completed (Phase 6.8)**: Mixed-Language / Multi-Script OCR (`OcrsBackend`), Scanned-PDF OCR Fallback, and Public Accuracy & Speed Benchmarks (Spec 224).
+>
+> **Previous Milestone (`v0.14.0` — Active; `v0.13.0` Released):**
 > 1. **`v0.13.0` Released & Verified**: Full `include_bbox` parity (Spec 200), self-healing PDF loading (Spec 201), Web Studio sample gallery (Spec 202), interactive visual preview (Spec 203), complex table reconstruction (Spec 204), initial Issue #428 fixes (Spec 205), live download breakdown popover (Spec 206), `pdf_ua_lint` (Spec 198), `pdf_fingerprint` (Spec 199), bounded-memory `pdf_diff`, `extract_tables` ~15.7× speedup, and 101/101 Desktop E2E tools passing.
 > 2. **`v0.14.0` In Progress (Branch: `release/v0.14.0`)**:
 >    - ✅ **Spec 207 (`table_coords.rs`) — Coordinate-Based `(x, y)` Span Table Detector**: Pure-Rust detector wired into `table.rs` with per-page refinement, `is_finite()` guards, `include_bbox`-gated identical-bbox replacement, prose edge-band trimming, and real CLI E2E verification passing all Issue #428 cases (`2201.09044.pdf` p9/p10/`9-10` and `2109.15103.pdf` p7). `paperpilot-pdf --lib`: **305/305 passing**.

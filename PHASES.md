@@ -134,8 +134,10 @@
     - **Public Accuracy & Speed Benchmarks (`v0.16.0` / Spec 224)**: Reproducible precision/recall/speed suite vs Docling, Marker, PyMuPDF4LLM, and Unstructured.
     - **Schema-Guided JSON Extraction & Chart Understanding**: Direct JSON-schema `extract` API and chart/graph interpretation.
 
-- **Phase 6.8 (`v0.16.0` — Planned)**:
-  - **Mixed-Language / Multi-Script OCR**: Investigate and add multi-language / mixed-script OCR support in `OcrsBackend` (e.g., on-demand script-specific models or multilingual recognition models for documents mixing English headings with regional scripts, Discussion #411).
+- **Phase 6.8 (`v0.16.0` — COMPLETE)**:
+  - ✅ **Mixed-Language / Multi-Script OCR**: Multi-language / mixed-script OCR support in `OcrsBackend` (on-demand script-specific / multilingual recognition models for documents mixing English headings with regional scripts, Discussion #411).
+  - ✅ **Scanned-PDF OCR Fallback**: Pure-Rust OCR fallback for image-only / scanned PDFs.
+  - ✅ **Public Accuracy & Speed Benchmarks (`v0.16.0` / Spec 224)**: Reproducible precision/recall/speed suite vs Docling, Marker, PyMuPDF4LLM, and Unstructured.
 
 For session handoff, checklist, and developer guides, see [`HANDOFF.md`](file:///home/krushna/Project/PaperPilot/HANDOFF.md).
 
