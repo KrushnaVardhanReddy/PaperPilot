@@ -8,6 +8,7 @@ pub fn handle_to_tree_command(
     include_content: bool,
     format: &str,
     include_bbox: bool,
+    include_counts: bool,
 ) -> Result<(), PdfError> {
     let input_bytes = std::fs::read(input).map_err(PdfError::IoError)?;
 
@@ -16,6 +17,7 @@ pub fn handle_to_tree_command(
         include_content,
         format: format.to_string(),
         include_bbox,
+        include_counts,
         ..Default::default()
     };
 

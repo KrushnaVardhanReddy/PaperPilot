@@ -1,4 +1,11 @@
 <script lang="ts">
+  import {
+    addRedactBox,
+    deleteRedactBox,
+    hitTestRedactBox,
+    type RedactRect
+  } from '../lib/redactBoxes';
+
   export type PreviewMode = 'rotate' | 'watermark' | 'bates' | 'redact';
   export type BatesPosition = 'bottom-center' | 'bottom-right' | 'top-center' | 'top-right';
 
@@ -16,8 +23,12 @@
     redactY?: number;
     redactW?: number;
     redactH?: number;
+    redactBoxes?: RedactRect[];
+    selectedRedactIndex?: number;
     imageFile?: File | null;
     onRedactChange?: (rect: { x: number; y: number; w: number; h: number }) => void;
+    onRedactBoxesChange?: (boxes: RedactRect[], selectedIndex: number) => void;
+    onSelectedRedactIndexChange?: (index: number) => void;
     onImageReady?: (ready: boolean) => void;
     onImageError?: (hasError: boolean) => void;
     onDragChange?: (dragging: boolean) => void;
@@ -37,8 +48,12 @@
     redactY = 50,
     redactW = 200,
     redactH = 100,
+    redactBoxes,
+    selectedRedactIndex = -1,
     imageFile = null,
     onRedactChange,
+    onRedactBoxesChange,
+    onSelectedRedactIndexChange,
     onImageReady,
     onImageError,
     onDragChange
@@ -173,15 +188,32 @@
       ctx.drawImage(loadedImage, bounds.dx, bounds.dy, bounds.drawW, bounds.drawH);
 
       if (showAfter) {
-        const activeRect = isDragging
-          ? getNormalizedRect(dragStartX, dragStartY, dragCurrX, dragCurrY, bounds.maxW, bounds.maxH)
-          : { x: redactX, y: redactY, w: redactW, h: redactH };
-        const bx = bounds.dx + activeRect.x * bounds.scaleX;
-        const by = bounds.dy + activeRect.y * bounds.scaleY;
-        const bw = Math.max(0, activeRect.w * bounds.scaleX);
-        const bh = Math.max(0, activeRect.h * bounds.scaleY);
-
-        drawRedactSelection(ctx, bx, by, bw, bh);
+        const boxes = getEffectiveRedactBoxes();
+        for (let i = 0; i < boxes.length; i++) {
+          const b = boxes[i];
+          const isSelected = redactBoxes ? i === selectedRedactIndex : true;
+          drawRedactSelection(
+            ctx,
+            bounds.dx + b.x * bounds.scaleX,
+            bounds.dy + b.y * bounds.scaleY,
+            Math.max(0, b.w * bounds.scaleX),
+            Math.max(0, b.h * bounds.scaleY),
+            isSelected,
+            false
+          );
+        }
+        if (isDragging) {
+          const dragRect = getNormalizedRect(dragStartX, dragStartY, dragCurrX, dragCurrY, bounds.maxW, bounds.maxH);
+          drawRedactSelection(
+            ctx,
+            bounds.dx + dragRect.x * bounds.scaleX,
+            bounds.dy + dragRect.y * bounds.scaleY,
+            Math.max(0, dragRect.w * bounds.scaleX),
+            Math.max(0, dragRect.h * bounds.scaleY),
+            true,
+            true
+          );
+        }
       }
       return;
     }
@@ -261,17 +293,26 @@
 
     // Redact fallback wireframe overlay
     if (mode === 'redact' && showAfter) {
-      const activeRect = isDragging
-        ? getNormalizedRect(dragStartX, dragStartY, dragCurrX, dragCurrY, FALLBACK_NATURAL_W, FALLBACK_NATURAL_H)
-        : { x: redactX, y: redactY, w: redactW, h: redactH };
+      const boxes = getEffectiveRedactBoxes();
       const scaleX = pageW / FALLBACK_NATURAL_W;
       const scaleY = pageH / FALLBACK_NATURAL_H;
-      const bx = -pageW / 2 + Math.min(pageW - 2, Math.max(0, activeRect.x * scaleX));
-      const by = -pageH / 2 + Math.min(pageH - 2, Math.max(0, activeRect.y * scaleY));
-      const bw = Math.min(pageW - (bx + pageW / 2), Math.max(0, activeRect.w * scaleX));
-      const bh = Math.min(pageH - (by + pageH / 2), Math.max(0, activeRect.h * scaleY));
-
-      drawRedactSelection(ctx, bx, by, bw, bh);
+      for (let i = 0; i < boxes.length; i++) {
+        const b = boxes[i];
+        const isSelected = redactBoxes ? i === selectedRedactIndex : true;
+        const bx = -pageW / 2 + Math.min(pageW - 2, Math.max(0, b.x * scaleX));
+        const by = -pageH / 2 + Math.min(pageH - 2, Math.max(0, b.y * scaleY));
+        const bw = Math.min(pageW - (bx + pageW / 2), Math.max(0, b.w * scaleX));
+        const bh = Math.min(pageH - (by + pageH / 2), Math.max(0, b.h * scaleY));
+        drawRedactSelection(ctx, bx, by, bw, bh, isSelected, false);
+      }
+      if (isDragging) {
+        const dragRect = getNormalizedRect(dragStartX, dragStartY, dragCurrX, dragCurrY, FALLBACK_NATURAL_W, FALLBACK_NATURAL_H);
+        const bx = -pageW / 2 + Math.min(pageW - 2, Math.max(0, dragRect.x * scaleX));
+        const by = -pageH / 2 + Math.min(pageH - 2, Math.max(0, dragRect.y * scaleY));
+        const bw = Math.min(pageW - (bx + pageW / 2), Math.max(0, dragRect.w * scaleX));
+        const bh = Math.min(pageH - (by + pageH / 2), Math.max(0, dragRect.h * scaleY));
+        drawRedactSelection(ctx, bx, by, bw, bh, true, true);
+      }
     }
 
     ctx.restore();
@@ -319,16 +360,33 @@
     };
   }
 
-  function drawRedactSelection(ctx: CanvasRenderingContext2D, bx: number, by: number, bw: number, bh: number) {
+  function getEffectiveRedactBoxes(): RedactRect[] {
+    return redactBoxes ?? [{ x: redactX, y: redactY, w: redactW, h: redactH }];
+  }
+
+  function drawRedactSelection(
+    ctx: CanvasRenderingContext2D,
+    bx: number,
+    by: number,
+    bw: number,
+    bh: number,
+    selected = true,
+    dragging = isDragging
+  ) {
     ctx.save();
-    ctx.fillStyle = isDragging ? 'rgba(99, 102, 241, 0.22)' : 'rgba(0, 0, 0, 0.92)';
+    ctx.fillStyle = dragging ? 'rgba(99, 102, 241, 0.22)' : 'rgba(0, 0, 0, 0.92)';
     ctx.fillRect(bx, by, bw, bh);
 
-    ctx.strokeStyle = '#6366f1';
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = selected ? '#6366f1' : '#94a3b8';
+    ctx.lineWidth = selected ? 1.5 : 1;
+    ctx.setLineDash(selected ? [4, 3] : []);
     ctx.strokeRect(bx, by, bw, bh);
     ctx.setLineDash([]);
+
+    if (!selected) {
+      ctx.restore();
+      return;
+    }
 
     const handleSize = 5;
     const half = handleSize / 2;
@@ -369,9 +427,17 @@
     if (mode !== 'redact' || !showAfter || !canvasEl || e.button !== 0 || isDragging) return;
     if (!loadedImage || imageNaturalW <= 0 || imageNaturalH <= 0) return;
     e.preventDefault();
+    canvasEl.focus();
+    const pt = pointerToNaturalCoords(e);
+    if (redactBoxes) {
+      const hitIdx = hitTestRedactBox(redactBoxes, pt.x, pt.y);
+      if (hitIdx >= 0) {
+        onSelectedRedactIndexChange?.(hitIdx);
+        return;
+      }
+    }
     dragImageRef = loadedImage;
     canvasEl.setPointerCapture(e.pointerId);
-    const pt = pointerToNaturalCoords(e);
     activePointerId = e.pointerId;
     isDragging = true;
     dragStartX = pt.x;
@@ -407,7 +473,14 @@
     const bounds = getRedactBounds();
     const rect = getNormalizedRect(dragStartX, dragStartY, pt.x, pt.y, bounds.maxW, bounds.maxH);
     if (rect.w >= MIN_REDACT_SIZE && rect.h >= MIN_REDACT_SIZE) {
-      onRedactChange?.(rect);
+      if (redactBoxes) {
+        const next = addRedactBox(redactBoxes, rect, MIN_REDACT_SIZE);
+        if (next.selectedIndex >= 0) {
+          onRedactBoxesChange?.(next.boxes, next.selectedIndex);
+        }
+      } else {
+        onRedactChange?.(rect);
+      }
     }
   }
 
@@ -418,6 +491,22 @@
     }
     isDragging = false;
     activePointerId = null;
+  }
+
+  function handleKeyDown(e: KeyboardEvent) {
+    if (mode !== 'redact' || !showAfter || !redactBoxes) return;
+    if (selectedRedactIndex < 0 || selectedRedactIndex >= redactBoxes.length) return;
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      const next = deleteRedactBox(redactBoxes, selectedRedactIndex);
+      onRedactBoxesChange?.(next.boxes, next.selectedIndex);
+    }
+  }
+
+  function handleDeleteSelected() {
+    if (!redactBoxes || selectedRedactIndex < 0 || selectedRedactIndex >= redactBoxes.length) return;
+    const next = deleteRedactBox(redactBoxes, selectedRedactIndex);
+    onRedactBoxesChange?.(next.boxes, next.selectedIndex);
   }
 
   $effect(() => {
@@ -438,6 +527,8 @@
     void redactY;
     void redactW;
     void redactH;
+    void redactBoxes;
+    void selectedRedactIndex;
     void showAfter;
     void loadedImage;
     void imageNaturalW;
@@ -480,14 +571,28 @@
       bind:this={canvasEl}
       class="preview-canvas"
       class:redact-interactive={mode === 'redact' && showAfter}
+      tabindex={mode === 'redact' && showAfter ? 0 : undefined}
       aria-label={`Visual preview for ${mode} (${showAfter ? 'After' : 'Before'})`}
       onpointerdown={handlePointerDown}
       onpointermove={handlePointerMove}
       onpointerup={handlePointerUp}
       onpointercancel={handlePointerCancel}
+      onkeydown={handleKeyDown}
     ></canvas>
     {#if mode === 'redact' && showAfter}
-      <p class="preview-hint">Drag on preview to draw redaction box</p>
+      <div class="redact-controls-row">
+        <p class="preview-hint">
+          Drag to add redaction box • Click box to select • Delete/Backspace to remove
+          {#if redactBoxes}
+            ({redactBoxes.length} {redactBoxes.length === 1 ? 'box' : 'boxes'})
+          {/if}
+        </p>
+        {#if redactBoxes && selectedRedactIndex >= 0 && selectedRedactIndex < redactBoxes.length}
+          <button type="button" class="delete-box-btn" onclick={handleDeleteSelected}>
+            Delete Selected
+          </button>
+        {/if}
+      </div>
     {/if}
   </div>
 </div>

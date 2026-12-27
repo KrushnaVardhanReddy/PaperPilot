@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "langchain-paperpilot"
-version = "0.14.0"
+version = "0.15.0"
 description = "LangChain document loader integration for PaperPilot (pure-Rust local-first PDF, Office, Web, Data, and Image loader)."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.9"
 dependencies = [
-    "usepaperpilot>=0.10.0",
+    "usepaperpilot>=0.15.0",
     "langchain-core>=0.3.0",
 ]
 

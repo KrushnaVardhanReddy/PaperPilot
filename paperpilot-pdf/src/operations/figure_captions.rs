@@ -90,6 +90,14 @@ pub fn extract_figure_captions_path(path: impl AsRef<Path>) -> Result<Vec<Figure
 
 /// Extract figure/caption pairs from in-memory PDF bytes.
 pub fn extract_figure_captions_bytes(bytes: &[u8]) -> Result<Vec<FigureCaptionPair>, PdfError> {
+    extract_figure_captions_bytes_for_pages(bytes, None)
+}
+
+/// Extract figure/caption pairs from in-memory PDF bytes, optionally filtered to 1-based `pages`.
+pub fn extract_figure_captions_bytes_for_pages(
+    bytes: &[u8],
+    pages: Option<&[u32]>,
+) -> Result<Vec<FigureCaptionPair>, PdfError> {
     if bytes.is_empty() {
         return Ok(Vec::new());
     }
@@ -105,6 +113,12 @@ pub fn extract_figure_captions_bytes(bytes: &[u8]) -> Result<Vec<FigureCaptionPa
     let mut results = Vec::new();
 
     for page_idx in 0..page_count {
+        let page_num = (page_idx + 1) as u32;
+        if let Some(filter) = pages {
+            if !filter.contains(&page_num) {
+                continue;
+            }
+        }
         let spans = match pdf.extract_spans(page_idx) {
             Ok(s) => s,
             Err(_) => continue,
@@ -112,7 +126,6 @@ pub fn extract_figure_captions_bytes(bytes: &[u8]) -> Result<Vec<FigureCaptionPa
         if spans.is_empty() {
             continue;
         }
-        let page_num = (page_idx + 1) as u32;
         let image_bboxes = image_bboxes_by_page
             .get(&page_num)
             .map(Vec::as_slice)
@@ -718,6 +731,28 @@ mod tests {
     fn test_empty_bytes_returns_empty_vec() {
         let pairs = extract_figure_captions_bytes(&[]).expect("empty bytes handled");
         assert!(pairs.is_empty());
+    }
+
+    #[test]
+    fn test_extract_figure_captions_bytes_for_pages_filters_pages() {
+        let path = fixture_path("tests/fixtures/math/1706.03762.pdf");
+        let bytes = std::fs::read(&path).expect("read 1706.03762.pdf");
+        let all_pairs = extract_figure_captions_bytes(&bytes).expect("extract all");
+        assert!(all_pairs.len() >= 2);
+        let page3_only =
+            extract_figure_captions_bytes_for_pages(&bytes, Some(&[3])).expect("extract page 3");
+        assert!(
+            !page3_only.is_empty(),
+            "1706.03762.pdf page 3 has Figure 1"
+        );
+        assert!(
+            page3_only.iter().all(|p| p.page == 3),
+            "all returned figures must be on page 3"
+        );
+        assert!(
+            page3_only.len() < all_pairs.len(),
+            "page-filtered result should be smaller than full document"
+        );
     }
 
     #[test]

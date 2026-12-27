@@ -13,6 +13,22 @@ except ImportError:
     _BaseLoader = object  # type: ignore[assignment,misc]
 
 
+def _expand_page_numbers(pages_arg: str | None, count: int) -> list[int]:
+    if not pages_arg:
+        return list(range(1, count + 1))
+    expanded: list[int] = []
+    for part in pages_arg.split(","):
+        part = part.strip()
+        if "-" in part:
+            start_s, end_s = part.split("-", 1)
+            if start_s.strip().isdigit() and end_s.strip().isdigit():
+                expanded.extend(range(int(start_s.strip()), int(end_s.strip()) + 1))
+        elif part.isdigit():
+            expanded.append(int(part))
+    expanded = sorted(set(expanded))
+    return expanded if len(expanded) == count else list(range(1, count + 1))
+
+
 def _read_pdf_bytes(file_path: str | Path) -> bytes:
     return Path(file_path).read_bytes()
 
@@ -69,6 +85,11 @@ class PaperPilotLoader(_BaseLoader):
         overlap: int = 50,
         glob: str = "**/*",
         recursive: bool = True,
+        include_bbox: bool = False,
+        pages: list[int] | None = None,
+        split_pages: bool = False,
+        extract_math: bool = False,
+        extract_figures: bool = False,
     ) -> None:
         _validate_mode(mode)
         self.file_path = str(file_path)
@@ -77,6 +98,11 @@ class PaperPilotLoader(_BaseLoader):
         self.overlap = overlap
         self.glob = glob
         self.recursive = recursive
+        self.include_bbox = include_bbox
+        self.pages = pages
+        self.split_pages = split_pages
+        self.extract_math = extract_math
+        self.extract_figures = extract_figures
 
     def lazy_load(self) -> Iterator[Any]:
         path = Path(self.file_path)
@@ -88,6 +114,15 @@ class PaperPilotLoader(_BaseLoader):
                 mode=self.mode,
                 max_tokens=self.max_tokens,
                 overlap=self.overlap,
+                include_bbox=self.include_bbox,
+                pages=(
+                    ",".join(str(p) for p in self.pages)
+                    if isinstance(self.pages, (list, tuple))
+                    else self.pages
+                ),
+                split_pages=self.split_pages,
+                extract_math=self.extract_math,
+                extract_figures=self.extract_figures,
             ).lazy_load()
             return
 
@@ -104,8 +139,34 @@ class PaperPilotLoader(_BaseLoader):
         kwargs: dict[str, Any] = {"format": fmt} if fmt is not None else {}
 
         if self.mode == "markdown":
-            text = paperpilot.to_markdown(data, **kwargs)
-            yield Document(page_content=text, metadata=base_meta)
+            pages_arg = (
+                ",".join(str(p) for p in self.pages)
+                if isinstance(self.pages, (list, tuple))
+                else self.pages
+            )
+            result = paperpilot.to_markdown(
+                data,
+                **kwargs,
+                include_bbox=self.include_bbox,
+                pages=pages_arg,
+                split_pages=self.split_pages,
+                extract_math=self.extract_math,
+                extract_figures=self.extract_figures,
+            )
+            if isinstance(result, list):
+                is_pdf = (fmt == "pdf") or (fmt is None and data[:5] == b"%PDF-")
+                source_pages = (
+                    _expand_page_numbers(pages_arg, len(result))
+                    if is_pdf
+                    else list(range(1, len(result) + 1))
+                )
+                for page_num, page_md in zip(source_pages, result):
+                    yield Document(
+                        page_content=page_md,
+                        metadata={**base_meta, "page": page_num},
+                    )
+            else:
+                yield Document(page_content=result, metadata=base_meta)
             return
         if self.mode == "text":
             if fmt == "pdf":
@@ -146,6 +207,11 @@ class PaperPilotDirectoryLoader(_BaseLoader):
         mode: str = "markdown",
         max_tokens: int = 512,
         overlap: int = 50,
+        include_bbox: bool = False,
+        pages: list[int] | None = None,
+        split_pages: bool = False,
+        extract_math: bool = False,
+        extract_figures: bool = False,
     ) -> None:
         _validate_mode(mode)
         self.path = Path(path)
@@ -154,6 +220,11 @@ class PaperPilotDirectoryLoader(_BaseLoader):
         self.mode = mode
         self.max_tokens = max_tokens
         self.overlap = overlap
+        self.include_bbox = include_bbox
+        self.pages = pages
+        self.split_pages = split_pages
+        self.extract_math = extract_math
+        self.extract_figures = extract_figures
 
     def _iter_files(self) -> list[Path]:
         if not self.path.exists():
@@ -185,6 +256,15 @@ class PaperPilotDirectoryLoader(_BaseLoader):
                 mode=self.mode,
                 max_tokens=self.max_tokens,
                 overlap=self.overlap,
+                include_bbox=self.include_bbox,
+                pages=(
+                    ",".join(str(p) for p in self.pages)
+                    if isinstance(self.pages, (list, tuple))
+                    else self.pages
+                ),
+                split_pages=self.split_pages,
+                extract_math=self.extract_math,
+                extract_figures=self.extract_figures,
             ).lazy_load()
 
     def load(self) -> list[Any]:

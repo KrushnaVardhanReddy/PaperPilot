@@ -40,6 +40,26 @@ loader = PaperPilotDirectoryLoader("path/to/docs/", glob="**/*")
 docs = loader.load()
 ```
 
+### Markdown extraction options
+
+`PaperPilotLoader` and `PaperPilotDirectoryLoader` support forwarding v0.15.0 extraction options:
+
+- `include_bbox` (`bool`, default `False`): include bounding-box coordinates in Markdown output.
+- `pages` (`list[int] | None`, default `None`): 1-indexed page numbers to extract.
+- `split_pages` (`bool`, default `False`): return one `Document` per page with `metadata["page"]` set.
+- `extract_math` (`bool`, default `False`): extract equations as LaTeX math blocks.
+- `extract_figures` (`bool`, default `False`): extract figure captions.
+
+```python
+loader = PaperPilotLoader(
+    "path/to/document.pdf",
+    split_pages=True,
+    extract_math=True,
+    extract_figures=True,
+)
+docs = loader.load()
+```
+
 ## License
 
 Apache-2.0

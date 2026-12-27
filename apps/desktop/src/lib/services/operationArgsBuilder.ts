@@ -15,6 +15,7 @@ export interface OperationContext {
     splitPages?: boolean;
     markdownPages?: string;
     includeBbox?: boolean;
+    includeCounts?: boolean;
     extractMath?: boolean;
     extractFigures?: boolean;
     deletePages?: string;
@@ -131,6 +132,7 @@ export interface OperationContext {
     redactIsRegex?: boolean;
     redactOverlayText?: string;
     redactOccurrence?: string;
+    redactDetail?: boolean;
     redactRules?: Array<{
         search?: string;
         regex?: string;
@@ -208,6 +210,8 @@ export interface OperationContext {
     editTextPage?: number | string;
     editTextOccurrence?: number | string;
     editTextMatchCase?: boolean;
+    summary?: boolean;
+    detail?: boolean;
 }
 
 export async function buildOperationArgs(toolId: string, context: OperationContext): Promise<Record<string, any> | null> {
@@ -504,6 +508,7 @@ export async function buildOperationArgs(toolId: string, context: OperationConte
                 data: rules.length > 0 ? rules : undefined,
                 overlay_text: context.redactOverlayText || undefined,
                 occurrence: context.redactOccurrence || 'all',
+                detail: context.redactDetail || false,
                 output: customOutputPath || getOutputPath(`${docName.replace(/\.pdf$/i, '')}_redacted.pdf`)
             };
             break;
@@ -882,7 +887,7 @@ export async function buildOperationArgs(toolId: string, context: OperationConte
                     : {}),
                 ...(context.includeBbox ? { include_bbox: true } : {}),
                 ...(context.extractMath ? { extract_math: true } : {}),
-                ...(context.extractFigures && !splitPages && !(context.markdownPages && context.markdownPages.trim() !== '')
+                ...(context.extractFigures && !splitPages
                     ? { extract_figures: true }
                     : {})
             };
@@ -1449,7 +1454,8 @@ export async function buildOperationArgs(toolId: string, context: OperationConte
             args = {
                 input: docPath,
                 output: customOutputPath || getOutputPath(`${docName.replace(/\.[^.]+$/i, '')}_tree.json`),
-                ...(context.includeBbox ? { include_bbox: true } : {})
+                ...(context.includeBbox ? { include_bbox: true } : {}),
+                ...(context.includeCounts ? { include_counts: true } : {})
             };
             break;
         case 'pdf_ua_lint':
@@ -1470,6 +1476,13 @@ export async function buildOperationArgs(toolId: string, context: OperationConte
                 output: customOutputPath || getOutputPath(`${docName.replace(/\.pdf$/i, '')}_output.pdf`)
             };
             break;
+    }
+
+    if (context.summary) {
+        args.summary = true;
+    }
+    if (context.detail) {
+        args.detail = true;
     }
 
     return args;

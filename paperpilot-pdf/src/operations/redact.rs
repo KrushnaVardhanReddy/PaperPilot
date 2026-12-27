@@ -5,6 +5,84 @@ use paperpilot_core::error::{OperationResult, PdfError};
 use paperpilot_core::traits::{PdfDocument, PdfOperation};
 use serde::{Deserialize, Serialize};
 
+pub const DEFAULT_REDACTION_NOTE: &str = "Note: Automated redaction may miss unusual or non-standard formats. Please do a quick visual check before sharing.";
+
+/// Human-friendly summary of what was found and removed during redaction.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RedactionSummary {
+    pub total_redacted: usize,
+    pub categories: std::collections::BTreeMap<String, usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<Vec<String>>,
+    pub note: String,
+}
+
+impl RedactionSummary {
+    pub fn new(categories: std::collections::BTreeMap<String, usize>) -> Self {
+        let total_redacted = categories.values().sum();
+        Self {
+            total_redacted,
+            categories,
+            details: None,
+            note: DEFAULT_REDACTION_NOTE.to_string(),
+        }
+    }
+
+    pub fn with_details(mut self, details: Vec<String>) -> Self {
+        self.details = Some(details);
+        self
+    }
+
+    /// Classifies a redaction term or pattern into a safe, non-leaking category label (e.g. "Email", "SSN", "Phone").
+    pub fn classify_term(term: &str) -> &'static str {
+        let trimmed = term.trim();
+        let bytes = trimmed.as_bytes();
+        let is_ssn = bytes.len() == 11
+            && bytes[3] == b'-'
+            && bytes[6] == b'-'
+            && bytes.iter().enumerate().all(|(i, b)| i == 3 || i == 6 || b.is_ascii_digit());
+        let is_phone = bytes.len() == 12
+            && bytes[3] == b'-'
+            && bytes[7] == b'-'
+            && bytes.iter().enumerate().all(|(i, b)| i == 3 || i == 7 || b.is_ascii_digit());
+        let digit_count = bytes.iter().filter(|b| b.is_ascii_digit()).count();
+        let is_credit_card = digit_count == 16
+            && bytes
+                .iter()
+                .all(|b| b.is_ascii_digit() || *b == b'-' || *b == b' ');
+
+        if trimmed.contains('@') {
+            "Email"
+        } else if is_ssn {
+            "SSN"
+        } else if is_phone {
+            "Phone"
+        } else if is_credit_card {
+            "Credit Card"
+        } else {
+            "Redacted term"
+        }
+    }
+
+    /// Formats a plain-language "what was found and removed" summary with the visual-check note.
+    pub fn to_human_summary(&self) -> String {
+        if self.total_redacted == 0 {
+            return format!("No matching items were found or removed.\n{}", self.note);
+        }
+        let breakdown: Vec<String> = self
+            .categories
+            .iter()
+            .map(|(cat, count)| format!("{cat}: {count}"))
+            .collect();
+        format!(
+            "Found and removed {} item(s) ({}).\n{}",
+            self.total_redacted,
+            breakdown.join(", "),
+            self.note
+        )
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BoundingBox {
     pub x: f32,
@@ -140,8 +218,13 @@ fn ensure_page_font(doc: &mut lopdf::Document, page_id: lopdf::ObjectId) {
     }
 }
 
-impl PdfOperation for RedactOperation {
-    fn execute(&self, document: &mut dyn PdfDocument) -> OperationResult<()> {
+impl RedactOperation {
+    /// Executes the redaction operation and returns a category-only summary of applied redactions.
+    pub fn execute_with_summary(
+        &self,
+        document: &mut dyn PdfDocument,
+        include_details: bool,
+    ) -> OperationResult<RedactionSummary> {
         let lopdf_doc = document
             .as_any_mut()
             .downcast_mut::<LopdfDocument>()
@@ -150,8 +233,15 @@ impl PdfOperation for RedactOperation {
             })?;
 
         let mut targets = Vec::new();
+        let mut categories: std::collections::BTreeMap<String, usize> =
+            std::collections::BTreeMap::new();
+        let mut details: Vec<String> = Vec::new();
 
         if let (Some(page_number), Some(bounding_box)) = (self.page_number, &self.bounding_box) {
+            *categories.entry("Region".to_string()).or_insert(0) += 1;
+            if include_details {
+                details.push(format!("Region on page {page_number}"));
+            }
             targets.push(TargetRedaction {
                 page: page_number,
                 bbox: bounding_box.clone(),
@@ -175,6 +265,11 @@ impl PdfOperation for RedactOperation {
                     );
                     let filtered = crate::operations::pdf_extract_patterns::filter_occurrences(matches, &rule.occurrence);
                     for m in filtered {
+                        let cat = RedactionSummary::classify_term(&m.text);
+                        *categories.entry(cat.to_string()).or_insert(0) += 1;
+                        if include_details {
+                            details.push(format!("{cat} on page {}", m.page));
+                        }
                         targets.push(TargetRedaction {
                             page: m.page,
                             bbox: BoundingBox {
@@ -190,6 +285,10 @@ impl PdfOperation for RedactOperation {
                 } else if let Some(rect) = rule.rect {
                     let page = rule.page.unwrap_or(1);
                     if rule.pages.is_none() || rule.pages.as_ref().unwrap().contains(&page) {
+                        *categories.entry("Region".to_string()).or_insert(0) += 1;
+                        if include_details {
+                            details.push(format!("Region on page {page}"));
+                        }
                         targets.push(TargetRedaction {
                             page,
                             bbox: BoundingBox {
@@ -206,8 +305,13 @@ impl PdfOperation for RedactOperation {
             }
         }
 
+        let mut summary = RedactionSummary::new(categories);
+        if include_details {
+            summary = summary.with_details(details);
+        }
+
         if targets.is_empty() {
-            return Ok(());
+            return Ok(summary);
         }
 
         // Group targets by page
@@ -357,7 +461,13 @@ impl PdfOperation for RedactOperation {
                 .map_err(|e| PdfError::Other(format!("Failed to add redaction to page: {}", e)))?;
         }
 
-        Ok(())
+        Ok(summary)
+    }
+}
+
+impl PdfOperation for RedactOperation {
+    fn execute(&self, document: &mut dyn PdfDocument) -> OperationResult<()> {
+        self.execute_with_summary(document, false).map(|_| ())
     }
 }
 
@@ -511,5 +621,55 @@ mod tests {
             assert!(!redacted_text.contains("4532-8901-2345-6789"), "Redacted doc must NOT contain Credit Card");
             assert!(redacted_text.contains("CONFIDENTIAL CUSTOMER RECORD"), "Preserved text should remain");
         }
+    }
+
+    #[test]
+    fn test_redaction_summary_formatting_and_note() {
+        let mut cats = std::collections::BTreeMap::new();
+        cats.insert("Email".to_string(), 2);
+        cats.insert("SSN".to_string(), 1);
+        let summary = RedactionSummary::new(cats);
+        assert_eq!(summary.total_redacted, 3);
+        let text = summary.to_human_summary();
+        assert!(text.contains("Found and removed 3 item(s)"));
+        assert!(text.contains("Email: 2"));
+        assert!(text.contains("SSN: 1"));
+        assert!(text.contains("quick visual check"));
+
+        let empty = RedactionSummary::new(std::collections::BTreeMap::new());
+        assert_eq!(empty.total_redacted, 0);
+        assert!(empty.to_human_summary().contains("No matching items were found or removed."));
+        assert!(empty.to_human_summary().contains("quick visual check"));
+    }
+
+    #[test]
+    fn test_classify_term() {
+        assert_eq!(RedactionSummary::classify_term("alice@example.com"), "Email");
+        assert_eq!(RedactionSummary::classify_term("123-45-6789"), "SSN");
+        assert_eq!(RedactionSummary::classify_term("555-123-4567"), "Phone");
+        assert_eq!(RedactionSummary::classify_term("4111-1111-1111-1111"), "Credit Card");
+        assert_eq!(RedactionSummary::classify_term("hotel"), "Redacted term");
+        assert_eq!(RedactionSummary::classify_term("account"), "Redacted term");
+        assert_eq!(RedactionSummary::classify_term("Confidential"), "Redacted term");
+    }
+
+    #[test]
+    fn test_with_details_and_serialization() {
+        let mut cats = std::collections::BTreeMap::new();
+        cats.insert("Email".to_string(), 1);
+
+        let without_details = RedactionSummary::new(cats.clone());
+        assert_eq!(without_details.details, None);
+        let json_without = serde_json::to_string(&without_details).unwrap();
+        assert!(!json_without.contains("details"));
+
+        let with_details = RedactionSummary::new(cats)
+            .with_details(vec!["Page 1: Email".to_string()]);
+        assert_eq!(
+            with_details.details,
+            Some(vec!["Page 1: Email".to_string()])
+        );
+        let json_with = serde_json::to_string(&with_details).unwrap();
+        assert!(json_with.contains("\"details\":[\"Page 1: Email\"]"));
     }
 }

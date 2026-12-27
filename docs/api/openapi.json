@@ -21,6 +21,39 @@
         ],
         "type": "object"
       },
+      "ChunkBoundingBoxSchema": {
+        "properties": {
+          "h": {
+            "format": "float",
+            "type": "number"
+          },
+          "page": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "w": {
+            "format": "float",
+            "type": "number"
+          },
+          "x": {
+            "format": "float",
+            "type": "number"
+          },
+          "y": {
+            "format": "float",
+            "type": "number"
+          }
+        },
+        "required": [
+          "page",
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "type": "object"
+      },
       "ChunkResultSchema": {
         "properties": {
           "chunks": {
@@ -169,6 +202,16 @@
       },
       "DocumentChunkSchema": {
         "properties": {
+          "bbox": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChunkBoundingBoxSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "chunk_index": {
             "minimum": 0,
             "type": "integer"
@@ -427,6 +470,13 @@
         "properties": {
           "break_on_headings": {
             "example": true,
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "include_bbox": {
+            "example": false,
             "type": [
               "boolean",
               "null"
@@ -811,6 +861,15 @@
         "type": "object"
       },
       "PdfToMarkdownJsonRequest": {
+        "properties": {
+          "include_bbox": {
+            "example": false,
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "PdfToPdfAJsonRequest": {
@@ -1774,6 +1833,33 @@
         ]
       }
     },
+    "/api/v1/pdf/fingerprint": {
+      "post": {
+        "operationId": "pdf_fingerprint",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            },
+            "description": "PDF Steganographic Fingerprint completed"
+          },
+          "400": {
+            "description": "Invalid request arguments"
+          },
+          "500": {
+            "description": "Execution error"
+          }
+        },
+        "summary": "PDF Steganographic Fingerprint [Embed or extract an invisible HMAC-SHA256 recipient fingerprint in a PDF] [Input: .pdf | Output: .pdf]",
+        "tags": [
+          "PDF Operations"
+        ]
+      }
+    },
     "/api/v1/pdf/images-to-gif": {
       "post": {
         "operationId": "images_to_gif",
@@ -2106,6 +2192,33 @@
           }
         },
         "summary": "N-Up Page Imposition [Combine multiple pages per sheet in a 2, 4, 9, or 16-up grid layout.] [Input: .pdf | Output: .pdf]",
+        "tags": [
+          "PDF Operations"
+        ]
+      }
+    },
+    "/api/v1/pdf/ocr-image": {
+      "post": {
+        "operationId": "ocr_image",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            },
+            "description": "OCR Image completed"
+          },
+          "400": {
+            "description": "Invalid request arguments"
+          },
+          "500": {
+            "description": "Execution error"
+          }
+        },
+        "summary": "OCR Image [Extract text directly from PNG/JPEG images using local OCR] [Input: .image | Output: .text]",
         "tags": [
           "PDF Operations"
         ]
@@ -2654,6 +2767,33 @@
         ]
       }
     },
+    "/api/v1/pdf/to-tree": {
+      "post": {
+        "operationId": "to_tree",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            },
+            "description": "Document to Tree completed"
+          },
+          "400": {
+            "description": "Invalid request arguments"
+          },
+          "500": {
+            "description": "Execution error"
+          }
+        },
+        "summary": "Document to Tree [Build a deterministic hierarchical bookmark and heading tree index with page ranges and token estimates for vectorless RAG.] [Input: .PDF | Output: .JSON]",
+        "tags": [
+          "PDF Operations"
+        ]
+      }
+    },
     "/api/v1/pdf/tools/{tool_name}": {
       "post": {
         "operationId": "handle_tool",
@@ -2689,6 +2829,33 @@
         "summary": "Execute any MCP tool by URL path param (/api/v1/pdf/tools/{tool_name}) via multipart or JSON [Input: Multipart/JSON | Output: File/JSON]",
         "tags": [
           "MCP"
+        ]
+      }
+    },
+    "/api/v1/pdf/ua-lint": {
+      "post": {
+        "operationId": "pdf_ua_lint",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            },
+            "description": "PDF/UA Accessibility Linter completed"
+          },
+          "400": {
+            "description": "Invalid request arguments"
+          },
+          "500": {
+            "description": "Execution error"
+          }
+        },
+        "summary": "PDF/UA Accessibility Linter [Audit a PDF against PDF/UA-1 (ISO 14289-1) accessibility requirements] [Input: .pdf | Output: .json]",
+        "tags": [
+          "PDF Operations"
         ]
       }
     },

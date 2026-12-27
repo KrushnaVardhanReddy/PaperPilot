@@ -1483,7 +1483,8 @@ impl PdfOperation for PdfToMarkdownOperation {
                                         return false;
                                     }
                                     let norm = crate::operations::xycut::normalize_digits(trimmed);
-                                    norm.is_empty() || !repeating_margin_patterns.contains(&norm)
+                                    norm.is_empty()
+                                        || !repeating_margin_patterns.iter().any(|(p, _)| p == &norm)
                                 })
                                 .collect::<Vec<_>>()
                                 .join("\n")
