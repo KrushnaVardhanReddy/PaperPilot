@@ -379,6 +379,23 @@ PaperPilot processes sensitive, proprietary, and personal documents on-device wi
 
 ---
 
+## Public Benchmarks (Reproducible in Colab)
+
+Run the full 5-tool comparison yourself in Google Colab:
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KrushnaVardhanReddy/PaperPilot/blob/main/benchmarks/PaperPilot_Public_Benchmarks.ipynb)
+
+Measured on Colab across `benchmarks/fixtures/` (including the 16-page BERT arXiv paper `1810.04805.pdf`):
+
+| Tool | Token F1 | Heading F1 | Table F1 | Time (s) | Peak RSS (MB) |
+|---|---:|---:|---:|---:|---:|
+| **PaperPilot (`usepaperpilot`)** | **1.0000** | **1.0000** | **1.0000** | **0.96** | **169.0** |
+| `unstructured` | 0.9722 | 0.6667 | 0.6667 | 9.36 | 2,733.3 |
+| `pymupdf4llm` | 0.9845 | 0.7143 | 0.7169 | 17.18 | 2,602.8 |
+| `marker-pdf` | 0.6461 | 0.6957 | 0.7153 | 62.40 | 2,602.8 |
+| `docling` | 0.9143 | 0.7154 | 0.7182 | 179.14 | 2,503.8 |
+
+---
+
 ## Contributing & Community
 
 
