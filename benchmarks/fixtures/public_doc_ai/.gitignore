@@ -1,0 +1,6 @@
+# Research-only / third-party copyrighted fixtures (kept locally only, not committed)
+funsd_*.png
+funsd_*_gt.json
+docvqa_*.png
+docvqa_*_gt.json
+arxiv_*.pdf
