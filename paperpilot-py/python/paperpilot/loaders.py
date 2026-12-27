@@ -13,6 +13,22 @@ except ImportError:
     _BaseLoader = object  # type: ignore[assignment,misc]
 
 
+def _expand_page_numbers(pages_arg: str | None, count: int) -> list[int]:
+    if not pages_arg:
+        return list(range(1, count + 1))
+    expanded: list[int] = []
+    for part in pages_arg.split(","):
+        part = part.strip()
+        if "-" in part:
+            start_s, end_s = part.split("-", 1)
+            if start_s.strip().isdigit() and end_s.strip().isdigit():
+                expanded.extend(range(int(start_s.strip()), int(end_s.strip()) + 1))
+        elif part.isdigit():
+            expanded.append(int(part))
+    expanded = sorted(set(expanded))
+    return expanded if len(expanded) == count else list(range(1, count + 1))
+
+
 def _read_pdf_bytes(file_path: str | Path) -> bytes:
     return Path(file_path).read_bytes()
 
@@ -123,24 +139,31 @@ class PaperPilotLoader(_BaseLoader):
         kwargs: dict[str, Any] = {"format": fmt} if fmt is not None else {}
 
         if self.mode == "markdown":
+            pages_arg = (
+                ",".join(str(p) for p in self.pages)
+                if isinstance(self.pages, (list, tuple))
+                else self.pages
+            )
             result = paperpilot.to_markdown(
                 data,
                 **kwargs,
                 include_bbox=self.include_bbox,
-                pages=(
-                    ",".join(str(p) for p in self.pages)
-                    if isinstance(self.pages, (list, tuple))
-                    else self.pages
-                ),
+                pages=pages_arg,
                 split_pages=self.split_pages,
                 extract_math=self.extract_math,
                 extract_figures=self.extract_figures,
             )
             if isinstance(result, list):
-                for idx, page_md in enumerate(result, start=1):
+                is_pdf = (fmt == "pdf") or (fmt is None and data[:5] == b"%PDF-")
+                source_pages = (
+                    _expand_page_numbers(pages_arg, len(result))
+                    if is_pdf
+                    else list(range(1, len(result) + 1))
+                )
+                for page_num, page_md in zip(source_pages, result):
                     yield Document(
                         page_content=page_md,
-                        metadata={**base_meta, "page": idx},
+                        metadata={**base_meta, "page": page_num},
                     )
             else:
                 yield Document(page_content=result, metadata=base_meta)
