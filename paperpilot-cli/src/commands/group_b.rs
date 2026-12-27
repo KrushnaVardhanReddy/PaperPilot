@@ -200,8 +200,22 @@ pub fn handle_redact(
         redact_op
     };
 
-    let _summary = op.execute_with_summary(&mut doc, detail)?;
+    let summary = op.execute_with_summary(&mut doc, detail)?;
     doc.save(output)?;
+    if !std::env::args().any(|a| a == "--json") {
+        println!(
+            "Redacted {} item(s) across {} categor(ies): {:?}",
+            summary.total_redacted,
+            summary.categories.len(),
+            summary.categories
+        );
+        if let Some(details) = &summary.details {
+            for d in details {
+                println!("  - {}", d);
+            }
+        }
+        println!("Note: {}", summary.note);
+    }
     Ok(())
 }
 

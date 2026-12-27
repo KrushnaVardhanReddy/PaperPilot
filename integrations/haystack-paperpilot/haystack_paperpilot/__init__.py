@@ -84,7 +84,11 @@ class PaperPilotConverter:
                     extract_figures=self.extract_figures,
                 )
                 if isinstance(result, list):
-                    is_pdf = (self.format or "").lower() == "pdf" or Path(source).suffix.lower() == ".pdf"
+                    is_pdf = (
+                        self.format.lower() == "pdf"
+                        if self.format is not None
+                        else data[:5] == b"%PDF-"
+                    )
                     source_pages = (
                         _expand_page_numbers(pages_arg, len(result))
                         if is_pdf

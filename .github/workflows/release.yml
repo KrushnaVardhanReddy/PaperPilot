@@ -323,6 +323,12 @@ jobs:
                   with open(toml, 'r') as f:
                       content = f.read()
                   new_content = re.sub(r'(?m)^version = \".*\"', f'version = \"{version}\"', content, count=1)
+                  for dep in ('paperpilot-core', 'paperpilot-pdf', 'paperpilot-gateway'):
+                      new_content = re.sub(
+                          rf'(?m)^({re.escape(dep)}\s*=\s*\{{[^}}]*\bversion\s*=\s*")[^"]*(")',
+                          rf'\g<1>{version}\g<2>',
+                          new_content,
+                      )
                   with open(toml, 'w') as f:
                       f.write(new_content)
                   print(f'Updated {toml} to version {version}')

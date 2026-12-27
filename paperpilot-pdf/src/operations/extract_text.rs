@@ -146,38 +146,56 @@ pub(crate) fn run_extract_text_bytes_with_repeating(
     let repeating = std::collections::HashSet::new();
     if target_pages.len() >= 3 {
         let mut pages_for_repeating = Vec::with_capacity(target_pages.len());
+        let mut span_ok = Vec::with_capacity(target_pages.len());
         for &page in &target_pages {
-            let spans = pdf.extract_spans((page - 1) as usize).unwrap_or_default();
-            let layout_spans: Vec<crate::operations::xycut::LayoutSpan> = spans
-                .iter()
-                .map(|s| crate::operations::xycut::LayoutSpan {
-                    x: s.bbox.x,
-                    y: s.bbox.y,
-                    width: s.bbox.width,
-                    height: s.bbox.height,
-                    font_size: s.font_size,
-                    text: s.text.clone(),
-                })
-                .collect();
-            let page_height = layout_spans
-                .iter()
-                .map(|s| s.y + s.height)
-                .fold(792.0_f32, f32::max);
-            pages_for_repeating.push((layout_spans, page_height));
+            match pdf.extract_spans((page - 1) as usize) {
+                Ok(spans) => {
+                    let layout_spans: Vec<crate::operations::xycut::LayoutSpan> = spans
+                        .iter()
+                        .map(|s| crate::operations::xycut::LayoutSpan {
+                            x: s.bbox.x,
+                            y: s.bbox.y,
+                            width: s.bbox.width,
+                            height: s.bbox.height,
+                            font_size: s.font_size,
+                            text: s.text.clone(),
+                        })
+                        .collect();
+                    let page_height = layout_spans
+                        .iter()
+                        .map(|s| s.y + s.height)
+                        .fold(792.0_f32, f32::max);
+                    pages_for_repeating.push((layout_spans, page_height));
+                    span_ok.push(true);
+                }
+                Err(_) => {
+                    pages_for_repeating.push((Vec::new(), 792.0_f32));
+                    span_ok.push(false);
+                }
+            }
         }
         let repeating_with_y =
             crate::operations::xycut::detect_repeating_margin_headers_footers(&pages_for_repeating);
         if !repeating_with_y.is_empty() {
-            md_pages = pages_for_repeating
-                .iter()
-                .map(|(layout_spans, page_height)| {
-                    crate::operations::xycut::order_page_spans_to_markdown_with_repeating(
-                        layout_spans,
-                        *page_height,
-                        &repeating_with_y,
-                    )
-                })
-                .collect();
+            let repeating_keys: std::collections::HashSet<&str> =
+                repeating_with_y.iter().map(|(k, _)| k.as_str()).collect();
+            for (idx, page_md) in md_pages.iter_mut().enumerate() {
+                if !span_ok[idx] {
+                    continue;
+                }
+                let filtered: Vec<&str> = page_md
+                    .lines()
+                    .filter(|line| {
+                        let norm: String = line
+                            .trim()
+                            .chars()
+                            .map(|c| if c.is_ascii_digit() { '#' } else { c })
+                            .collect();
+                        !repeating_keys.contains(norm.as_str())
+                    })
+                    .collect();
+                *page_md = filtered.join("\n");
+            }
         }
     }
 

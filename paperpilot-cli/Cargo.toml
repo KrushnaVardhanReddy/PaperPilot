@@ -3,7 +3,7 @@ name = "paperpilot-cli"
 version = "0.15.0"
 edition = "2024"
 default-run = "paperpilot-cli"
-repository = "https://github.com/PaperPilot-PDF/PaperPilot"
+repository = "https://github.com/KrushnaVardhanReddy/PaperPilot"
 
 [package.metadata.binstall]
 pkg-url = "{ repo }/releases/download/v{ version }/{ name }-v{ version }-{ target }{ archive-suffix }"
