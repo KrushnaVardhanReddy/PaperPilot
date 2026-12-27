@@ -3059,20 +3059,22 @@
               >Text placed at bottom margin across all pages.</span
             >
           </div>
-        {:else if activeTool.id === "ocr" || activeTool.id === "pdf_ocr"}
+        {:else if activeTool.id === "ocr" || activeTool.id === "pdf_ocr" || activeTool.id === "ocr-image"}
           <div class="operation-config">
-            <label for="ocrOutputFormat" class="section-desc"
-              >Output Destination:</label
-            >
-            <select
-              id="ocrOutputFormat"
-              bind:value={ocrOutputFormat}
-              class="form-input"
-            >
-              <option value="pdf">Searchable PDF (.pdf)</option>
-              <option value="txt">Plain Text File (.txt)</option>
-              <option value="clipboard">Copy to Clipboard</option>
-            </select>
+            {#if activeTool.id !== "ocr-image"}
+              <label for="ocrOutputFormat" class="section-desc"
+                >Output Destination:</label
+              >
+              <select
+                id="ocrOutputFormat"
+                bind:value={ocrOutputFormat}
+                class="form-input"
+              >
+                <option value="pdf">Searchable PDF (.pdf)</option>
+                <option value="txt">Plain Text File (.txt)</option>
+                <option value="clipboard">Copy to Clipboard</option>
+              </select>
+            {/if}
             <label
               for="ocrLanguage"
               class="section-desc"
@@ -3102,23 +3104,24 @@
               placeholder="auto, or e.g. en, en+zh"
               class="form-input"
             />
-            <p
-              class="section-desc"
-              style="font-size: 0.78rem; color: #a1a1aa; margin-top: 6px;"
-            >
-              {#if ocrOutputFormat === "pdf"}
-                Injects a transparent text layer into the PDF so text can be
-                selected and searched.
-              {:else if ocrOutputFormat === "txt"}
-                Extracts the recognized text and writes it out as a structured
-                .txt text file.
-              {:else}
-                Copies the recognized text straight to your operating system
-                clipboard!
-              {/if}
-            </p>
+            {#if activeTool.id !== "ocr-image"}
+              <p
+                class="section-desc"
+                style="font-size: 0.78rem; color: #a1a1aa; margin-top: 6px;"
+              >
+                {#if ocrOutputFormat === "pdf"}
+                  Injects a transparent text layer into the PDF so text can be
+                  selected and searched.
+                {:else if ocrOutputFormat === "txt"}
+                  Extracts the recognized text and writes it out as a structured
+                  .txt text file.
+                {:else}
+                  Copies the recognized text straight to your operating system
+                  clipboard!
+                {/if}
+              </p>
 
-            {#if !isOcrDownloaded}
+              {#if !isOcrDownloaded}
               <div
                 style="margin-top: 16px; padding: 12px; background: rgba(59, 130, 246, 0.1); border: 1px solid rgba(59, 130, 246, 0.3); border-radius: 6px;"
               >
@@ -3157,6 +3160,7 @@
               >
                 <span>●</span> OCR Ready (Offline)
               </div>
+            {/if}
             {/if}
           </div>
         {:else if activeTool.id === "search" || activeTool.id === "pdf_search"}

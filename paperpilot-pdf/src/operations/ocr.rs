@@ -91,6 +91,15 @@ pub fn discover_installed_scripts() -> Vec<String> {
     if let Ok(dir) = std::env::var("PAPERPILOT_OCR_MODELS_DIR") {
         dirs.push(PathBuf::from(dir));
     }
+    if let Some(xdg) = std::env::var_os("XDG_DATA_HOME") {
+        let base = PathBuf::from(xdg).join("paperpilot");
+        dirs.push(base.join("models/ocr"));
+        dirs.push(base.join("ocr_models"));
+    } else if let Some(home) = std::env::var_os("HOME") {
+        let base = PathBuf::from(home).join(".local/share/paperpilot");
+        dirs.push(base.join("models/ocr"));
+        dirs.push(base.join("ocr_models"));
+    }
     for rel in [
         "models/ocr",
         "models/ocr/ppocrv4",
@@ -1451,6 +1460,32 @@ mod tests {
 
         let scripts = discover_installed_scripts_in_dir(root);
         assert_eq!(scripts, vec!["ja".to_string(), "zh".to_string()]);
+    }
+
+    #[test]
+    fn test_discover_installed_scripts_scans_user_data_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let ocr_dir = dir.path().join("paperpilot/models/ocr");
+        std::fs::create_dir_all(&ocr_dir).unwrap();
+        std::fs::write(ocr_dir.join("rec_hi.onnx"), b"hi_rec").unwrap();
+        std::fs::write(ocr_dir.join("dict_hi.txt"), b"hi_dict").unwrap();
+
+        let prev_xdg = std::env::var_os("XDG_DATA_HOME");
+        unsafe {
+            std::env::set_var("XDG_DATA_HOME", dir.path());
+        }
+        let scripts = discover_installed_scripts();
+        unsafe {
+            match prev_xdg {
+                Some(v) => std::env::set_var("XDG_DATA_HOME", v),
+                None => std::env::remove_var("XDG_DATA_HOME"),
+            }
+        }
+
+        assert!(
+            scripts.contains(&"hi".to_string()),
+            "expected 'hi' in discovered scripts: {scripts:?}"
+        );
     }
 
     #[test]
