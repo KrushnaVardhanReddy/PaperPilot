@@ -116,12 +116,14 @@ def load_fixtures(fixtures_dir: Path) -> list[BenchmarkFixture]:
 def run_paperpilot(pdf_path: Path) -> str:
     """Extract Markdown using usepaperpilot Python SDK or paperpilot CLI."""
     try:
-        import usepaperpilot  # type: ignore
+        import paperpilot  # type: ignore
 
-        if hasattr(usepaperpilot, "extract_markdown"):
-            return str(usepaperpilot.extract_markdown(str(pdf_path)))
-        if hasattr(usepaperpilot, "parse"):
-            res = usepaperpilot.parse(str(pdf_path))
+        if hasattr(paperpilot, "to_markdown"):
+            return str(paperpilot.to_markdown(pdf_path.read_bytes()))
+        if hasattr(paperpilot, "extract_markdown"):
+            return str(paperpilot.extract_markdown(str(pdf_path)))
+        if hasattr(paperpilot, "parse"):
+            res = paperpilot.parse(str(pdf_path))
             return str(getattr(res, "markdown", res))
     except ImportError:
         pass
