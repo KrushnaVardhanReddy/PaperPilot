@@ -1,7 +1,8 @@
 use paperpilot_core::error::PdfError;
 type Result<T> = std::result::Result<T, PdfError>;
 use paperpilot_pdf::operations::script_models::{
-    format_script_packs_list, parse_language_packs, ScriptModelPack,
+    ensure_manifest_for_unknown_language, format_script_packs_list, parse_language_packs,
+    refresh_script_manifest, ScriptManifest, ScriptModelPack,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -77,8 +78,8 @@ fn install_pack(pack: &ScriptModelPack, models_dir: &Path) -> Result<()> {
     let rec_dest = models_dir.join(pack.rec_filename);
     let dict_dest = models_dir.join(pack.dict_filename);
 
-    download_file(pack.rec_url, &rec_dest)?;
-    download_file(pack.dict_url, &dict_dest)?;
+    download_file(&pack.rec_url(), &rec_dest)?;
+    download_file(&pack.dict_url(), &dict_dest)?;
 
     println!(
         "  [ok] Installed {} -> {}, {}",
@@ -91,8 +92,34 @@ pub fn handle_ocr_setup(
     list: bool,
     language: Option<&str>,
     models_dir: Option<&Path>,
+    refresh: bool,
+    clear_cache: bool,
 ) -> Result<()> {
     let target_dir = resolve_models_dir(models_dir);
+
+    if clear_cache {
+        let removed = ScriptManifest::clear(&target_dir).map_err(PdfError::Other)?;
+        if removed {
+            println!("Cleared OCR script manifest cache in {}", target_dir.display());
+        } else {
+            println!("No OCR script manifest cache found in {}", target_dir.display());
+        }
+        if !list && !refresh && language.is_none() {
+            return Ok(());
+        }
+    }
+
+    if refresh {
+        let manifest = refresh_script_manifest(&target_dir).map_err(PdfError::Other)?;
+        println!(
+            "Refreshed OCR script manifest ({} remote directories) in {}",
+            manifest.directories.len(),
+            target_dir.display()
+        );
+        if !list && language.is_none() {
+            return Ok(());
+        }
+    }
 
     if list || language.is_none() {
         println!("OCR models directory: {}", target_dir.display());
@@ -101,7 +128,18 @@ pub fn handle_ocr_setup(
     }
 
     let langs = language.expect("checked above");
-    let packs = parse_language_packs(langs).map_err(PdfError::Other)?;
+    let packs = match parse_language_packs(langs) {
+        Ok(packs) => packs,
+        Err(err) => {
+            if let Some(manifest) = ensure_manifest_for_unknown_language(&target_dir) {
+                return Err(PdfError::Other(format!(
+                    "{err}. Available remote directories in manifest: {}",
+                    manifest.directories.join(", ")
+                )));
+            }
+            return Err(PdfError::Other(err));
+        }
+    };
 
     fs::create_dir_all(&target_dir).map_err(|e| {
         PdfError::Other(format!(
@@ -131,13 +169,13 @@ mod tests {
     #[test]
     fn test_handle_ocr_setup_list_succeeds() {
         let dir = tempfile::tempdir().expect("tempdir");
-        handle_ocr_setup(true, None, Some(dir.path())).expect("list should succeed");
+        handle_ocr_setup(true, None, Some(dir.path()), false, false).expect("list should succeed");
     }
 
     #[test]
     fn test_handle_ocr_setup_invalid_language_errors() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let err = handle_ocr_setup(false, Some("invalid_lang"), Some(dir.path())).unwrap_err();
+        let err = handle_ocr_setup(false, Some("invalid_lang"), Some(dir.path()), false, false).unwrap_err();
         assert!(err.to_string().contains("Unknown script language code"));
     }
 }

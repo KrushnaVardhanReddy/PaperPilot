@@ -1,4 +1,6 @@
-use crate::operations::ocr::{find_model, preprocess_for_ocr};
+use crate::operations::ocr::{
+    preprocess_for_ocr, OcrBackend, OcrOptions, OcrsBackend,
+};
 use paperpilot_core::error::PdfError;
 use serde::{Deserialize, Serialize};
 
@@ -10,7 +12,21 @@ pub struct OcrImageOptions {
 /// Extract text directly from PNG/JPEG (or any supported image) bytes using local OCR.
 pub fn ocr_image_bytes(
     input_bytes: &[u8],
-    _options: &OcrImageOptions,
+    options: &OcrImageOptions,
+) -> Result<String, PdfError> {
+    if input_bytes.is_empty() {
+        return Err(PdfError::InvalidInput("Input image bytes are empty".to_string()));
+    }
+
+    let backend = OcrsBackend::new()?;
+    ocr_image_bytes_with_backend(input_bytes, options, &backend)
+}
+
+/// Extract text from image bytes using the provided [`OcrBackend`], forwarding `options.language`.
+pub fn ocr_image_bytes_with_backend(
+    input_bytes: &[u8],
+    options: &OcrImageOptions,
+    backend: &dyn OcrBackend,
 ) -> Result<String, PdfError> {
     if input_bytes.is_empty() {
         return Err(PdfError::InvalidInput("Input image bytes are empty".to_string()));
@@ -26,62 +42,59 @@ pub fn ocr_image_bytes(
         .write_to(&mut std::io::Cursor::new(&mut img_bytes), image::ImageFormat::Jpeg)
         .map_err(|e| PdfError::Other(format!("Failed to encode image for OCR: {e}")))?;
 
-    let det_path = find_model("det.rten").or_else(|| find_model("det.onnx"));
-    let rec_path = find_model("rec.rten").or_else(|| find_model("rec.onnx"));
-    let dict_path = find_model("ppocr_keys_v1.txt").or_else(|| find_model("dict.txt"));
-
-    let (Some(det), Some(rec), Some(dict)) = (det_path, rec_path, dict_path) else {
-        return Err(PdfError::Other(
-            "OCR models not found (det.rten, rec.rten, ppocr_keys_v1.txt)".to_string(),
-        ));
+    let ocr_options = OcrOptions {
+        language: options.language.clone(),
     };
+    let result = backend.recognize_image(&img_bytes, &ocr_options)?;
 
-    let config = rusto::config::InitializeConfig::ppv4(det, rec, dict);
-    let mut engine = rusto::RustO::initialize(config)
-        .map_err(|e| PdfError::Other(format!("Failed to initialize OCR engine: {e:?}")))?;
-
-    let run_options = rusto::OcrRunOptions {
-        output: rusto::rusto_ocr::OutputGranularity::Lines,
-        word_x_threshold: Some(0.3),
-        line_y_threshold: Some(0.4),
-        max_side_len: Some(1600.0),
-        min_side_len: Some(64.0),
-        detection: Some(rusto::rusto_ocr::DetectionRunOptions {
-            limit_side_len: Some(960),
-            limit_type: Some("max".to_string()),
-            ..Default::default()
-        }),
-        postprocess: Some(rusto::rusto_ocr::PostprocessRunOptions {
-            unclip_ratio: Some(1.6),
-            use_dilation: Some(false),
-            ..Default::default()
-        }),
-        ..Default::default()
-    };
-
-    let results = match engine.detect_text(
-        &rusto::rusto_ocr::ImageSource::Bytes(img_bytes),
-        &run_options,
-    ) {
-        Ok(rusto::rusto_ocr::DetectTextResult::Structured(results)) => results,
-        Ok(_) => return Ok(String::new()),
-        Err(e) => {
-            return Err(PdfError::Other(format!("OCR failed: {e:?}")));
-        }
-    };
-
-    let lines: Vec<String> = results
+    let words: Vec<String> = result
+        .words
         .into_iter()
-        .map(|r| r.text.trim().to_string())
+        .map(|w| w.text.trim().to_string())
         .filter(|t| !t.is_empty())
         .collect();
 
-    Ok(lines.join("\n"))
+    Ok(words.join(" "))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::operations::ocr::{OcrBackend, OcrBoundingBox, OcrOptions, OcrResult, OcrWord};
+    use paperpilot_core::error::OperationResult;
+    use std::sync::Mutex;
+
+    struct RecordingBackend {
+        seen_languages: Mutex<Vec<Option<String>>>,
+    }
+
+    impl OcrBackend for RecordingBackend {
+        fn name(&self) -> &str {
+            "recording"
+        }
+
+        fn recognize_image(
+            &self,
+            _image_bytes: &[u8],
+            options: &OcrOptions,
+        ) -> OperationResult<OcrResult> {
+            self.seen_languages
+                .lock()
+                .unwrap()
+                .push(options.language.clone());
+            Ok(OcrResult {
+                words: vec![OcrWord {
+                    text: "hello".to_string(),
+                    frame: OcrBoundingBox {
+                        left: 0.0,
+                        top: 0.0,
+                        width: 10.0,
+                        height: 10.0,
+                    },
+                }],
+            })
+        }
+    }
 
     #[test]
     fn test_ocr_image_empty_document() {
@@ -89,5 +102,27 @@ mod tests {
         let bytes = vec![];
         let result = ocr_image_bytes(&bytes, &options);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_ocr_image_forwards_language_to_backend() {
+        let img = image::DynamicImage::new_rgb8(16, 16);
+        let mut png_bytes = Vec::new();
+        img.write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+            .unwrap();
+
+        let backend = RecordingBackend {
+            seen_languages: Mutex::new(Vec::new()),
+        };
+        let options = OcrImageOptions {
+            language: Some("en+hi".to_string()),
+        };
+
+        let text = ocr_image_bytes_with_backend(&png_bytes, &options, &backend).unwrap();
+        assert_eq!(text, "hello");
+        assert_eq!(
+            backend.seen_languages.lock().unwrap().as_slice(),
+            &[Some("en+hi".to_string())]
+        );
     }
 }

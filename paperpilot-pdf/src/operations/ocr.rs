@@ -232,6 +232,9 @@ impl OcrsBackend {
         })?;
 
         if !engines.contains_key(cache_key) {
+            if let Some(lang) = script_key {
+                ensure_script_model_downloaded(lang)?;
+            }
             let (rec, dict) = resolve_script_models_with(script_key, find_model)?;
             let config = rusto::config::InitializeConfig::ppv4(self.det_path.clone(), rec, dict);
             let engine = rusto::RustO::initialize(config).map_err(|err| {
@@ -502,6 +505,110 @@ pub fn find_model(file_name: &str) -> Option<PathBuf> {
         }
     }
     None
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn resolve_models_target_dir() -> PathBuf {
+    if let Ok(dir) = std::env::var("PAPERPILOT_OCR_MODELS_DIR") {
+        let trimmed = dir.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed);
+        }
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        return PathBuf::from(home)
+            .join(".local")
+            .join("share")
+            .join("paperpilot")
+            .join("models")
+            .join("ocr");
+    }
+    std::env::temp_dir()
+        .join("paperpilot")
+        .join("models")
+        .join("ocr")
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn download_file_atomic(
+    client: &reqwest::blocking::Client,
+    url: &str,
+    dest: &std::path::Path,
+    lang: &str,
+) -> OperationResult<()> {
+    let tmp_path = PathBuf::from(format!("{}.tmp", dest.display()));
+    let result = (|| -> Result<(), String> {
+        let resp = client
+            .get(url)
+            .send()
+            .and_then(|r| r.error_for_status())
+            .map_err(|e| e.to_string())?;
+        let bytes = resp.bytes().map_err(|e| e.to_string())?;
+        std::fs::write(&tmp_path, &bytes).map_err(|e| e.to_string())?;
+        std::fs::rename(&tmp_path, dest).map_err(|e| e.to_string())?;
+        Ok(())
+    })();
+
+    if let Err(err) = result {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(paperpilot_core::error::PdfError::Other(format!(
+            "Failed to download OCR script model '{lang}' from {url}: {err}. Run 'paperpilot ocr-setup --language {lang}' or set PAPERPILOT_OCR_MODELS_DIR."
+        )));
+    }
+    Ok(())
+}
+
+/// Ensure a supported script-specific OCR model pack is available locally,
+/// downloading `rec_<lang>.onnx` and `dict_<lang>.txt` on demand unless `PAPERPILOT_OFFLINE=1`.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn ensure_script_model_downloaded(lang: &str) -> OperationResult<()> {
+    let Some(pack) = crate::operations::script_models::find_script_pack(lang) else {
+        return Ok(());
+    };
+
+    let has_rec = find_model(pack.rec_filename).is_some()
+        || find_model(&format!("rec_{lang}.rten")).is_some();
+    let has_dict = find_model(pack.dict_filename).is_some()
+        || find_model(&format!("ppocr_keys_{lang}.txt")).is_some();
+    if has_rec && has_dict {
+        return Ok(());
+    }
+
+    let is_offline = std::env::var("PAPERPILOT_OFFLINE")
+        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+        .unwrap_or(false);
+    if is_offline {
+        return Err(paperpilot_core::error::PdfError::Other(format!(
+            "OCR script model '{lang}' is not installed and PAPERPILOT_OFFLINE is enabled. Run 'paperpilot ocr-setup --language {lang}' or set PAPERPILOT_OCR_MODELS_DIR to a directory containing {} and {}.",
+            pack.rec_filename, pack.dict_filename
+        )));
+    }
+
+    let target_dir = resolve_models_target_dir();
+    std::fs::create_dir_all(&target_dir).map_err(|err| {
+        paperpilot_core::error::PdfError::Other(format!(
+            "Failed to create OCR models directory {}: {err}. Run 'paperpilot ocr-setup --language {lang}' or set PAPERPILOT_OCR_MODELS_DIR.",
+            target_dir.display()
+        ))
+    })?;
+
+    let client = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(120))
+        .build()
+        .map_err(|err| {
+            paperpilot_core::error::PdfError::Other(format!(
+                "Failed to initialize HTTP client for OCR model download: {err}. Run 'paperpilot ocr-setup --language {lang}' or set PAPERPILOT_OCR_MODELS_DIR."
+            ))
+        })?;
+
+    if !has_rec {
+        download_file_atomic(&client, &pack.rec_url(), &target_dir.join(pack.rec_filename), lang)?;
+    }
+    if !has_dict {
+        download_file_atomic(&client, &pack.dict_url(), &target_dir.join(pack.dict_filename), lang)?;
+    }
+
+    Ok(())
 }
 
 impl PdfOperation for OcrOperationImpl {
@@ -1382,5 +1489,53 @@ mod tests {
         assert_eq!(merged.len(), 2);
         assert_eq!(merged[0].text, "Hello");
         assert_eq!(merged[1].text, "世界");
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn test_ensure_script_model_downloaded_respects_offline_env() {
+        let _guard = ENV_LOCK.lock().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        unsafe {
+            std::env::set_var("PAPERPILOT_OCR_MODELS_DIR", dir.path());
+            std::env::set_var("PAPERPILOT_OFFLINE", "1");
+        }
+        let res = ensure_script_model_downloaded("el");
+        unsafe {
+            std::env::remove_var("PAPERPILOT_OFFLINE");
+            std::env::remove_var("PAPERPILOT_OCR_MODELS_DIR");
+        }
+        let err = res.expect_err("expected offline error when script model is missing");
+        let msg = err.to_string();
+        assert!(
+            msg.contains("paperpilot ocr-setup --language el"),
+            "unexpected error message: {msg}"
+        );
+        assert!(
+            msg.contains("PAPERPILOT_OCR_MODELS_DIR"),
+            "unexpected error message: {msg}"
+        );
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn test_ensure_script_model_downloaded_returns_ok_when_already_present() {
+        let _guard = ENV_LOCK.lock().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("rec_hi.onnx"), b"dummy rec").unwrap();
+        std::fs::write(dir.path().join("dict_hi.txt"), b"dummy dict").unwrap();
+        unsafe {
+            std::env::set_var("PAPERPILOT_OCR_MODELS_DIR", dir.path());
+            std::env::set_var("PAPERPILOT_OFFLINE", "1");
+        }
+        let res = ensure_script_model_downloaded("hi");
+        unsafe {
+            std::env::remove_var("PAPERPILOT_OFFLINE");
+            std::env::remove_var("PAPERPILOT_OCR_MODELS_DIR");
+        }
+        assert!(res.is_ok(), "expected Ok when model files exist locally: {res:?}");
     }
 }

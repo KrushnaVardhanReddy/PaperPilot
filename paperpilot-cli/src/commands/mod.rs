@@ -294,7 +294,15 @@ pub fn execute_command(command: &Commands) -> OperationResult<()> {
             list,
             language,
             models_dir,
-        } => ocr_setup::handle_ocr_setup(*list, language.as_deref(), models_dir.as_deref()),
+            refresh,
+            clear_cache,
+        } => ocr_setup::handle_ocr_setup(
+            *list,
+            language.as_deref(),
+            models_dir.as_deref(),
+            *refresh,
+            *clear_cache,
+        ),
         Commands::ToTree {
             input,
             output,

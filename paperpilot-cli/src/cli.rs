@@ -277,6 +277,10 @@ pub enum Commands {
         language: Option<String>,
         #[arg(long)]
         models_dir: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        refresh: bool,
+        #[arg(long, default_value_t = false)]
+        clear_cache: bool,
     },
     /// Document to Tree: Build a deterministic hierarchical bookmark and heading tree index with page ranges and token estimates for vectorless RAG.
     #[command(name = "to-tree")]
@@ -1953,6 +1957,24 @@ mod tests {
             Commands::OcrSetup { list, language, .. } => {
                 assert!(!list);
                 assert_eq!(language.as_deref(), Some("hi,ar"));
+            }
+            _ => panic!("Expected OcrSetup command"),
+        }
+        let cli_refresh = Cli::try_parse_from([
+            "paperpilot",
+            "ocr-setup",
+            "--refresh",
+            "--clear-cache",
+        ])
+        .unwrap();
+        match cli_refresh.command {
+            Commands::OcrSetup {
+                refresh,
+                clear_cache,
+                ..
+            } => {
+                assert!(refresh);
+                assert!(clear_cache);
             }
             _ => panic!("Expected OcrSetup command"),
         }
